@@ -2509,6 +2509,46 @@ private fun X20PlusHomeTile(serverUrl: String, connected: Boolean, client: IoBro
 }
 
 @Composable
+private fun X20PlusWaterRow(percent: Double?, remainingArea: Double?, empty: Boolean, text: Color) {
+    val color = when {
+        percent == null -> MaterialTheme.colorScheme.onSurfaceVariant
+        empty || percent <= 10.0 -> Color(0xFFD32F2F)
+        percent <= 25.0 -> Color(0xFFE18A24)
+        else -> Color(0xFF159A9C)
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Frischwassertank", color = text, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, modifier = Modifier.weight(1f))
+            Text(if (percent != null) "ca. ${percent.toInt().coerceIn(0, 100)} %" else "—", color = color, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        }
+        LinearProgressIndicator(
+            progress = { ((percent ?: 0.0) / 100.0).toFloat().coerceIn(0f, 1f) },
+            modifier = Modifier.fillMaxWidth(),
+            color = if (percent == null) MaterialTheme.colorScheme.surfaceVariant else color,
+            trackColor = MaterialTheme.colorScheme.surfaceVariant
+        )
+        Text(
+            when {
+                empty -> "Station meldet: Tank leer"
+                remainingArea != null && percent != null -> "Reicht für etwa ${remainingArea.toInt().coerceAtLeast(0)} m² Wischen"
+                else -> "Schätzung wird geladen"
+            },
+            color = if (empty) Color(0xFFD32F2F) else MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 10.sp
+        )
+    }
+}
+
+private fun x20PlusRefillText(iso: String?): String {
+    if (iso.isNullOrBlank()) return ""
+    return runCatching {
+        val instant = java.time.Instant.parse(iso)
+        val formatted = java.time.format.DateTimeFormatter.ofPattern("dd.MM. HH:mm").withZone(java.time.ZoneId.systemDefault()).format(instant)
+        " Zuletzt aufgefüllt: $formatted."
+    }.getOrDefault("")
+}
+
+@Composable
 private fun X20PlusMaintenanceRow(label: String, percent: Double?, hours: Double?, text: Color) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -2567,6 +2607,12 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
     var filterHours by remember { mutableStateOf(client.cachedNumber(prefix + "status.filterLeft")) }
     var mopPercent by remember { mutableStateOf(client.cachedNumber(prefix + "status.mopLife")) }
     var mopHours by remember { mutableStateOf(client.cachedNumber(prefix + "status.mopLeft")) }
+    var waterPercent by remember { mutableStateOf(client.cachedNumber(prefix + "water.percent")) }
+    var waterRemainingArea by remember { mutableStateOf(client.cachedNumber(prefix + "water.remainingArea")) }
+    var waterLearned by remember { mutableStateOf(client.cachedText(prefix + "water.learned") == "true") }
+    var waterEmpty by remember { mutableStateOf(client.cachedText(prefix + "water.empty") == "true") }
+    var waterLastRefill by remember { mutableStateOf(client.cachedText(prefix + "water.lastRefill")) }
+    var pendingWaterRefill by remember { mutableStateOf(false) }
     var pendingReset by remember { mutableStateOf<Pair<String, String>?>(null) }
     var roomsRaw by remember { mutableStateOf(client.cachedText(prefix + "rooms.roomsJson")) }
     var mapStatus by remember { mutableStateOf(client.cachedText(prefix + "rooms.mapStatus")) }
@@ -2606,6 +2652,15 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
         client.getTextState(serverUrl, prefix + "timing.status") { scheduleStatus = it ?: scheduleStatus }
     }
 
+    // Reads only the adapter's estimate in ioBroker; no request reaches the robot.
+    fun loadWaterEstimate() {
+        client.getNumericState(serverUrl, prefix + "water.percent") { waterPercent = it ?: waterPercent }
+        client.getNumericState(serverUrl, prefix + "water.remainingArea") { waterRemainingArea = it ?: waterRemainingArea }
+        client.getState(serverUrl, prefix + "water.learned") { value, _ -> if (value != null) waterLearned = value }
+        client.getState(serverUrl, prefix + "water.empty") { value, _ -> if (value != null) waterEmpty = value }
+        client.getTextState(serverUrl, prefix + "water.lastRefill") { waterLastRefill = it ?: waterLastRefill }
+    }
+
     LaunchedEffect(serverUrl, connected) {
         if (!connected) {
             adapter = false
@@ -2625,6 +2680,7 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
                 client.getNumericState(serverUrl, prefix + "control.suction") { suction = it ?: suction }
                 client.getNumericState(serverUrl, prefix + "control.mopMode") { water = it ?: water }
                 client.getTextState(serverUrl, prefix + "control.carpetBoost") { carpetBoost = it == "true" }
+                loadWaterEstimate()
                 if (System.currentTimeMillis() - lastMaintenanceRefresh >= 300_000L) {
                     client.getNumericState(serverUrl, prefix + "status.mainBrushLife") { mainBrushPercent = it ?: mainBrushPercent }
                     client.getNumericState(serverUrl, prefix + "status.mainBrushLeft") { mainBrushHours = it ?: mainBrushHours }
@@ -3047,6 +3103,23 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
             }
             DiagnosticText(scheduleStatus)
         }
+        CardBlock(panel, text, "Frischwasser", "Geschätzter Füllstand des Tanks in der Station", Icons.Default.WaterDrop) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    X20PlusWaterRow(waterPercent, waterRemainingArea, waterEmpty, text)
+                }
+                TextButton(enabled = connected && waterPercent != null, onClick = { pendingWaterRefill = true }) { Text("Aufgefüllt", fontSize = 10.sp) }
+            }
+            Text(
+                when {
+                    waterPercent == null -> "Noch keine Schätzung vom Adapter (ab Roidmi-Adapter 0.1.80)."
+                    waterLearned -> "Verbrauch aus deinen bisherigen Tankfüllungen gelernt." + x20PlusRefillText(waterLastRefill)
+                    else -> "Schätzung mit Herstellerwert (4 l für etwa 280 m²), lernt beim ersten Leerlaufen dazu." + x20PlusRefillText(waterLastRefill)
+                },
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 10.sp
+            )
+        }
         CardBlock(panel, text, "Wartung", "Verbleibende Lebensdauer der Verschleißteile", Icons.Default.Build) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { X20PlusMaintenanceRow("Hauptbürste", mainBrushPercent, mainBrushHours, text) }; TextButton(onClick = { pendingReset = "resetMainBrush" to "Hauptbürste" }) { Text("Reset", fontSize = 10.sp) } }
             Divider()
@@ -3111,6 +3184,28 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
                 },
                 confirmButton = { TextButton(onClick = { saveScheduleEdit(schedule) }) { Text("Speichern") } },
                 dismissButton = { TextButton(onClick = { editingSchedule = null }) { Text("Abbrechen") } }
+            )
+        }
+
+        if (pendingWaterRefill) {
+            AlertDialog(
+                onDismissRequest = { pendingWaterRefill = false },
+                title = { Text("Frischwassertank aufgefüllt?") },
+                text = { Text("Die Schätzung wird auf voll gesetzt. Den Tank dafür bitte ganz füllen, sonst lernt der Adapter einen zu niedrigen Verbrauch.") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        pendingWaterRefill = false
+                        client.setState(serverUrl, prefix + "water.refilled", true) { ok, result ->
+                            if (!ok) message = result
+                            else scope.launch {
+                                delay(1500)
+                                loadWaterEstimate()
+                                message = "Frischwassertank als aufgefüllt gemeldet."
+                            }
+                        }
+                    }) { Text("Aufgefüllt") }
+                },
+                dismissButton = { TextButton(onClick = { pendingWaterRefill = false }) { Text("Abbrechen") } }
             )
         }
 
