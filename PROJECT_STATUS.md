@@ -49,6 +49,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 ### Grundfunktionen
 - Verbindung ausschließlich über ioBroker-WebSocket `ws.0` (Standard `ws://<IP>:8084`, `wss://` möglich). Simple API/HTTP (Port 8087) wird nicht verwendet.
 - Geräteerkennung (Shelly, Hue automatisch; Tuya u. a. per manueller Suche), Räume anlegen/umbenennen/löschen, Geräte umbenennen, zuordnen, verschieben und ausblenden, Raumauswahl-Kachel, aufklappbare Einstellungsbereiche.
+- Kacheln umsortieren (seit 1.31.11 überall einheitlich per Gedrückthalten und Ziehen): Startseite, Raumansicht der Startseite, Favoriten, Energie, Lichter, Geräte, Räume, Raum-Menü, Einstellungen, 3D-Drucker sowie die Detailseiten von MOVA, Roidmi EVE Plus und X20+. Gemeinsame Komponente `ReorderableCards`; die Reihenfolgen liegen in den Einstellungen und werden mit dem Benutzerprofil synchronisiert.
 - Automatische Trennung im Hintergrund nach 15/30/60 Minuten oder nie; Wiederverbindung beim Zurückkehren in die App.
 - Kopfbereich (HomePilot-Titel, Verbindungsstatus, Zurück) bleibt auf allen Seiten beim Scrollen oben stehen (seit 1.31.1).
 - Appweiter Schalter „Diagnosetexte anzeigen“ (Standard aus) für technische Adapter-Rückmeldungen.
@@ -63,7 +64,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 ### Saugroboter und Mähroboter
 - **Xiaomi X20+** (`roidmi.0.x20Plus.*`): Detailseite mit Start/Fortsetzen, Pause, Station, Reinigungsart (Reihenfolge wie Xiaomi Home: Saugen, Saugen und Wischen, Wischen, Saugen vor Wischen), Saugleistung, Wasserstufe, Teppich-Boost, Raumreinigung, Frischwasserkarte (Schätzung des Roidmi-Adapters ab 0.1.80 aus `water.*`: Füllstand, noch wischbare Fläche, gelernt oder Herstellerwert, letztes Auffüllen; Knopf „Aufgefüllt“ mit Bestätigung setzt `water.refilled`, seit 1.31.9), Wartungskarte mit Reset (mit Bestätigung), Zeitpläne anzeigen, aktivieren und bearbeiten (Synchronisation in beide Richtungen bestätigt mit 1.29.120 und Adapter 0.1.63). Status kommt aus `status.statusText`; Faultcodes nur bei gemeldetem Fehler.
 - **Roidmi EVE Plus** (`roidmi.0.*`): Status, Start/Pause/Stop/Station, Saug- und Wasserstufe, Reinigungsoptionen (`individual`, `doubleClean`, `pathType`), Raumreinigung über `control.cleanRooms`, Wartungskarte mit Reset, Zeitplaneditor mit Konfliktprüfung und Readback (Hardwaretest der Schreibänderung offen).
-- Rückmeldung „Reinigung gestartet“ bei beiden Robotern direkt an den Reinigungsbereichen; bestätigte Meldung verschwindet nach 5 s, Fehler bleiben sichtbar. Kartenreihenfolge: Status → Steuerung → Einstellungen → Reinigungsbereiche → (X20+: Zeitpläne → Frischwasser) → Wartung.
+- Rückmeldung „Reinigung gestartet“ bei beiden Robotern direkt an den Reinigungsbereichen; bestätigte Meldung verschwindet nach 5 s, Fehler bleiben sichtbar. Standard-Kartenreihenfolge (umsortierbar): Status → Steuerung → Einstellungen → Reinigungsbereiche → (X20+: Zeitpläne → Frischwasser) → Wartung.
 - **MOVA**: Mäher-Kachel und Wartungsbereich (Messer- und Gerätewartung).
 
 ### 3D-Drucker (BambuLab, seit 1.31.0)

@@ -32,7 +32,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.border
 import androidx.compose.ui.input.pointer.pointerInput
@@ -881,7 +880,9 @@ private fun HomePilotApp() {
     var applyingRemoteProfile by remember { mutableStateOf(false) }
     val tileOrderPreferenceKeys = listOf(
         "homeCardOrder", "lightCardOrder", "deviceCardOrder", "roomMenuOrder",
-        "roomLampOrder", "roomSwitchOrder", "roomOtherOrder", "settingsSectionOrder"
+        "roomLampOrder", "roomSwitchOrder", "roomOtherOrder", "settingsSectionOrder",
+        "homeRoomCardOrder", "energyCardOrder", "bambuPrinterOrder",
+        "movaDetailOrder", "x20DetailOrder", "eveDetailOrder"
     )
     fun readLocalTileOrders(): Map<String, List<String>> = tileOrderPreferenceKeys.associateWith { key ->
         prefs.getString(key, "").orEmpty().split("|").filter(String::isNotBlank)
@@ -2168,7 +2169,8 @@ private fun MovaDetailScreen(serverUrl: String, connected: Boolean, client: IoBr
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Zurück", tint = Blue) }
             Text("MOVA 1000", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = text)
         }
-        CardBlock(panel, text, "MOVA 1000", "Gerätestatus", Icons.Default.Park) {
+        ReorderableCards("movaDetailOrder", listOf("status", "zones", "control", "maintenance")) { cardId -> when (cardId) {
+        "status" -> CardBlock(panel, text, "MOVA 1000", "Gerätestatus", Icons.Default.Park) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 MovaIllustration(124.dp)
                 Spacer(Modifier.width(14.dp))
@@ -2180,7 +2182,7 @@ private fun MovaDetailScreen(serverUrl: String, connected: Boolean, client: IoBr
             }
             battery?.let { LinearProgressIndicator(progress = { (it / 100.0).toFloat().coerceIn(0f,1f) }, modifier = Modifier.fillMaxWidth(), color = robotBatteryColor(battery, statusCode == 6)) }
         }
-        CardBlock(panel, text, "Mähzonen", "Eine oder mehrere Zonen auswählen und gezielt starten", Icons.Default.Map) {
+        "zones" -> CardBlock(panel, text, "Mähzonen", "Eine oder mehrere Zonen auswählen und gezielt starten", Icons.Default.Map) {
             if (!connected) Text("Bitte zuerst die ioBroker-Verbindung herstellen.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             else if (zones.isEmpty()) Text("Zonen werden geladen. Bitte kurz warten.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             zones.forEach { (id, info) ->
@@ -2204,14 +2206,14 @@ private fun MovaDetailScreen(serverUrl: String, connected: Boolean, client: IoBr
             }
             commandMessage?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp) }
         }
-        CardBlock(panel, text, "Steuerung", "Mähvorgang und Ladestation", Icons.Default.Gamepad) {
+        "control" -> CardBlock(panel, text, "Steuerung", "Mähvorgang und Ladestation", Icons.Default.Gamepad) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 OutlinedButton(onClick = { commandBusy = true; client.setState(serverUrl, "dreame.0.-112285430.remote.pause-mow", true) { ok, msg -> commandBusy = false; commandMessage = if(ok) "Pausebefehl gesendet" else msg } }, enabled = connected && mowing && !commandBusy, modifier = Modifier.weight(1f).height(52.dp), contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(containerColor = Color(0xFFDCEAF5), contentColor = Color(0xFF155B8D), disabledContainerColor = Color(0xFFDCEAF5), disabledContentColor = Color(0xFF536B7D)), border = BorderStroke(1.5.dp, Color(0xFF4B86AE))) { Icon(Icons.Default.Pause, null, modifier = Modifier.size(19.dp)); Spacer(Modifier.width(4.dp)); Text("Pause", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
                 OutlinedButton(onClick = { commandBusy = true; client.setState(serverUrl, "dreame.0.-112285430.remote.stop-mow", true) { ok, msg -> commandBusy = false; commandMessage = if(ok) "Stoppbefehl gesendet" else msg } }, enabled = connected && (mowing || statusCode == 4) && !commandBusy, modifier = Modifier.weight(1f).height(52.dp), contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(containerColor = Color(0xFFDCEAF5), contentColor = Color(0xFF155B8D), disabledContainerColor = Color(0xFFDCEAF5), disabledContentColor = Color(0xFF536B7D)), border = BorderStroke(1.5.dp, Color(0xFF4B86AE))) { Icon(Icons.Default.Stop, null, modifier = Modifier.size(19.dp)); Spacer(Modifier.width(4.dp)); Text("Stop", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
                 OutlinedButton(onClick = { commandBusy = true; client.setState(serverUrl, "dreame.0.-112285430.remote.start-charge", true) { ok, msg -> commandBusy = false; commandMessage = if(ok) "Rückkehrbefehl gesendet" else msg } }, enabled = canDock && !commandBusy, modifier = Modifier.weight(1f).height(52.dp), contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(containerColor = Color(0xFFDCEAF5), contentColor = Color(0xFF155B8D), disabledContainerColor = Color(0xFFDCEAF5), disabledContentColor = Color(0xFF536B7D)), border = BorderStroke(1.5.dp, Color(0xFF4B86AE))) { Icon(Icons.Default.Home, null, modifier = Modifier.size(19.dp)); Spacer(Modifier.width(4.dp)); Text("Laden", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
             }
         }
-        CardBlock(panel, text, "Wartung", "Zustand der Verschleißteile und Wartungspunkt", Icons.Default.Build) {
+        "maintenance" -> CardBlock(panel, text, "Wartung", "Zustand der Verschleißteile und Wartungspunkt", Icons.Default.Build) {
             Text("Messerzustand: ${bladeHealth?.let { "${it.toInt()} %" } ?: "—"}", color = text, fontSize = 14.sp)
             Text("Gerätewartung: ${maintenanceHealth?.let { "${it.toInt()} %" } ?: "—"}", color = text, fontSize = 14.sp)
             Spacer(Modifier.height(6.dp))
@@ -2230,6 +2232,7 @@ private fun MovaDetailScreen(serverUrl: String, connected: Boolean, client: IoBr
             }
             commandMessage?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp) }
         }
+        } }
     }
     if (showMaintenanceConfirm) {
         AlertDialog(
@@ -2946,7 +2949,8 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
             }
         }
 
-        CardBlock(panel, text, "Gerätestatus", "Daten aus dem Xiaomi-X20+-Adapter", Icons.Default.CleaningServices) {
+        ReorderableCards("x20DetailOrder", listOf("status", "control", "settings", "rooms", "schedules", "water", "maintenance")) { cardId -> when (cardId) {
+        "status" -> CardBlock(panel, text, "Gerätestatus", "Daten aus dem Xiaomi-X20+-Adapter", Icons.Default.CleaningServices) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 X20PlusProductPhoto(124.dp)
                 Spacer(Modifier.width(14.dp))
@@ -2966,7 +2970,7 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
             }
         }
 
-        CardBlock(panel, text, "Steuerung", "Reinigung starten, fortsetzen oder pausieren", Icons.Default.Gamepad) {
+        "control" -> CardBlock(panel, text, "Steuerung", "Reinigung starten, fortsetzen oder pausieren", Icons.Default.Gamepad) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 RoidmiActionButton("Start / Fortsetzen", Icons.Default.PlayArrow, enabled = connected && adapter && !busy, primary = true, modifier = Modifier.weight(1.4f), maxLines = 2) {
                     command("start", "Start / Fortsetzen")
@@ -2985,7 +2989,7 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
             DiagnosticText(message, fontSize = 11.sp)
         }
 
-        CardBlock(panel, text, "Reinigungseinstellungen", "Reinigungsart, Saugleistung und Wasserfluss", Icons.Default.Settings) {
+        "settings" -> CardBlock(panel, text, "Reinigungseinstellungen", "Reinigungsart, Saugleistung und Wasserfluss", Icons.Default.Settings) {
             Text("Reinigungsart", color = text, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 listOf("Saugen", "Saugen und Wischen", "Wischen", "Saugen vor Wischen").forEachIndexed { position, label ->
@@ -3033,7 +3037,7 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
             }
         }
 
-        CardBlock(panel, text, "Reinigungsbereiche", "Alle Bereiche oder einzelne Räume reinigen", Icons.Default.Map) {
+        "rooms" -> CardBlock(panel, text, "Reinigungsbereiche", "Alle Bereiche oder einzelne Räume reinigen", Icons.Default.Map) {
             if (rooms.isEmpty()) {
                 Text("Noch keine Raumkarte geladen. Die Xiaomi-Raumkarte kann hier aktualisiert werden.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
             } else {
@@ -3071,7 +3075,7 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
             DiagnosticText(cleanStatus)
         }
 
-        CardBlock(panel, text, "Zeitpläne", "Gespeicherte Reinigungszeiten aus Xiaomi Home", Icons.Default.Schedule) {
+        "schedules" -> CardBlock(panel, text, "Zeitpläne", "Gespeicherte Reinigungszeiten aus Xiaomi Home", Icons.Default.Schedule) {
             if (schedules.isEmpty()) {
                 Text(if (schedulesRaw == null) "Zeitpläne werden geladen oder wurden noch nicht synchronisiert." else "Keine gespeicherten Zeitpläne gefunden.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
             }
@@ -3103,7 +3107,7 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
             }
             DiagnosticText(scheduleStatus)
         }
-        CardBlock(panel, text, "Frischwasser", "Geschätzter Füllstand des Tanks in der Station", Icons.Default.WaterDrop) {
+        "water" -> CardBlock(panel, text, "Frischwasser", "Geschätzter Füllstand des Tanks in der Station", Icons.Default.WaterDrop) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
                     X20PlusWaterRow(waterPercent, waterRemainingArea, waterEmpty, text)
@@ -3120,7 +3124,7 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
                 fontSize = 10.sp
             )
         }
-        CardBlock(panel, text, "Wartung", "Verbleibende Lebensdauer der Verschleißteile", Icons.Default.Build) {
+        "maintenance" -> CardBlock(panel, text, "Wartung", "Verbleibende Lebensdauer der Verschleißteile", Icons.Default.Build) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { X20PlusMaintenanceRow("Hauptbürste", mainBrushPercent, mainBrushHours, text) }; TextButton(onClick = { pendingReset = "resetMainBrush" to "Hauptbürste" }) { Text("Reset", fontSize = 10.sp) } }
             Divider()
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { X20PlusMaintenanceRow("Seitenbürste", sideBrushPercent, sideBrushHours, text) }; TextButton(onClick = { pendingReset = "resetSideBrush" to "Seitenbürste" }) { Text("Reset", fontSize = 10.sp) } }
@@ -3135,6 +3139,7 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
             )
         }
 
+        } }
         editingSchedule?.let { schedule ->
             AlertDialog(
                 onDismissRequest = { if (scheduleBusyId == null) editingSchedule = null },
@@ -3478,7 +3483,8 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
     val batteryText = battery?.let { it.toInt().toString() + " %" } ?: "—"
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) { IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Zurück", tint = Blue) }; Text("Roidmi EVE Plus", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = text) }
-        CardBlock(panel, text, "Gerätestatus", "Daten aus dem ioBroker-Adapter Roidmi", Icons.Default.CleaningServices) {
+        ReorderableCards("eveDetailOrder", listOf("status", "control", "settings", "zones", "schedules", "maintenance")) { cardId -> when (cardId) {
+        "status" -> CardBlock(panel, text, "Gerätestatus", "Daten aus dem ioBroker-Adapter Roidmi", Icons.Default.CleaningServices) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 RoidmiProductPhoto(124.dp); Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -3499,7 +3505,7 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
             battery?.let { LinearProgressIndicator(progress = { (it / 100.0).toFloat().coerceIn(0f,1f) }, modifier = Modifier.fillMaxWidth(), color = robotBatteryColor(battery, state?.toInt() == 6 || charging == 1.0)) }
             if (adapter && error != null && error != 0.0) DiagnosticText("Fehlercode: ${error!!.toInt()}", fontSize = 12.sp)
         }
-        CardBlock(panel, text, "Steuerung", "Reinigung und Ladestation", Icons.Default.Gamepad) {
+        "control" -> CardBlock(panel, text, "Steuerung", "Reinigung und Ladestation", Icons.Default.Gamepad) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (state?.toInt() == 3) {
                     RoidmiActionButton("Fortsetzen", Icons.Default.PlayArrow, enabled = connected && adapter && !busy, primary = true, modifier = Modifier.weight(1f)) { showResumeConfirm = true }
@@ -3528,7 +3534,7 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
             if (busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             DiagnosticText(message)
         }
-        CardBlock(panel, text, "Saug/Wisch-Einstellungen", "Reinigungsart, Saugstufe und Wasserstufe", Icons.Default.Settings) {
+        "settings" -> CardBlock(panel, text, "Saug/Wisch-Einstellungen", "Reinigungsart, Saugstufe und Wasserstufe", Icons.Default.Settings) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Reinigungsmodus", color = text, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                 Spacer(Modifier.weight(1f))
@@ -3586,7 +3592,7 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
                 )
             }
         }
-        CardBlock(panel, text, "Reinigungszonen", "Räume auswählen und gezielt reinigen", Icons.Default.Map) {
+        "zones" -> CardBlock(panel, text, "Reinigungszonen", "Räume auswählen und gezielt reinigen", Icons.Default.Map) {
             if (rooms.isEmpty() || mapId == null || mapId!! <= 0) Text("Noch keine gültige Raumkarte importiert. Importierte Räume erscheinen hier automatisch.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             else {
                 rooms.chunked(2).forEach { roomRow ->
@@ -3619,7 +3625,7 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
                 RobotActionFeedback(roomCleanFeedback, roomCleanFeedbackSuccess)
             }
         }
-        CardBlock(panel, text, "Zeitpläne", "Gespeicherte Reinigungszeiten des Roidmi EVE Plus", Icons.Default.Schedule) {
+        "schedules" -> CardBlock(panel, text, "Zeitpläne", "Gespeicherte Reinigungszeiten des Roidmi EVE Plus", Icons.Default.Schedule) {
             if (eveSchedules.isEmpty()) {
                 Text(if (eveSchedulesParsed == null) "Zeitpläne wurden noch nicht geladen." else "Keine lesbaren Zeitpläne gefunden.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
             }
@@ -3662,7 +3668,7 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
             DiagnosticText(eveScheduleMessage)
             DiagnosticText("Letzte Aktualisierung: " + (eveScheduleLastUpdate ?: "unbekannt"))
         }
-        CardBlock(panel, text, "Wartung", "Verbleibende Lebensdauer der Verschleißteile", Icons.Default.Build) {
+        "maintenance" -> CardBlock(panel, text, "Wartung", "Verbleibende Lebensdauer der Verschleißteile", Icons.Default.Build) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { X20PlusMaintenanceRow("Hauptbürste", mainBrushPercent, mainBrushMinutes?.div(60.0), text) }; TextButton(onClick = { pendingReset = "resetMainBrush" to "Hauptbürste" }) { Text("Reset", fontSize = 10.sp) } }
             Divider()
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { X20PlusMaintenanceRow("Seitenbürste", sideBrushPercent, sideBrushMinutes?.div(60.0), text) }; TextButton(onClick = { pendingReset = "resetSideBrush" to "Seitenbürste" }) { Text("Reset", fontSize = 10.sp) } }
@@ -3672,6 +3678,7 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { X20PlusMaintenanceRow("Sensoren", sensorPercent, sensorMinutes?.div(60.0), text) }; TextButton(onClick = { pendingReset = "resetSensors" to "Sensoren" }) { Text("Reset", fontSize = 10.sp) } }
             DiagnosticText("Restzeiten werden vom Adapter in Minuten geliefert und hier in Stunden angezeigt.")
         }
+        } }
         editingEveSchedule?.let { schedule ->
             AlertDialog(
                 onDismissRequest = { if (!eveScheduleBusy) editingEveSchedule = null },
@@ -3752,7 +3759,9 @@ private fun HomeScreen(
             if (selectedRoom == "Nicht zugeordnet") it.room.isBlank() || it.room == "Nicht zugeordnet" else it.room == selectedRoom
         }.distinctBy { it.stateId ?: it.name }
         if (roomItems.isEmpty()) Text("In diesem Raum sind noch keine Geräte zugeordnet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        roomItems.forEach { item ->
+        val roomItemById = roomItems.associateBy { it.stateId ?: it.name }
+        ReorderableCards("homeRoomCardOrder", roomItems.map { it.stateId ?: it.name }) { cardId ->
+            val item = roomItemById[cardId] ?: return@ReorderableCards
             var expanded by remember(item.stateId) { mutableStateOf(false) }
             var brightness by remember(item.stateId) { mutableFloatStateOf(item.currentBrightness?.toFloat() ?: 100f) }
             LaunchedEffect(item.currentBrightness) { item.currentBrightness?.let { brightness = it.toFloat() } }
@@ -3865,6 +3874,59 @@ private fun HomeScreen(
     
 }
 
+/**
+ * Karten per Gedrückthalten und Ziehen umsortieren, wie auf der Startseite. Die Reihenfolge
+ * steht in den Einstellungen unter [orderKey] (wird mit dem Benutzerprofil synchronisiert).
+ * Gespeicherte Einträge, die gerade nicht sichtbar sind (z. B. andere Räume), bleiben erhalten.
+ */
+@Composable
+private fun ReorderableCards(orderKey: String, ids: List<String>, content: @Composable (String) -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("homepilot", Context.MODE_PRIVATE) }
+    fun stored(): List<String> = prefs.getString(orderKey, "").orEmpty().split("|").filter(String::isNotBlank)
+    val order = remember(orderKey) { mutableStateListOf<String>() }
+    LaunchedEffect(orderKey, ids) {
+        val saved = stored().filter { it in ids }
+        val merged = saved + ids.filter { it !in saved }
+        if (order.toList() != merged) { order.clear(); order.addAll(merged) }
+    }
+    fun persist() {
+        val visible = order.toList()
+        prefs.edit().putString(orderKey, (visible + stored().filter { it !in visible }).joinToString("|")).apply()
+    }
+    var dragging by remember(orderKey) { mutableStateOf<String?>(null) }
+    var dragOffset by remember(orderKey) { mutableFloatStateOf(0f) }
+    val shown = if (order.isEmpty()) ids else order.filter { it in ids }
+    shown.forEach { id ->
+        key(id) {
+            val active = dragging == id
+            Box(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                    .then(if (active) Modifier.background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)).border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(20.dp)) else Modifier)
+                    .pointerInput(orderKey, id) {
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = { dragging = id; dragOffset = 0f },
+                            onDrag = { change, amount ->
+                                change.consume()
+                                dragOffset += amount.y
+                                val index = order.indexOf(id)
+                                val threshold = size.height.toFloat().coerceAtLeast(1f) * 0.75f
+                                val shift = (dragOffset / threshold).toInt()
+                                val target = (index + shift).coerceIn(0, (order.size - 1).coerceAtLeast(0))
+                                if (index >= 0 && target != index) {
+                                    order.add(target, order.removeAt(index))
+                                    dragOffset -= shift * threshold
+                                }
+                            },
+                            onDragEnd = { persist(); dragging = null; dragOffset = 0f },
+                            onDragCancel = { persist(); dragging = null; dragOffset = 0f }
+                        )
+                    }
+            ) { content(id) }
+        }
+    }
+}
+
 @Composable
 private fun FavoritesScreen(items: List<DeviceItem>, favoriteIds: Set<String>, favoriteOrder: List<String>, panel: Color, text: Color,
     onToggle: (DeviceItem) -> Unit, onMove: (String, Int) -> Unit, onSwitch: (DeviceItem, Boolean) -> Unit, onEdit: (DeviceItem) -> Unit) {
@@ -3876,9 +3938,9 @@ private fun FavoritesScreen(items: List<DeviceItem>, favoriteIds: Set<String>, f
         val item = byId[id] ?: return@forEachIndexed
         var dragOffset by remember(id) { mutableFloatStateOf(0f) }
         CardBlock(panel, text, item.name, item.room + " · " + item.detail, Icons.Default.Star, action = { onEdit(item) }, actionIcon = Icons.Default.Edit, modifier = Modifier.pointerInput(id, ids.size) {
-            detectVerticalDragGestures(onDragStart = { dragOffset = 0f }, onVerticalDrag = { change, amount ->
+            detectDragGesturesAfterLongPress(onDragStart = { dragOffset = 0f }, onDrag = { change, amount ->
                 change.consume()
-                dragOffset += amount
+                dragOffset += amount.y
                 val threshold = size.height.toFloat().coerceAtLeast(1f) * 0.75f
                 val shift = (dragOffset / threshold).toInt()
                 if (shift != 0) {
@@ -3908,7 +3970,10 @@ private fun EnergyScreen(items: List<DeviceItem>, price: String, onPrice: (Strin
         Text("${measured.size} Geräte mit aktuellem Leistungswert", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
     }
     if (measured.isEmpty()) Text("Aktuell sind keine echten Leistungswerte verfügbar.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-    items.filter { it.powerId != null }.forEach { item ->
+    val energyItems = items.filter { it.powerId != null }
+    val energyItemById = energyItems.associateBy { it.stateId ?: it.name }
+    ReorderableCards("energyCardOrder", energyItems.map { it.stateId ?: it.name }) { cardId ->
+        val item = energyItemById[cardId] ?: return@ReorderableCards
         CardBlock(panel, text, item.name, item.room, Icons.Default.Power) {
             Text(item.powerWatts?.let { String.format(java.util.Locale.GERMANY, "%.1f W", it) } ?: "Leistungswert nicht verfügbar", color = text, fontSize = 15.sp)
             val energy = item.energyValue
@@ -4349,8 +4414,8 @@ private fun RoomsScreen(rooms: List<String>, devices: List<DeviceItem>, lights: 
                 var turnOnPercent by remember(item.stateId) { mutableIntStateOf(defaultBrightness(item)) }
                 LaunchedEffect(item.currentBrightness) { item.currentBrightness?.let { brightness = it.toFloat().coerceIn(1f, 100f) } }
                 CardBlock(panel, text, item.name, "", Icons.Default.Lightbulb, action = { onEditDevice(item) }, actionIcon = Icons.Default.Edit, modifier = Modifier.pointerInput(roomItemId_Lamp, ordered_Lamp.size) {
-                    detectVerticalDragGestures(onDragStart = { roomDragOffset_Lamp = 0f }, onVerticalDrag = { change, amount ->
-                        change.consume(); roomDragOffset_Lamp += amount
+                    detectDragGesturesAfterLongPress(onDragStart = { roomDragOffset_Lamp = 0f }, onDrag = { change, amount ->
+                        change.consume(); roomDragOffset_Lamp += amount.y
                         val threshold = size.height.toFloat().coerceAtLeast(1f) * 0.75f
                         val shift = (roomDragOffset_Lamp / threshold).toInt()
                         if (shift != 0) {
@@ -4403,8 +4468,8 @@ private fun RoomsScreen(rooms: List<String>, devices: List<DeviceItem>, lights: 
                 val roomItemId_Switch = item.stateId ?: item.name
                 var roomDragOffset_Switch by remember(roomItemId_Switch) { mutableFloatStateOf(0f) }
                 CardBlock(panel, text, item.name, "", Icons.Default.Power, action = { onEditDevice(item) }, actionIcon = Icons.Default.Edit, modifier = Modifier.pointerInput(roomItemId_Switch, ordered_Switch.size) {
-                    detectVerticalDragGestures(onDragStart = { roomDragOffset_Switch = 0f }, onVerticalDrag = { change, amount ->
-                        change.consume(); roomDragOffset_Switch += amount
+                    detectDragGesturesAfterLongPress(onDragStart = { roomDragOffset_Switch = 0f }, onDrag = { change, amount ->
+                        change.consume(); roomDragOffset_Switch += amount.y
                         val threshold = size.height.toFloat().coerceAtLeast(1f) * 0.75f
                         val shift = (roomDragOffset_Switch / threshold).toInt()
                         if (shift != 0) {
@@ -4451,8 +4516,8 @@ private fun RoomsScreen(rooms: List<String>, devices: List<DeviceItem>, lights: 
                 val roomItemId_Other = item.stateId ?: item.name
                 var roomDragOffset_Other by remember(roomItemId_Other) { mutableFloatStateOf(0f) }
                 CardBlock(panel, text, item.name, "", Icons.Default.Devices, action = { onEditDevice(item) }, actionIcon = Icons.Default.Edit, modifier = Modifier.pointerInput(roomItemId_Other, ordered_Other.size) {
-                    detectVerticalDragGestures(onDragStart = { roomDragOffset_Other = 0f }, onVerticalDrag = { change, amount ->
-                        change.consume(); roomDragOffset_Other += amount
+                    detectDragGesturesAfterLongPress(onDragStart = { roomDragOffset_Other = 0f }, onDrag = { change, amount ->
+                        change.consume(); roomDragOffset_Other += amount.y
                         val threshold = size.height.toFloat().coerceAtLeast(1f) * 0.75f
                         val shift = (roomDragOffset_Other / threshold).toInt()
                         if (shift != 0) {
@@ -5317,7 +5382,9 @@ private fun BambuScreen(serverUrl: String, connected: Boolean, client: IoBrokerC
         else if (sortedPrinters.isEmpty()) Text(if (!listed) "Drucker werden geladen …" else "Keine Drucker im Adapter BambuLab Connect gefunden.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (showDiagnostics) listError?.let { DiagnosticText(it) }
         val muted = MaterialTheme.colorScheme.onSurfaceVariant
-        sortedPrinters.forEach { printer ->
+        val printerById = sortedPrinters.associateBy { it.id }
+        ReorderableCards("bambuPrinterOrder", sortedPrinters.map { it.id }) { cardId ->
+            val printer = printerById[cardId] ?: return@ReorderableCards
             Column(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Blue.copy(alpha = if (panel == Color.White) 0.14f else 0.24f)).padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
