@@ -5164,9 +5164,16 @@ private data class BambuHistoryEntry(
 
 private fun bambuActive(state: String?): Boolean = state in setOf("PREPARE", "SLICING", "RUNNING", "PAUSE")
 
+/**
+ * Echte Störung nur, wenn der Drucker wegen einer HMS-Meldung angehalten hat.
+ * Druckt er trotz HMS-Einträgen weiter (z. B. Kamerahinweise), wird nichts angezeigt.
+ */
+private fun bambuHasFault(printer: BambuPrinterUi): Boolean =
+    printer.online != false && printer.hmsErrors.isNotEmpty() && printer.gcodeState == "PAUSE"
+
 private fun bambuStateLabel(printer: BambuPrinterUi): String = when {
     printer.online == false -> "Offline"
-    printer.hmsErrors.isNotEmpty() && bambuActive(printer.gcodeState) -> "Störung"
+    bambuHasFault(printer) -> "Störung"
     else -> when (printer.gcodeState) {
         "IDLE" -> "Bereit"
         "PREPARE" -> "Vorbereitung"
@@ -5183,13 +5190,13 @@ private fun bambuStateLabel(printer: BambuPrinterUi): String = when {
 @Composable
 private fun bambuStateColor(printer: BambuPrinterUi, text: Color): Color = when {
     printer.online == false -> MaterialTheme.colorScheme.onSurfaceVariant
-    printer.hmsErrors.isNotEmpty() || printer.gcodeState == "FAILED" -> Color(0xFFD62828)
+    bambuHasFault(printer) || printer.gcodeState == "FAILED" -> Color(0xFFD62828)
     printer.online == true -> Green
     else -> text
 }
 
-/** Fließender Farbverlauf über den Druckfortschritt: Rot → Orange → Gelb → Grün, ohne feste Stufen. */
-private val BambuProgressPalette = listOf(Color(0xFFD62828), Color(0xFFF77F00), Color(0xFFF2C230), Color(0xFF2E9B57))
+/** Fließender Farbverlauf über den Druckfortschritt: Grau → Orange → Gelb → Grün, ohne feste Stufen. */
+private val BambuProgressPalette = listOf(Color(0xFF9AA3AD), Color(0xFFF77F00), Color(0xFFF2C230), Color(0xFF2E9B57))
 
 private fun bambuProgressColor(t: Float): Color {
     val clamped = t.coerceIn(0f, 1f) * (BambuProgressPalette.size - 1)
@@ -5344,7 +5351,7 @@ private fun BambuScreen(serverUrl: String, connected: Boolean, client: IoBrokerC
                     )
                     if (temps.isNotEmpty()) Text(temps.joinToString(" · "), color = muted, fontSize = 12.sp, maxLines = 1)
                 }
-                printer.hmsErrors.forEach { Text("⚠ $it", color = Color(0xFFD62828), fontSize = 12.sp) }
+                if (bambuHasFault(printer) || printer.gcodeState == "FAILED") printer.hmsErrors.forEach { Text("⚠ $it", color = Color(0xFFD62828), fontSize = 12.sp) }
             }
         }
         if (connected && sortedPrinters.isNotEmpty()) {
