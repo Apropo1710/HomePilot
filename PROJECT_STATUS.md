@@ -43,7 +43,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 4. MOVA: Anfahren des Wartungspunkts praktisch bestätigen.
 5. Hue-Lampen (1.31.3/1.31.4): Schalten, Helligkeit, Farbtemperatur, Farbe und Farbauswahl am Gerät prüfen (Fall „Schrank“/`hue.0.Anrichte`).
 6. BambuLab-Drucker: Statusseite und Druckverlauf am Gerät prüfen; der Druckverlauf im Adapter BambuLab Connect (auf `main`, PR #23) ist noch nicht am Drucker getestet.
-7. ToDo-Liste (1.32.0): am Gerät prüfen – Anlegen/Sortieren, Erinnerung in der App und als Push (auch bei geschlossener App und nach Neustart), „Erneut erinnern“, „Fälligkeit verschieben“, „Erledigt“ aus der Benachrichtigung. Offen: ob die ToDos über ioBroker/gekoppelte Smartphones abgeglichen werden sollen (persönlich oder gemeinsam).
+7. ToDo-Liste (1.33.0): am Gerät prüfen – Anlegen/Sortieren, Erinnerung in der App und als Push (auch bei geschlossener App und nach Neustart), „Erneut erinnern“, „Fälligkeit verschieben“, „Erledigt“ aus der Benachrichtigung; Abgleich persönlicher und gemeinsamer ToDos zwischen zwei Konten/Smartphones über ioBroker.
 
 ## 4. Funktionsumfang
 
@@ -74,11 +74,12 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 - Druckverlauf aller Drucker aus `<Drucker>.history.jobs` (vom Adapter geschrieben, letzte 50 pro Drucker). Fehlt der Datenpunkt, zeigt die App einen Hinweis statt eines leeren Verlaufs. Drucke, die enden, während der Adapter nicht läuft, fehlen im Verlauf.
 
 ### ToDo-Liste (seit 1.32.0)
-- Eigener Menüpunkt „ToDo“ in der unteren Leiste; Reihenfolge: Zuhause, Favoriten, 3D-Drucker, ToDo, Energie, Einstellungen.
+- Eigener Menüpunkt „ToDo“ in der unteren Leiste; Reihenfolge: Zuhause, Favoriten, 3D-Drucker, ToDo, Einstellungen. Energie ist seit 1.33.0 kein Menüpunkt mehr, sondern Startseiten-Kachel „Energie“ (umsortierbar) und Knopf „Energieseite“ in den Geräte-Einstellungen.
+- Listen (seit 1.33.0): persönliche Liste pro HomePilot-Konto und eine gemeinsame Liste für alle Konten; beim Anlegen/Bearbeiten wählbar („Nur für mich“/„Gemeinsam“), Filter Alle/Meine/Gemeinsam, gemeinsame ToDos zeigen „von <Name>“. ioBroker: `0_userdata.0.HomePilot.todos.shared` und `…todos.users.<benutzer>` (JSON, `schemaVersion` 1, `items` + Löschmarken `deleted`). Zusammenführung eintragsweise: neuere `updatedAt` gewinnt, Löschmarken (90 Tage) verhindern Wiederauferstehen. Abgleich beim Anmelden, 1,5 s nach lokaler Änderung, alle 30 s und mit gekoppelten Smartphones (Snapshot-Feld `todos`). Eigene Reihenfolge (`todoOrder`) liegt im Benutzerprofil. Erinnerungszustand („erinnert“, „erneut erinnern“) gilt nur pro Smartphone; gemeinsame ToDos erinnern auf jedem Smartphone. Bei geschlossener App gilt der zuletzt abgeglichene Stand.
 - ToDo: Name (Pflicht), Dringlichkeit (Niedrig, Normal, Hoch, Dringend), Beschreibung und Fälligkeit (Datum + Uhrzeit) optional. Sortierung nach Fälligkeit, Dringlichkeit, Name, Erstelldatum (auf-/absteigend) oder eigener Reihenfolge (Gedrückthalten und Ziehen, `ReorderableCards`, Schlüssel `todoOrder`). Erledigte in einem aufklappbaren Bereich, wieder öffnen oder gesammelt löschen.
 - Erinnerung relativ zur Fälligkeit (keine, zum Zeitpunkt, 5/15/30 Min., 1/2 Std., 1/2 Tage, 1 Woche oder eigener Zeitraum). Auslösung über `AlarmManager` (exakt per `USE_EXACT_ALARM`, bis Android 12L `SCHEDULE_EXACT_ALARM`), Neuplanung bei App-Start, nach Neustart und nach App-Update (`TodoRescheduleReceiver`); verpasste Erinnerungen kommen sofort.
 - Push-Benachrichtigung (Kanal `homepilot_todo`) mit „Erledigt“ und „Später / Verschieben“ (öffnet die App). In der App erscheint die Erinnerung als Dialog auf jeder Seite: „Erneut erinnern“ (wählbarer Zeitraum), „Fälligkeit verschieben“ (um Zeitraum oder neues Datum/Uhrzeit), „Erledigt“, „Schließen“.
-- Speicherung nur lokal (`SharedPreferences` `homepilot_todos`), kein Abgleich mit ioBroker oder anderen Smartphones; `allowBackup` ist aus, bei Neuinstallation gehen die ToDos verloren. Code in `Todo.kt`.
+- Lokale Kopie in `SharedPreferences` `homepilot_todos`; die Liste aus 1.32.0 wird beim ersten Anmelden in die persönliche Liste übernommen. Code in `Todo.kt`.
 
 ## 5. Updater – absolute Sperre
 
@@ -118,6 +119,7 @@ Arbeitsweise:
 
 ## 8. Verlauf (kompakt)
 
+- **30.11.2026 – 1.33.0:** ToDos pro Konto und gemeinsame ToDos, abgeglichen über ioBroker und gekoppelte Smartphones; Energie aus der Menüleiste auf eine Startseiten-Kachel und in die Geräte-Einstellungen verschoben, Menüschrift wieder normal groß.
 - **30.11.2026 – 1.32.0:** ToDo-Liste mit Dringlichkeit, Fälligkeit, Sortierung und Erinnerungen (App-Dialog und Push, erneut erinnern, verschieben). Neuer Menüpunkt; 3D-Drucker steht jetzt rechts neben Favoriten. Neue Manifest-Einträge nur für Erinnerungen (`USE_EXACT_ALARM`, `SCHEDULE_EXACT_ALARM` bis API 32, `RECEIVE_BOOT_COMPLETED`, zwei Receiver); Updater unverändert.
 - **29.11.2026 – 1.31.10:** Drucker: „Störung“ und HMS-Codes nur noch, wenn der Drucker mit HMS-Meldung pausiert; Hinweise während eines laufenden Drucks (z. B. Kamera-Codes am H2C) werden nicht angezeigt. Fortschrittsbalken beginnt grau statt rot.
 - **28.11.2026 – 1.31.9:** X20+-Frischwasserkarte mit Knopf „Aufgefüllt“.

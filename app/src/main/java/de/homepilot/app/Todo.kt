@@ -67,6 +67,7 @@ internal enum class TodoUrgency(val label: String, val rank: Int, val color: Col
     }
 }
 
+/** Ein ToDo. Wird mit ioBroker und gekoppelten Smartphones abgeglichen (pro Eintrag, neuere Änderung gewinnt). */
 internal data class TodoItem(
     val id: String,
     val title: String,
@@ -76,13 +77,12 @@ internal data class TodoItem(
     val dueAt: Long? = null,
     /** Erinnerung so viele Minuten vor der Fälligkeit, null = keine Erinnerung. */
     val reminderMinutesBefore: Int? = null,
-    /** „Erneut erinnern“: ersetzt den berechneten Erinnerungszeitpunkt, bis die Fälligkeit geändert wird. */
-    val snoozeUntil: Long? = null,
-    /** Erinnerungszeitpunkt, der bereits ausgelöst wurde (verhindert doppelte Erinnerungen). */
-    val firedFor: Long? = null,
     val done: Boolean = false,
     val doneAt: Long? = null,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    /** Anzeigename des Kontos, das das ToDo angelegt hat. */
+    val createdBy: String = "",
+    val updatedAt: Long = System.currentTimeMillis()
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
@@ -91,11 +91,11 @@ internal data class TodoItem(
         put("urgency", urgency.name)
         dueAt?.let { put("dueAt", it) }
         reminderMinutesBefore?.let { put("reminderMinutesBefore", it) }
-        snoozeUntil?.let { put("snoozeUntil", it) }
-        firedFor?.let { put("firedFor", it) }
         put("done", done)
         doneAt?.let { put("doneAt", it) }
         put("createdAt", createdAt)
+        put("createdBy", createdBy)
+        put("updatedAt", updatedAt)
     }
 
     companion object {
@@ -103,6 +103,7 @@ internal data class TodoItem(
             val id = json.optString("id").takeIf { it.isNotBlank() } ?: return null
             val title = json.optString("title").takeIf { it.isNotBlank() } ?: return null
             fun optLong(key: String) = if (json.has(key) && !json.isNull(key)) json.optLong(key) else null
+            val createdAt = json.optLong("createdAt", 0L)
             return TodoItem(
                 id = id,
                 title = title,
@@ -110,14 +111,83 @@ internal data class TodoItem(
                 urgency = TodoUrgency.from(json.optString("urgency")),
                 dueAt = optLong("dueAt"),
                 reminderMinutesBefore = optLong("reminderMinutesBefore")?.toInt(),
-                snoozeUntil = optLong("snoozeUntil"),
-                firedFor = optLong("firedFor"),
                 done = json.optBoolean("done", false),
                 doneAt = optLong("doneAt"),
-                createdAt = json.optLong("createdAt", System.currentTimeMillis())
+                createdAt = createdAt,
+                createdBy = json.optString("createdBy"),
+                updatedAt = json.optLong("updatedAt", createdAt)
             )
         }
     }
+}
+
+/**
+ * Eine ToDo-Liste (persönliche Liste eines Kontos oder die gemeinsame Liste) als synchronisiertes
+ * Dokument. Gelöschte Einträge bleiben als Löschmarke ([deleted]) erhalten, damit andere Geräte sie
+ * nicht wieder einspielen.
+ */
+internal data class TodoDoc(
+    val items: Map<String, TodoItem> = emptyMap(),
+    val deleted: Map<String, Long> = emptyMap()
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("schemaVersion", SCHEMA_VERSION)
+        put("items", JSONArray().apply { items.values.sortedBy { it.id }.forEach { put(it.toJson()) } })
+        put("deleted", JSONObject().apply { deleted.toSortedMap().forEach { (id, at) -> put(id, at) } })
+    }
+
+    /** Vergleich ohne Rücksicht auf Reihenfolge/Formatierung. */
+    fun sameAs(other: TodoDoc) = toJson().toString() == other.toJson().toString()
+
+    companion object {
+        const val SCHEMA_VERSION = 1
+        /** Löschmarken werden nach 90 Tagen entfernt. */
+        private const val TOMBSTONE_TTL_MS = 90L * 24 * 60 * 60 * 1000
+
+        fun fromJson(json: JSONObject): TodoDoc? {
+            val version = json.optInt("schemaVersion", -1)
+            if (version !in 1..SCHEMA_VERSION) return null
+            val array = json.optJSONArray("items") ?: JSONArray()
+            val items = (0 until array.length()).mapNotNull { array.optJSONObject(it)?.let(TodoItem::fromJson) }.associateBy { it.id }
+            val deletedJson = json.optJSONObject("deleted") ?: JSONObject()
+            val deleted = LinkedHashMap<String, Long>()
+            deletedJson.keys().forEach { key -> deleted[key] = deletedJson.optLong(key) }
+            return TodoDoc(items, deleted)
+        }
+
+        /** Führt zwei Stände eintragsweise zusammen; das Ergebnis ist auf allen Geräten gleich. */
+        fun merge(a: TodoDoc, b: TodoDoc, now: Long = System.currentTimeMillis()): TodoDoc {
+            val deleted = HashMap<String, Long>()
+            (a.deleted.keys + b.deleted.keys).forEach { id ->
+                val at = maxOf(a.deleted[id] ?: 0L, b.deleted[id] ?: 0L)
+                if (at > now - TOMBSTONE_TTL_MS) deleted[id] = at
+            }
+            val items = HashMap<String, TodoItem>()
+            (a.items.keys + b.items.keys).forEach { id ->
+                val x = a.items[id]
+                val y = b.items[id]
+                val winner = when {
+                    x == null -> y
+                    y == null -> x
+                    x.updatedAt != y.updatedAt -> if (x.updatedAt > y.updatedAt) x else y
+                    else -> if (x.toJson().toString() >= y.toJson().toString()) x else y
+                } ?: return@forEach
+                val deletedAt = deleted[id]
+                if (deletedAt != null && deletedAt >= winner.updatedAt) return@forEach
+                items[id] = winner
+            }
+            // Löschmarken, die von einer neueren Änderung überholt wurden, entfallen.
+            items.keys.forEach { deleted.remove(it) }
+            return TodoDoc(items, deleted)
+        }
+    }
+}
+
+/** Liste, zu der ein ToDo gehört. */
+internal enum class TodoScope { PERSONAL, SHARED }
+
+internal data class TodoEntry(val item: TodoItem, val scope: TodoScope) {
+    val id get() = item.id
 }
 
 internal enum class TodoSort(val label: String) {
@@ -128,108 +198,290 @@ internal enum class TodoSort(val label: String) {
     MANUAL("Eigene Reihenfolge")
 }
 
-/** Lokale ToDo-Liste dieses Smartphones (eigene SharedPreferences-Datei). */
+/** ioBroker-Datenpunkte der ToDo-Listen. */
+internal object TodoIoBrokerIds {
+    const val SHARED = "0_userdata.0.HomePilot.todos.shared"
+    fun user(username: String) = "0_userdata.0.HomePilot.todos.users.${homePilotProfileIdSegment(username.trim().lowercase())}"
+}
+
+/**
+ * Lokale Kopie aller ToDo-Listen dieses Smartphones: die gemeinsame Liste und die persönlichen
+ * Listen der Konten, die hier angemeldet waren. Angezeigt und erinnert werden die gemeinsame Liste
+ * und die Liste des angemeldeten Kontos. Erinnerungszustand („schon erinnert“, „erneut erinnern“)
+ * gilt nur für dieses Smartphone und wird nicht abgeglichen.
+ */
 internal object TodoStore {
     private const val PREFS = "homepilot_todos"
-    private const val KEY_ITEMS = "items"
+    private const val DOC_PREFIX = "doc:"
+    const val SHARED_KEY = "shared"
+    private const val KEY_ACTIVE_USER = "activeUser"
+    private const val KEY_ACTIVE_NAME = "activeDisplayName"
+    private const val KEY_REMINDER_STATE = "reminderState"
     private const val KEY_PENDING = "pendingReminders"
+    /** Liste aus 1.32.0 (nur lokal, ohne Konto) – wird beim ersten Anmelden in die persönliche Liste übernommen. */
+    private const val KEY_LEGACY_ITEMS = "items"
     const val KEY_SORT = "sort"
     const val KEY_SORT_DESC = "sortDescending"
-    /** Eigene Reihenfolge (in den allgemeinen HomePilot-Einstellungen, wie bei den Kacheln). */
+    const val KEY_FILTER = "filter"
+    /** Eigene Reihenfolge (in den allgemeinen HomePilot-Einstellungen, wird mit dem Benutzerprofil abgeglichen). */
     const val MANUAL_ORDER_KEY = "todoOrder"
+    private const val MAX_DOCS = 200
+
+    fun userKey(username: String) = "user:" + username.trim().lowercase()
+
+    /** Erinnerungszustand pro ToDo auf diesem Gerät. */
+    internal data class ReminderState(val firedFor: Long? = null, val snoozeUntil: Long? = null, val snoozeBase: Long? = null)
 
     private val lock = Any()
     private var prefs: SharedPreferences? = null
-    private val itemsFlow = MutableStateFlow<List<TodoItem>>(emptyList())
+    private val docs = HashMap<String, TodoDoc>()
+    private val reminderStates = HashMap<String, ReminderState>()
+    private var activeUser = ""
+    private var activeDisplayName = ""
+    private val entriesFlow = MutableStateFlow<List<TodoEntry>>(emptyList())
     private val pendingFlow = MutableStateFlow<List<String>>(emptyList())
-    val items: StateFlow<List<TodoItem>> get() = itemsFlow
+    private val changeFlow = MutableStateFlow(0)
+    private val reminderFlow = MutableStateFlow<Map<String, ReminderState>>(emptyMap())
+
+    /** Sichtbare ToDos: gemeinsame Liste + Liste des angemeldeten Kontos. */
+    val entries: StateFlow<List<TodoEntry>> get() = entriesFlow
     /** Ausgelöste Erinnerungen, die in der App noch nicht beantwortet wurden. */
     val pending: StateFlow<List<String>> get() = pendingFlow
+    /** Zählt lokale Änderungen hoch (Auslöser für den Abgleich mit ioBroker). */
+    val localChanges: StateFlow<Int> get() = changeFlow
+    val reminderStatesFlow: StateFlow<Map<String, ReminderState>> get() = reminderFlow
 
     fun init(context: Context) {
         synchronized(lock) {
             if (prefs != null) return
             val p = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             prefs = p
-            itemsFlow.value = runCatching {
-                val array = JSONArray(p.getString(KEY_ITEMS, "[]") ?: "[]")
-                (0 until array.length()).mapNotNull { array.optJSONObject(it)?.let(TodoItem::fromJson) }
-            }.getOrDefault(emptyList())
+            p.all.keys.filter { it.startsWith(DOC_PREFIX) }.forEach { key ->
+                val doc = runCatching { TodoDoc.fromJson(JSONObject(p.getString(key, "{}") ?: "{}")) }.getOrNull()
+                if (doc != null) docs[key.removePrefix(DOC_PREFIX)] = doc
+            }
+            runCatching {
+                val json = JSONObject(p.getString(KEY_REMINDER_STATE, "{}") ?: "{}")
+                json.keys().forEach { id ->
+                    val s = json.optJSONObject(id) ?: return@forEach
+                    fun optLong(key: String) = if (s.has(key) && !s.isNull(key)) s.optLong(key) else null
+                    reminderStates[id] = ReminderState(optLong("firedFor"), optLong("snoozeUntil"), optLong("snoozeBase"))
+                }
+            }
+            activeUser = p.getString(KEY_ACTIVE_USER, "").orEmpty()
+            activeDisplayName = p.getString(KEY_ACTIVE_NAME, "").orEmpty()
             pendingFlow.value = runCatching {
                 val array = JSONArray(p.getString(KEY_PENDING, "[]") ?: "[]")
                 (0 until array.length()).mapNotNull { array.optString(it).takeIf(String::isNotBlank) }
-            }.getOrDefault(emptyList()).filter { id -> itemsFlow.value.any { it.id == id && !it.done } }
+            }.getOrDefault(emptyList())
+            publish()
         }
     }
 
     fun prefs(context: Context): SharedPreferences { init(context); return prefs!! }
 
-    fun get(id: String): TodoItem? = itemsFlow.value.firstOrNull { it.id == id }
+    fun activeUser(): String = activeUser
+    fun activeDisplayName(): String = activeDisplayName
 
-    private fun persist() {
+    private fun visibleKeys(): List<String> = listOf(SHARED_KEY, userKey(activeUser))
+
+    /** Muss unter [lock] aufgerufen werden. */
+    private fun publish() {
+        val list = ArrayList<TodoEntry>()
+        docs[userKey(activeUser)]?.items?.values?.forEach { list.add(TodoEntry(it, TodoScope.PERSONAL)) }
+        docs[SHARED_KEY]?.items?.values?.forEach { list.add(TodoEntry(it, TodoScope.SHARED)) }
+        entriesFlow.value = list
+        pendingFlow.value = pendingFlow.value.filter { id -> list.any { it.id == id && !it.item.done } }
+        reminderFlow.value = HashMap(reminderStates)
+    }
+
+    private fun persistDoc(key: String) {
+        val p = prefs ?: return
+        val doc = docs[key] ?: return
+        p.edit().putString(DOC_PREFIX + key, doc.toJson().toString()).commit()
+    }
+
+    private fun persistMeta() {
         val p = prefs ?: return
         p.edit()
-            .putString(KEY_ITEMS, JSONArray().apply { itemsFlow.value.forEach { put(it.toJson()) } }.toString())
             .putString(KEY_PENDING, JSONArray(pendingFlow.value).toString())
+            .putString(KEY_REMINDER_STATE, JSONObject().apply {
+                reminderStates.forEach { (id, s) ->
+                    put(id, JSONObject().apply {
+                        s.firedFor?.let { put("firedFor", it) }
+                        s.snoozeUntil?.let { put("snoozeUntil", it) }
+                        s.snoozeBase?.let { put("snoozeBase", it) }
+                    })
+                }
+            }.toString())
             .commit()
     }
 
-    fun upsert(context: Context, item: TodoItem) {
+    /** Angemeldetes Konto setzen (leer = abgemeldet). Plant Erinnerungen passend neu. */
+    fun setActiveUser(context: Context, username: String, displayName: String) {
+        init(context)
+        val normalized = username.trim().lowercase()
+        val before: List<TodoEntry>
+        synchronized(lock) {
+            before = entriesFlow.value
+            activeUser = normalized
+            activeDisplayName = displayName.trim()
+            val p = prefs!!
+            p.edit().putString(KEY_ACTIVE_USER, normalized).putString(KEY_ACTIVE_NAME, activeDisplayName).commit()
+            // Liste aus 1.32.0 einmalig in die persönliche Liste des ersten angemeldeten Kontos übernehmen.
+            val legacy = p.getString(KEY_LEGACY_ITEMS, null)
+            if (normalized.isNotBlank() && legacy != null) {
+                val items = runCatching {
+                    val array = JSONArray(legacy)
+                    (0 until array.length()).mapNotNull { array.optJSONObject(it)?.let(TodoItem::fromJson) }
+                }.getOrDefault(emptyList())
+                val key = userKey(normalized)
+                val now = System.currentTimeMillis()
+                val current = docs[key] ?: TodoDoc()
+                docs[key] = current.copy(items = current.items + items.associate { it.id to it.copy(createdBy = activeDisplayName, updatedAt = now) })
+                persistDoc(key)
+                p.edit().remove(KEY_LEGACY_ITEMS).commit()
+                changeFlow.value++
+            }
+            publish()
+        }
+        (before.map { it.id } - entriesFlow.value.map { it.id }.toSet()).forEach {
+            TodoReminders.cancel(context, it)
+            TodoReminders.cancelNotification(context, it)
+        }
+        TodoReminders.rescheduleAll(context)
+    }
+
+    fun entry(id: String): TodoEntry? = entriesFlow.value.firstOrNull { it.id == id }
+    fun get(id: String): TodoItem? = entry(id)?.item
+    fun reminderState(id: String): ReminderState = synchronized(lock) { reminderStates[id] ?: ReminderState() }
+
+    fun setReminderState(context: Context, id: String, state: ReminderState) {
         init(context)
         synchronized(lock) {
-            val list = itemsFlow.value.toMutableList()
-            val index = list.indexOfFirst { it.id == item.id }
-            if (index >= 0) list[index] = item else list.add(item)
-            itemsFlow.value = list
-            if (item.done) pendingFlow.value = pendingFlow.value - item.id
-            persist()
+            reminderStates[id] = state
+            reminderFlow.value = HashMap(reminderStates)
+            persistMeta()
         }
-        TodoReminders.schedule(context, item)
-        if (item.done) TodoReminders.cancelNotification(context, item.id)
+    }
+
+    /** Lokale Änderung: speichert in der Liste [scope] (und entfernt das ToDo ggf. aus der anderen Liste). */
+    fun save(context: Context, item: TodoItem, scope: TodoScope) {
+        init(context)
+        val stamped = item.copy(updatedAt = maxOf(System.currentTimeMillis(), item.updatedAt + 1))
+        synchronized(lock) {
+            val target = if (scope == TodoScope.SHARED) SHARED_KEY else userKey(activeUser)
+            visibleKeys().filter { it != target }.forEach { other ->
+                val doc = docs[other] ?: return@forEach
+                if (stamped.id in doc.items) {
+                    docs[other] = doc.copy(items = doc.items - stamped.id, deleted = doc.deleted + (stamped.id to stamped.updatedAt - 1))
+                    persistDoc(other)
+                }
+            }
+            val doc = docs[target] ?: TodoDoc()
+            docs[target] = doc.copy(items = doc.items + (stamped.id to stamped), deleted = doc.deleted - stamped.id)
+            persistDoc(target)
+            publish()
+            persistMeta()
+            changeFlow.value++
+        }
+        afterItemChanged(context, stamped.id)
     }
 
     fun update(context: Context, id: String, transform: (TodoItem) -> TodoItem) {
-        val current = get(id) ?: return
-        upsert(context, transform(current))
+        val current = entry(id) ?: return
+        save(context, transform(current.item), current.scope)
     }
 
     fun delete(context: Context, id: String) {
         init(context)
         synchronized(lock) {
-            itemsFlow.value = itemsFlow.value.filterNot { it.id == id }
-            pendingFlow.value = pendingFlow.value - id
-            persist()
+            val now = System.currentTimeMillis()
+            visibleKeys().forEach { key ->
+                val doc = docs[key] ?: return@forEach
+                if (id in doc.items) {
+                    docs[key] = doc.copy(items = doc.items - id, deleted = doc.deleted + (id to now))
+                    persistDoc(key)
+                }
+            }
+            reminderStates.remove(id)
+            publish()
+            persistMeta()
+            changeFlow.value++
         }
-        TodoReminders.cancel(context, id)
-        TodoReminders.cancelNotification(context, id)
+        afterItemChanged(context, id)
     }
 
     fun deleteDone(context: Context) {
-        itemsFlow.value.filter { it.done }.forEach { delete(context, it.id) }
+        entriesFlow.value.filter { it.item.done }.forEach { delete(context, it.id) }
     }
 
     fun setDone(context: Context, id: String, done: Boolean) =
         update(context, id) { it.copy(done = done, doneAt = if (done) System.currentTimeMillis() else null) }
+
+    /** Dokument einer Liste für den Abgleich. */
+    fun doc(key: String): TodoDoc = synchronized(lock) { docs[key] ?: TodoDoc() }
+
+    /** Alle lokal vorhandenen Listen (für den Abgleich mit gekoppelten Smartphones). */
+    fun allDocs(context: Context): Map<String, TodoDoc> { init(context); return synchronized(lock) { HashMap(docs) } }
+
+    /**
+     * Fremden Stand (ioBroker oder gekoppeltes Smartphone) einarbeiten. Gibt den zusammengeführten
+     * Stand zurück; true im zweiten Wert, wenn sich lokal etwas geändert hat.
+     */
+    fun mergeRemote(context: Context, key: String, remote: TodoDoc): Pair<TodoDoc, Boolean> {
+        init(context)
+        if (key != SHARED_KEY && !key.startsWith("user:")) return remote to false
+        val merged: TodoDoc
+        val changed: Boolean
+        val before: Map<String, TodoItem>
+        synchronized(lock) {
+            if (key !in docs && docs.size >= MAX_DOCS) return remote to false
+            val local = docs[key] ?: TodoDoc()
+            before = local.items
+            merged = TodoDoc.merge(local, remote)
+            changed = !merged.sameAs(local)
+            if (changed) {
+                docs[key] = merged
+                persistDoc(key)
+                publish()
+                persistMeta()
+            }
+        }
+        if (changed && key in visibleKeys()) {
+            (before.keys + merged.items.keys).filter { id -> before[id] != merged.items[id] }.forEach { afterItemChanged(context, it) }
+        }
+        return merged to changed
+    }
+
+    private fun afterItemChanged(context: Context, id: String) {
+        val item = get(id)
+        if (item == null || item.done) {
+            TodoReminders.cancel(context, id)
+            TodoReminders.cancelNotification(context, id)
+            clearPending(context, id, cancelNotification = false)
+        } else TodoReminders.schedule(context, item)
+    }
 
     fun addPending(context: Context, id: String) {
         init(context)
         synchronized(lock) {
             if (id !in pendingFlow.value) {
                 pendingFlow.value = pendingFlow.value + id
-                persist()
+                persistMeta()
             }
         }
     }
 
-    fun clearPending(context: Context, id: String) {
+    fun clearPending(context: Context, id: String, cancelNotification: Boolean = true) {
         init(context)
         synchronized(lock) {
             if (id in pendingFlow.value) {
                 pendingFlow.value = pendingFlow.value - id
-                persist()
+                persistMeta()
             }
         }
-        TodoReminders.cancelNotification(context, id)
+        if (cancelNotification) TodoReminders.cancelNotification(context, id)
     }
 }
 
@@ -246,12 +498,27 @@ internal object TodoReminders {
     val openRequest: StateFlow<String?> get() = openRequestFlow
     fun consumeOpenRequest() { openRequestFlow.value = null }
 
-    fun nextTrigger(item: TodoItem): Long? {
-        if (item.done) return null
-        item.snoozeUntil?.let { return it }
+    /** Regulärer Erinnerungszeitpunkt aus Fälligkeit und Vorlauf. */
+    fun baseTrigger(item: TodoItem): Long? {
         val due = item.dueAt ?: return null
         val before = item.reminderMinutesBefore ?: return null
         return due - before * MINUTE_MS
+    }
+
+    /** Nächster Erinnerungszeitpunkt; „Erneut erinnern“ gilt nur, solange Fälligkeit und Vorlauf gleich bleiben. */
+    fun nextTrigger(item: TodoItem, state: TodoStore.ReminderState): Long? {
+        if (item.done) return null
+        val base = baseTrigger(item)
+        if (state.snoozeUntil != null && state.snoozeBase == base) return state.snoozeUntil
+        return base
+    }
+
+    /** „Erneut erinnern“ zum Zeitpunkt [at]. */
+    fun snooze(context: Context, id: String, at: Long) {
+        val item = TodoStore.get(id) ?: return
+        val state = TodoStore.reminderState(id)
+        TodoStore.setReminderState(context, id, state.copy(snoozeUntil = at, snoozeBase = baseTrigger(item)))
+        schedule(context, item)
     }
 
     private fun alarmIntent(context: Context, id: String): PendingIntent =
@@ -274,8 +541,9 @@ internal object TodoReminders {
 
     fun schedule(context: Context, item: TodoItem) {
         cancel(context, item.id)
-        val trigger = nextTrigger(item) ?: return
-        if (trigger == item.firedFor) return
+        val state = TodoStore.reminderState(item.id)
+        val trigger = nextTrigger(item, state) ?: return
+        if (trigger == state.firedFor) return
         // Verpasste Erinnerungen (z. B. Gerät war aus) kommen sofort.
         val at = maxOf(trigger, System.currentTimeMillis() + 2_000L)
         val am = context.getSystemService(AlarmManager::class.java) ?: return
@@ -290,17 +558,18 @@ internal object TodoReminders {
 
     fun rescheduleAll(context: Context) {
         TodoStore.init(context)
-        TodoStore.items.value.forEach { schedule(context, it) }
+        TodoStore.entries.value.forEach { schedule(context, it.item) }
     }
 
     /** Vom AlarmManager aufgerufen. */
     fun fire(context: Context, id: String) {
         TodoStore.init(context)
         val item = TodoStore.get(id) ?: return
-        val trigger = nextTrigger(item) ?: return
-        if (trigger == item.firedFor) return
+        val state = TodoStore.reminderState(id)
+        val trigger = nextTrigger(item, state) ?: return
+        if (trigger == state.firedFor) return
         if (trigger > System.currentTimeMillis() + MINUTE_MS) { schedule(context, item); return }
-        TodoStore.upsert(context, item.copy(firedFor = trigger))
+        TodoStore.setReminderState(context, id, state.copy(firedFor = trigger))
         TodoStore.addPending(context, id)
         showNotification(context, item)
     }
@@ -334,12 +603,14 @@ internal object TodoReminders {
             Intent(context, TodoReminderReceiver::class.java).setAction(ACTION_DONE).putExtra(EXTRA_ID, item.id),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
+        val shared = TodoStore.entry(item.id)?.scope == TodoScope.SHARED
         val dueText = item.dueAt?.let { "Fällig ${formatTodoDue(it)}" } ?: "Erinnerung"
-        val body = listOf(dueText + " · " + item.urgency.label, item.description.trim()).filter { it.isNotBlank() }.joinToString("\n")
+        val summary = listOfNotNull(dueText, item.urgency.label, "Gemeinsam".takeIf { shared }).joinToString(" · ")
+        val body = listOf(summary, item.description.trim()).filter { it.isNotBlank() }.joinToString("\n")
         val notification = Notification.Builder(context, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_popup_reminder)
             .setContentTitle("ToDo: ${item.title}")
-            .setContentText(dueText + " · " + item.urgency.label)
+            .setContentText(summary)
             .setStyle(Notification.BigTextStyle().bigText(body))
             .setCategory(Notification.CATEGORY_REMINDER)
             .setContentIntent(openAppIntent(context, item.id, 1))
@@ -437,18 +708,20 @@ private fun pickDateTime(context: Context, initial: Long?, onPicked: (Long) -> U
     }, start.year, start.monthValue - 1, start.dayOfMonth).show()
 }
 
-private fun sortTodos(items: List<TodoItem>, sort: TodoSort, descending: Boolean, manualOrder: List<String>): List<TodoItem> {
+private fun sortTodos(entries: List<TodoEntry>, sort: TodoSort, descending: Boolean, manualOrder: List<String>): List<TodoEntry> {
     val sorted = when (sort) {
-        TodoSort.DUE -> items.sortedWith(compareBy<TodoItem> { it.dueAt == null }.thenBy { it.dueAt ?: 0L }.thenByDescending { it.urgency.rank })
-        TodoSort.URGENCY -> items.sortedWith(compareByDescending<TodoItem> { it.urgency.rank }.thenBy { it.dueAt == null }.thenBy { it.dueAt ?: 0L })
-        TodoSort.NAME -> items.sortedBy { it.title.lowercase(Locale.GERMAN) }
-        TodoSort.CREATED -> items.sortedByDescending { it.createdAt }
-        TodoSort.MANUAL -> return items.sortedBy { manualOrder.indexOf(it.id).let { i -> if (i < 0) Int.MAX_VALUE else i } }
+        TodoSort.DUE -> entries.sortedWith(compareBy<TodoEntry> { it.item.dueAt == null }.thenBy { it.item.dueAt ?: 0L }.thenByDescending { it.item.urgency.rank })
+        TodoSort.URGENCY -> entries.sortedWith(compareByDescending<TodoEntry> { it.item.urgency.rank }.thenBy { it.item.dueAt == null }.thenBy { it.item.dueAt ?: 0L })
+        TodoSort.NAME -> entries.sortedBy { it.item.title.lowercase(Locale.GERMAN) }
+        TodoSort.CREATED -> entries.sortedByDescending { it.item.createdAt }
+        TodoSort.MANUAL -> return entries.sortedBy { manualOrder.indexOf(it.id).let { i -> if (i < 0) Int.MAX_VALUE else i } }
     }
     if (!descending) return sorted
     // Umkehren, aber Einträge ohne Fälligkeit bleiben bei „Fälligkeit“ unten.
-    return if (sort == TodoSort.DUE) sorted.filter { it.dueAt != null }.reversed() + sorted.filter { it.dueAt == null } else sorted.reversed()
+    return if (sort == TodoSort.DUE) sorted.filter { it.item.dueAt != null }.reversed() + sorted.filter { it.item.dueAt == null } else sorted.reversed()
 }
+
+private enum class TodoFilter(val label: String) { ALL("Alle"), PERSONAL("Meine"), SHARED("Gemeinsam") }
 
 // ---------- Oberfläche ----------
 
@@ -502,22 +775,31 @@ private fun DurationPicker(presets: List<Int>, selected: Int?, onSelected: (Int)
 @Composable
 internal fun TodoScreen(panel: Color, text: Color) {
     val context = LocalContext.current
-    LaunchedEffect(Unit) { TodoStore.init(context) }
-    val items by TodoStore.items.collectAsState()
     val todoPrefs = remember { TodoStore.prefs(context) }
+    val entries by TodoStore.entries.collectAsState()
+    val reminderStates by TodoStore.reminderStatesFlow.collectAsState()
     val mainPrefs = remember { context.getSharedPreferences("homepilot", Context.MODE_PRIVATE) }
     var sort by remember { mutableStateOf(runCatching { TodoSort.valueOf(todoPrefs.getString(TodoStore.KEY_SORT, TodoSort.DUE.name)!!) }.getOrDefault(TodoSort.DUE)) }
     var descending by remember { mutableStateOf(todoPrefs.getBoolean(TodoStore.KEY_SORT_DESC, false)) }
+    var filter by remember { mutableStateOf(runCatching { TodoFilter.valueOf(todoPrefs.getString(TodoStore.KEY_FILTER, TodoFilter.ALL.name)!!) }.getOrDefault(TodoFilter.ALL)) }
     var sortMenu by remember { mutableStateOf(false) }
-    var editing by remember { mutableStateOf<TodoItem?>(null) }
+    var editing by remember { mutableStateOf<TodoEntry?>(null) }
     var creating by remember { mutableStateOf(false) }
     var showDone by remember { mutableStateOf(false) }
     var confirmDeleteDone by remember { mutableStateOf(false) }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    val open = items.filterNot { it.done }
-    val done = items.filter { it.done }.sortedByDescending { it.doneAt ?: 0L }
-    val manualOrder = remember(items, sort) { mainPrefs.getString(TodoStore.MANUAL_ORDER_KEY, "").orEmpty().split("|").filter(String::isNotBlank) }
+    val filtered = entries.filter {
+        when (filter) {
+            TodoFilter.ALL -> true
+            TodoFilter.PERSONAL -> it.scope == TodoScope.PERSONAL
+            TodoFilter.SHARED -> it.scope == TodoScope.SHARED
+        }
+    }
+    val open = filtered.filterNot { it.item.done }
+    val done = filtered.filter { it.item.done }.sortedByDescending { it.item.doneAt ?: 0L }
+    val manualOrder = remember(entries, sort) { mainPrefs.getString(TodoStore.MANUAL_ORDER_KEY, "").orEmpty().split("|").filter(String::isNotBlank) }
     val sortedOpen = sortTodos(open, sort, descending, manualOrder)
+    val ownName = TodoStore.activeDisplayName()
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -526,6 +808,14 @@ internal fun TodoScreen(panel: Color, text: Color) {
                 Icon(Icons.Default.Add, null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
                 Text("Neu")
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            TodoFilter.entries.forEach { option ->
+                TodoChoice(option.label, filter == option, modifier = Modifier.weight(1f)) {
+                    filter = option
+                    todoPrefs.edit().putString(TodoStore.KEY_FILTER, option.name).apply()
+                }
             }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -561,11 +851,11 @@ internal fun TodoScreen(panel: Color, text: Color) {
         val byId = sortedOpen.associateBy { it.id }
         if (sort == TodoSort.MANUAL) {
             ReorderableCards(TodoStore.MANUAL_ORDER_KEY, sortedOpen.map { it.id }) { id ->
-                byId[id]?.let { TodoCard(it, panel, text, onEdit = { editing = it }, onToggleDone = { TodoStore.setDone(context, id, true) }) }
+                byId[id]?.let { entry -> TodoCard(entry, reminderStates[id], ownName, panel, text, onEdit = { editing = entry }, onToggleDone = { TodoStore.setDone(context, id, true) }) }
             }
         } else {
-            sortedOpen.forEach { item ->
-                key(item.id) { TodoCard(item, panel, text, onEdit = { editing = item }, onToggleDone = { TodoStore.setDone(context, item.id, true) }) }
+            sortedOpen.forEach { entry ->
+                key(entry.id) { TodoCard(entry, reminderStates[entry.id], ownName, panel, text, onEdit = { editing = entry }, onToggleDone = { TodoStore.setDone(context, entry.id, true) }) }
             }
         }
 
@@ -576,29 +866,32 @@ internal fun TodoScreen(panel: Color, text: Color) {
                 Text("Erledigt (${done.size})", color = text, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 if (showDone) TextButton(onClick = { confirmDeleteDone = true }) { Text("Alle löschen", color = TodoRed) }
             }
-            if (showDone) done.forEach { item ->
-                key(item.id) { TodoCard(item, panel, text, onEdit = { editing = item }, onToggleDone = { TodoStore.setDone(context, item.id, false) }) }
+            if (showDone) done.forEach { entry ->
+                key(entry.id) { TodoCard(entry, null, ownName, panel, text, onEdit = { editing = entry }, onToggleDone = { TodoStore.setDone(context, entry.id, false) }) }
             }
         }
     }
 
-    if (creating) TodoEditDialog(null, onDismiss = { creating = false }) { TodoStore.upsert(context, it); creating = false }
+    if (creating) TodoEditDialog(null, if (filter == TodoFilter.SHARED) TodoScope.SHARED else TodoScope.PERSONAL, onDismiss = { creating = false }) { item, scope ->
+        TodoStore.save(context, item.copy(createdBy = ownName), scope); creating = false
+    }
     editing?.let { current ->
-        TodoEditDialog(current, onDismiss = { editing = null }, onDelete = { TodoStore.delete(context, current.id); editing = null }) {
-            TodoStore.upsert(context, it); editing = null
+        TodoEditDialog(current.item, current.scope, onDismiss = { editing = null }, onDelete = { TodoStore.delete(context, current.id); editing = null }) { item, scope ->
+            TodoStore.save(context, item, scope); editing = null
         }
     }
     if (confirmDeleteDone) AlertDialog(
         onDismissRequest = { confirmDeleteDone = false },
         title = { Text("Erledigte löschen?") },
-        text = { Text("Alle ${done.size} erledigten ToDos werden endgültig gelöscht.") },
-        confirmButton = { TextButton(onClick = { TodoStore.deleteDone(context); confirmDeleteDone = false }) { Text("Löschen", color = TodoRed) } },
+        text = { Text("Alle ${done.size} angezeigten erledigten ToDos werden endgültig gelöscht – gemeinsame auch für alle anderen.") },
+        confirmButton = { TextButton(onClick = { done.forEach { TodoStore.delete(context, it.id) }; confirmDeleteDone = false }) { Text("Löschen", color = TodoRed) } },
         dismissButton = { TextButton(onClick = { confirmDeleteDone = false }) { Text("Abbrechen") } }
     )
 }
 
 @Composable
-private fun TodoCard(item: TodoItem, panel: Color, text: Color, onEdit: () -> Unit, onToggleDone: () -> Unit) {
+private fun TodoCard(entry: TodoEntry, reminderState: TodoStore.ReminderState?, ownName: String, panel: Color, text: Color, onEdit: () -> Unit, onToggleDone: () -> Unit) {
+    val item = entry.item
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val now = System.currentTimeMillis()
     val overdue = !item.done && item.dueAt != null && item.dueAt < now
@@ -629,6 +922,14 @@ private fun TodoCard(item: TodoItem, panel: Color, text: Color, onEdit: () -> Un
                     modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(item.urgency.color).padding(horizontal = 7.dp, vertical = 2.dp)
                 )
             }
+            if (entry.scope == TodoScope.SHARED) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Group, null, tint = TodoBlue, modifier = Modifier.size(13.dp))
+                    Spacer(Modifier.width(4.dp))
+                    val by = item.createdBy.takeIf { it.isNotBlank() && !it.equals(ownName, ignoreCase = true) }
+                    Text(if (by != null) "Gemeinsam · von $by" else "Gemeinsam", color = TodoBlue, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
             item.dueAt?.let { due ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Event, null, tint = if (overdue) TodoRed else muted, modifier = Modifier.size(13.dp))
@@ -637,8 +938,10 @@ private fun TodoCard(item: TodoItem, panel: Color, text: Color, onEdit: () -> Un
                 }
             }
             if (!item.done) {
+                val state = reminderState ?: TodoStore.ReminderState()
+                val snoozed = state.snoozeUntil?.takeIf { state.snoozeBase == TodoReminders.baseTrigger(item) && it != state.firedFor }
                 val reminderText = when {
-                    item.snoozeUntil != null && item.snoozeUntil != item.firedFor -> "Erneute Erinnerung ${formatTodoDue(item.snoozeUntil)}"
+                    snoozed != null -> "Erneute Erinnerung ${formatTodoDue(snoozed)}"
                     item.dueAt != null && item.reminderMinutesBefore != null -> "Erinnerung " + reminderLabel(item.reminderMinutesBefore).replaceFirstChar { it.lowercase() }
                     else -> null
                 }
@@ -656,13 +959,14 @@ private fun TodoCard(item: TodoItem, panel: Color, text: Color, onEdit: () -> Un
 }
 
 @Composable
-private fun TodoEditDialog(existing: TodoItem?, onDismiss: () -> Unit, onDelete: (() -> Unit)? = null, onSave: (TodoItem) -> Unit) {
+private fun TodoEditDialog(existing: TodoItem?, initialScope: TodoScope, onDismiss: () -> Unit, onDelete: (() -> Unit)? = null, onSave: (TodoItem, TodoScope) -> Unit) {
     val context = LocalContext.current
     var title by remember { mutableStateOf(existing?.title.orEmpty()) }
     var description by remember { mutableStateOf(existing?.description.orEmpty()) }
     var urgency by remember { mutableStateOf(existing?.urgency ?: TodoUrgency.NORMAL) }
     var dueAt by remember { mutableStateOf(existing?.dueAt) }
     var reminder by remember { mutableStateOf(existing?.reminderMinutesBefore) }
+    var scope by remember { mutableStateOf(initialScope) }
     var reminderMenu by remember { mutableStateOf(false) }
     var customReminder by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -674,6 +978,12 @@ private fun TodoEditDialog(existing: TodoItem?, onDismiss: () -> Unit, onDelete:
         text = {
             Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Text("Liste", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    TodoChoice("Nur für mich", scope == TodoScope.PERSONAL, modifier = Modifier.weight(1f)) { scope = TodoScope.PERSONAL }
+                    TodoChoice("Gemeinsam", scope == TodoScope.SHARED, modifier = Modifier.weight(1f)) { scope = TodoScope.SHARED }
+                }
+                if (scope == TodoScope.SHARED) Text("Gemeinsame ToDos sehen und bearbeiten alle HomePilot-Benutzer; Erinnerungen kommen auf jedem Smartphone.", color = muted, fontSize = 11.sp)
                 Text("Dringlichkeit", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
                     TodoUrgency.entries.forEach { option ->
@@ -721,16 +1031,13 @@ private fun TodoEditDialog(existing: TodoItem?, onDismiss: () -> Unit, onDelete:
         confirmButton = {
             TextButton(enabled = title.isNotBlank(), onClick = {
                 val base = existing ?: TodoItem(id = UUID.randomUUID().toString(), title = title.trim())
-                val timingChanged = base.dueAt != dueAt || base.reminderMinutesBefore != reminder
                 onSave(base.copy(
                     title = title.trim(),
                     description = description.trim(),
                     urgency = urgency,
                     dueAt = dueAt,
-                    reminderMinutesBefore = if (dueAt == null) null else reminder,
-                    snoozeUntil = if (timingChanged) null else base.snoozeUntil,
-                    firedFor = if (timingChanged) null else base.firedFor
-                ))
+                    reminderMinutesBefore = if (dueAt == null) null else reminder
+                ), scope)
             }) { Text("Speichern") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } }
@@ -738,7 +1045,7 @@ private fun TodoEditDialog(existing: TodoItem?, onDismiss: () -> Unit, onDelete:
     if (confirmDelete) AlertDialog(
         onDismissRequest = { confirmDelete = false },
         title = { Text("ToDo löschen?") },
-        text = { Text("„${existing?.title}“ wird endgültig gelöscht.") },
+        text = { Text("„${existing?.title}“ wird endgültig gelöscht" + if (initialScope == TodoScope.SHARED) " – auch für alle anderen." else ".") },
         confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete?.invoke() }) { Text("Löschen", color = TodoRed) } },
         dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Abbrechen") } }
     )
@@ -750,10 +1057,10 @@ private enum class ReminderMode { MAIN, SNOOZE, POSTPONE }
 @Composable
 internal fun TodoReminderHost() {
     val context = LocalContext.current
-    LaunchedEffect(Unit) { TodoStore.init(context) }
     val pending by TodoStore.pending.collectAsState()
-    val items by TodoStore.items.collectAsState()
-    val item = pending.firstNotNullOfOrNull { id -> items.firstOrNull { it.id == id && !it.done } } ?: return
+    val entries by TodoStore.entries.collectAsState()
+    val entry = pending.firstNotNullOfOrNull { id -> entries.firstOrNull { it.id == id && !it.item.done } } ?: return
+    val item = entry.item
     var mode by remember(item.id) { mutableStateOf(ReminderMode.MAIN) }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     fun close() = TodoStore.clearPending(context, item.id)
@@ -773,13 +1080,14 @@ internal fun TodoReminderHost() {
                     Spacer(Modifier.width(8.dp))
                     item.dueAt?.let { Text("Fällig " + formatTodoDue(it), fontSize = 13.sp, color = if (it < System.currentTimeMillis()) TodoRed else muted) }
                 }
+                if (entry.scope == TodoScope.SHARED) Text("Gemeinsames ToDo", color = TodoBlue, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 if (item.description.isNotBlank()) Text(item.description, fontSize = 13.sp)
                 when (mode) {
                     ReminderMode.MAIN -> Unit
                     ReminderMode.SNOOZE -> {
                         Text("Erneut erinnern in …", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                         DurationPicker(snoozePresets, null, onSelected = { minutes ->
-                            TodoStore.update(context, item.id) { it.copy(snoozeUntil = System.currentTimeMillis() + minutes * MINUTE_MS) }
+                            TodoReminders.snooze(context, item.id, System.currentTimeMillis() + minutes * MINUTE_MS)
                             close()
                         })
                     }
@@ -789,12 +1097,12 @@ internal fun TodoReminderHost() {
                             val now = System.currentTimeMillis()
                             val shifted = (item.dueAt ?: now) + minutes * MINUTE_MS
                             val newDue = if (shifted <= now) now + minutes * MINUTE_MS else shifted
-                            TodoStore.update(context, item.id) { it.copy(dueAt = newDue, snoozeUntil = null, firedFor = null) }
+                            TodoStore.update(context, item.id) { it.copy(dueAt = newDue) }
                             close()
                         })
                         OutlinedButton(onClick = {
                             pickDateTime(context, item.dueAt) { picked ->
-                                TodoStore.update(context, item.id) { it.copy(dueAt = picked, snoozeUntil = null, firedFor = null) }
+                                TodoStore.update(context, item.id) { it.copy(dueAt = picked) }
                                 close()
                             }
                         }, modifier = Modifier.fillMaxWidth()) {

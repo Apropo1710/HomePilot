@@ -328,6 +328,7 @@ internal class HomePilotPeerDataSync(context: Context) : HomePilotPeerSessionHan
             "Konten".takeIf { result.accountsChanged },
             "Räume und Geräte".takeIf { result.configChanged },
             "${result.profilesChanged} Benutzerprofile".takeIf { result.profilesChanged > 0 },
+            "${result.todoListsChanged} ToDo-Listen".takeIf { result.todoListsChanged > 0 },
         )
         val message = if (changes.isEmpty()) "Mit gekoppeltem Gerät abgeglichen – keine Änderungen."
             else "Mit gekoppeltem Gerät abgeglichen: ${changes.joinToString(", ")} aktualisiert."
@@ -338,8 +339,8 @@ internal class HomePilotPeerDataSync(context: Context) : HomePilotPeerSessionHan
         return message
     }
 
-    data class ApplyResult(val accountsChanged: Boolean, val configChanged: Boolean, val profilesChanged: Int) {
-        val anyChange get() = accountsChanged || configChanged || profilesChanged > 0
+    data class ApplyResult(val accountsChanged: Boolean, val configChanged: Boolean, val profilesChanged: Int, val todoListsChanged: Int = 0) {
+        val anyChange get() = accountsChanged || configChanged || profilesChanged > 0 || todoListsChanged > 0
     }
 
     internal fun buildSnapshot(): JSONObject = synchronized(APPLY_LOCK) {
@@ -350,6 +351,7 @@ internal class HomePilotPeerDataSync(context: Context) : HomePilotPeerSessionHan
         val docs = HomePilotDocStore(appContext)
         docs.config()?.let { snapshot.put("config", it.toJson()) }
         snapshot.put("profiles", JSONObject().apply { docs.profiles().forEach { (user, profile) -> put(user, profile.toJson()) } })
+        snapshot.put("todos", JSONObject().apply { TodoStore.allDocs(appContext).forEach { (key, doc) -> put(key, doc.toJson()) } })
         IoBrokerAddress.saved(settings())?.let { snapshot.put("iobroker", it) }
         snapshot
     }
@@ -369,11 +371,19 @@ internal class HomePilotPeerDataSync(context: Context) : HomePilotPeerSessionHan
                 if (docs.mergeProfile(user, profile)) profilesChanged++
             }
         }
+        var todoListsChanged = 0
+        remote.optJSONObject("todos")?.let { todos ->
+            require(todos.length() <= MAX_PROFILES + 1) { "Zu viele ToDo-Listen vom anderen Gerät." }
+            todos.keys().forEach { key ->
+                val doc = todos.optJSONObject(key)?.let { TodoDoc.fromJson(it) } ?: return@forEach
+                if (TodoStore.mergeRemote(appContext, key, doc).second) todoListsChanged++
+            }
+        }
         remote.optString("iobroker").takeIf { it.isNotBlank() }?.let { url ->
             val settings = settings()
             if (settings.getString("server", null).isNullOrBlank()) IoBrokerAddress.normalize(url)?.let { IoBrokerAddress.store(settings, it) }
         }
-        ApplyResult(accountsChanged, configChanged, profilesChanged)
+        ApplyResult(accountsChanged, configChanged, profilesChanged, todoListsChanged)
     }
 
     private fun settings() = appContext.getSharedPreferences("homepilot", Context.MODE_PRIVATE)
