@@ -1444,6 +1444,7 @@ private fun HomePilotApp() {
         LocalDiagnosticsEnabled provides showDiagnostics
     ) {
     MaterialTheme(colorScheme = scheme) {
+    HomePilotDialogHost {
         Surface(Modifier.fillMaxSize(), color = bg) {
             if (!homePilotAuthenticated || homePilotAccount == null) {
                 HomePilotAccountLoginScreen(
@@ -1685,14 +1686,14 @@ private fun HomePilotApp() {
                     }
                     }
                     }
-                    if (showBatteryOptimizationDialog) AlertDialog(
+                    if (showBatteryOptimizationDialog) HomePilotDialog(
                         onDismissRequest = { showBatteryOptimizationDialog = false; prefs.edit().putBoolean("batteryHintShown", true).apply() },
                         title = { Text("HomePilot im Hintergrund erlauben") },
                         text = { Text("Damit die ioBroker-Verbindung beim kurzen Wechsel zu anderen Apps bestehen bleibt, sollte Android HomePilot nicht durch Akkuoptimierung oder App-Pausierung einschränken. Öffne die App-Einstellungen und stelle Akku auf „Uneingeschränkt“ bzw. deaktiviere „App-Aktivität bei Nichtbenutzung pausieren“.") },
                         confirmButton = { TextButton(onClick = { showBatteryOptimizationDialog = false; prefs.edit().putBoolean("batteryHintShown", true).apply(); openBatterySettings(context) }) { Text("Einstellungen öffnen") } },
                         dismissButton = { TextButton(onClick = { showBatteryOptimizationDialog = false; prefs.edit().putBoolean("batteryHintShown", true).apply() }) { Text("Später") } }
                     )
-                    if (showConnectionAlert) AlertDialog(
+                    if (showConnectionAlert) HomePilotDialog(
                         onDismissRequest = { showConnectionAlert = false },
                         icon = { Icon(Icons.Default.WifiOff, null, tint = Color(0xFFD97706)) },
                         title = { Text("Keine Verbindung zu ioBroker") },
@@ -1732,7 +1733,7 @@ private fun HomePilotApp() {
                     }
                 }
             } }, confirmButton = { TextButton(onClick = { val item = editDevice!!; val id = item.stateId; if (id != null) { customNames = customNames.toMutableMap().apply { put(id, editName.trim().ifBlank { item.name }) }; deviceRooms = deviceRooms.toMutableMap().apply { put(id, editRoom) }; deviceKinds = deviceKinds.toMutableMap().apply { put(id, editKind) }; persistNames(); persistDeviceRooms(); persistDeviceKinds(); val di = devices.indexOfFirst { it.stateId == id }; if (di >= 0) devices[di] = devices[di].copy(name = customNames[id] ?: item.name, room = editRoom, kind = editKind); val li = lights.indexOfFirst { it.stateId == id }; if (li >= 0) lights[li] = lights[li].copy(name = customNames[id] ?: item.name, room = editRoom, kind = editKind) }; editDevice = null }) { Text("Speichern") } }, dismissButton = { Row { TextButton(onClick = { confirmRemoveDevice = editDevice; editDevice = null }) { Text("Aus HomePilot entfernen") }; TextButton(onClick = { editDevice = null }) { Text("Abbrechen") } } })
-                    if (confirmRemoveDevice != null) AlertDialog(
+                    if (confirmRemoveDevice != null) HomePilotDialog(
                         onDismissRequest = { confirmRemoveDevice = null },
                         title = { Text("Gerät entfernen?") },
                         text = { Text("${confirmRemoveDevice?.name} wird aus HomePilot ausgeblendet. In ioBroker bleibt das Gerät unverändert und kann später wieder eingeblendet werden.") },
@@ -1749,7 +1750,7 @@ private fun HomePilotApp() {
                         }) { Text("Entfernen") } },
                         dismissButton = { TextButton(onClick = { confirmRemoveDevice = null }) { Text("Abbrechen") } }
                     )
-                    if (confirmDeleteRoom != null) AlertDialog(
+                    if (confirmDeleteRoom != null) HomePilotDialog(
                         onDismissRequest = { confirmDeleteRoom = null },
                         title = { Text("Raum löschen?") },
                         text = { Text("Der Raum ${confirmDeleteRoom} wird gelöscht. Die Geräte bleiben erhalten und werden ‘Nicht zugeordnet’.") },
@@ -1760,7 +1761,7 @@ private fun HomePilotApp() {
                         }; confirmDeleteRoom = null }) { Text("Raum löschen") } },
                         dismissButton = { TextButton(onClick = { confirmDeleteRoom = null }) { Text("Abbrechen") } }
                     )
-                    if (scanResultMessage != null) AlertDialog(
+                    if (scanResultMessage != null) HomePilotDialog(
                         onDismissRequest = { scanResultMessage = null },
                         title = { Text("Gerätesuche") },
                         text = { Text(scanResultMessage ?: "") },
@@ -1879,10 +1880,10 @@ private fun HomePilotApp() {
                             TextButton(onClick = { showLightImportDialog = false }) { Text("Überspringen") }
                         }
                     )
-                    if (showHiddenDevices) AlertDialog(
+                    if (showHiddenDevices) HomePilotDialog(
                         onDismissRequest = { showHiddenDevices = false },
                         title = { Text("Ausgeblendete Geräte") },
-                        text = { Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                        text = { Column(Modifier) {
                             if (hiddenItems.isEmpty()) Text("Keine ausgeblendeten Geräte.")
                             hiddenItems.forEach { item -> Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) { Text(item.name, fontWeight = FontWeight.SemiBold); Text(item.subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp) }
@@ -1932,6 +1933,7 @@ private fun HomePilotApp() {
                 Spacer(Modifier.navigationBarsPadding().height(0.dp))
             }
         }
+    }
     }
     }
 }
@@ -2294,7 +2296,7 @@ private fun MovaDetailScreen(serverUrl: String, connected: Boolean, client: IoBr
         } }
     }
     if (showMaintenanceConfirm) {
-        AlertDialog(
+        HomePilotDialog(
             onDismissRequest = { if (!commandBusy) showMaintenanceConfirm = false },
             title = { Text("Wartungspunkt anfahren?") },
             text = { Text("Der MOVA 1000 erhält den Befehl, zum in der MOVA-App gespeicherten Wartungspunkt zu fahren. Stelle sicher, dass der Weg frei ist.") },
@@ -3200,11 +3202,11 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
 
         } }
         editingSchedule?.let { schedule ->
-            AlertDialog(
+            HomePilotDialog(
                 onDismissRequest = { if (scheduleBusyId == null) editingSchedule = null },
                 title = { Text("Zeitplan #${schedule.id} bearbeiten") },
                 text = {
-                    Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(
                             onClick = {
                                 val parts = editTime.split(":")
@@ -3252,7 +3254,7 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
         }
 
         if (pendingWaterRefill) {
-            AlertDialog(
+            HomePilotDialog(
                 onDismissRequest = { pendingWaterRefill = false },
                 title = { Text("Frischwassertank aufgefüllt?") },
                 text = { Text("Die Schätzung wird auf voll gesetzt. Den Tank dafür bitte ganz füllen, sonst lernt der Adapter einen zu niedrigen Verbrauch.") },
@@ -3274,7 +3276,7 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
         }
 
         pendingReset?.let { (id, label) ->
-            AlertDialog(
+            HomePilotDialog(
                 onDismissRequest = { pendingReset = null },
                 title = { Text("${label} zurücksetzen?") },
                 text = { Text("Nur bestätigen, wenn das Verschleißteil tatsächlich gereinigt oder ersetzt wurde. Der Wartungszähler in Xiaomi Home wird zurückgesetzt.") },
@@ -3574,7 +3576,7 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
                 RoidmiActionButton("Pause", Icons.Default.Pause, enabled = connected && adapter && !busy && state?.toInt() != 3, modifier = Modifier.weight(1f)) { command("pause", "Pause") }
             }
             if (showResumeConfirm) {
-                AlertDialog(
+                HomePilotDialog(
                     onDismissRequest = { showResumeConfirm = false },
                     title = { Text("Reinigung fortsetzen?") },
                     text = { Text("Die Reinigung wird für die ausgewählten Räume neu gestartet. Bereits gereinigte Bereiche können erneut gereinigt werden.") },
@@ -3739,11 +3741,11 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
         }
         } }
         editingEveSchedule?.let { schedule ->
-            AlertDialog(
+            HomePilotDialog(
                 onDismissRequest = { if (!eveScheduleBusy) editingEveSchedule = null },
                 title = { Text("Zeitplan #" + (schedule.index + 1) + " bearbeiten") },
                 text = {
-                    Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = {
                             val parts = eveEditTime.split(":")
                             val hour = parts.getOrNull(0)?.toIntOrNull()?.coerceIn(0, 23) ?: 9
@@ -3788,7 +3790,7 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
             )
         }
         pendingReset?.let { (id, label) ->
-            AlertDialog(
+            HomePilotDialog(
                 onDismissRequest = { pendingReset = null },
                 title = { Text("${label} zurücksetzen?") },
                 text = { Text("Nur bestätigen, wenn das Verschleißteil tatsächlich gereinigt oder ersetzt wurde. Der Wartungszähler des Roidmi wird zurückgesetzt.") },
@@ -4900,7 +4902,7 @@ private fun StartupUpdateCheck(appVersion: String, onOpenSettings: () -> Unit) {
         }
     }
     availableVersion?.let { version ->
-        AlertDialog(
+        HomePilotDialog(
             onDismissRequest = { availableVersion = null },
             title = { Text("HomePilot-Update verfügbar") },
             text = { Text("Version $version ist verfügbar. Du kannst das Update in den Einstellungen herunterladen.") },
@@ -5148,10 +5150,7 @@ private fun SettingsScreen(dark: Boolean, onDark: (Boolean) -> Unit, panel: Colo
         }
     }
     if(showOwnPasswordDialog && homePilotAccount!=null) HomePilotDialog(onDismissRequest={showOwnPasswordDialog=false},title={Text("Eigenes HomePilot-Passwort ändern")},text={Column { Text("Neues Passwort (mindestens 8 Zeichen)"); OutlinedTextField(value=ownHomePilotPassword,onValueChange={ownHomePilotPassword=it},singleLine=true,visualTransformation=if(showOwnPassword) androidx.compose.ui.text.input.VisualTransformation.None else androidx.compose.ui.text.input.PasswordVisualTransformation(),trailingIcon={IconButton(onClick={showOwnPassword=!showOwnPassword}) { Icon(if(showOwnPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,contentDescription=if(showOwnPassword) "Passwort verbergen" else "Passwort anzeigen") }}) }},confirmButton={TextButton(onClick={onResetHomePilotPassword(homePilotAccount.username,ownHomePilotPassword);showOwnPasswordDialog=false}) { Text("Speichern") }},dismissButton={TextButton(onClick={showOwnPasswordDialog=false}) { Text("Abbrechen") }})
-    if(showNewHomePilotUser) Dialog(onDismissRequest={showNewHomePilotUser=false},properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)) {
-        Surface(modifier=Modifier.fillMaxWidth(0.92f).heightIn(max=560.dp),shape=RoundedCornerShape(28.dp),color=MaterialTheme.colorScheme.surface,tonalElevation=6.dp) {
-            Column(modifier=Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().padding(24.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                Text("HomePilot-Benutzer anlegen",style=MaterialTheme.typography.headlineSmall)
+    if(showNewHomePilotUser) HomePilotDialog(onDismissRequest={showNewHomePilotUser=false},dismissOnClickOutside=false,title={Text("HomePilot-Benutzer anlegen")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(value=newHomePilotUsername,onValueChange={newHomePilotUsername=it},label={Text("Benutzername")},singleLine=true,modifier=Modifier.fillMaxWidth())
                 OutlinedTextField(value=newHomePilotDisplayName,onValueChange={newHomePilotDisplayName=it},label={Text("Anzeigename")},singleLine=true,modifier=Modifier.fillMaxWidth())
                 OutlinedTextField(value=newHomePilotPassword,onValueChange={newHomePilotPassword=it},label={Text("Passwort (min. 8 Zeichen)")},singleLine=true,visualTransformation=if(showNewUserPassword) androidx.compose.ui.text.input.VisualTransformation.None else androidx.compose.ui.text.input.PasswordVisualTransformation(),trailingIcon={IconButton(onClick={showNewUserPassword=!showNewUserPassword}) { Icon(if(showNewUserPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,contentDescription=if(showNewUserPassword) "Passwort verbergen" else "Passwort anzeigen") }},modifier=Modifier.fillMaxWidth())
@@ -5159,15 +5158,11 @@ private fun SettingsScreen(dark: Boolean, onDark: (Boolean) -> Unit, panel: Colo
                 if(newHomePilotPasswordConfirmation.isNotEmpty() && newHomePilotPassword!=newHomePilotPasswordConfirmation) Text("Die Passwörter stimmen nicht überein.",color=Color(0xFFD32F2F),fontSize=12.sp)
                 Text("Rolle")
                 Row { TextButton(onClick={newHomePilotRole=HomePilotAccount.USER}) { Text(if(newHomePilotRole==HomePilotAccount.USER) "✓ Benutzer" else "Benutzer") }; TextButton(onClick={newHomePilotRole=HomePilotAccount.ADMIN}) { Text(if(newHomePilotRole==HomePilotAccount.ADMIN) "✓ Admin" else "Admin") } }
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End) {
-                    TextButton(onClick={showNewHomePilotUser=false}) { Text("Abbrechen") }
-                    TextButton(onClick={onAddHomePilotAccount(newHomePilotUsername,newHomePilotDisplayName,newHomePilotPassword,newHomePilotRole);showNewHomePilotUser=false},enabled=newHomePilotUsername.isNotBlank() && newHomePilotPassword.length>=8 && newHomePilotPasswordConfirmation.isNotBlank() && newHomePilotPassword==newHomePilotPasswordConfirmation) { Text("Anlegen") }
-                }
-            }
-        }
-    }
+            }},
+        confirmButton={TextButton(onClick={onAddHomePilotAccount(newHomePilotUsername,newHomePilotDisplayName,newHomePilotPassword,newHomePilotRole);showNewHomePilotUser=false},enabled=newHomePilotUsername.isNotBlank() && newHomePilotPassword.length>=8 && newHomePilotPasswordConfirmation.isNotBlank() && newHomePilotPassword==newHomePilotPasswordConfirmation) { Text("Anlegen") }},
+        dismissButton={TextButton(onClick={showNewHomePilotUser=false}) { Text("Abbrechen") }})
     setupQrBitmap?.let { bitmap ->
-        AlertDialog(
+        HomePilotDialog(
             onDismissRequest = { setupQrBitmap = null },
             title = { Text("Anderes Smartphone einrichten") },
             text = {
@@ -5179,7 +5174,7 @@ private fun SettingsScreen(dark: Boolean, onDark: (Boolean) -> Unit, panel: Colo
             confirmButton = { TextButton(onClick = { setupQrBitmap = null }) { Text("Fertig") } }
         )
     }
-    deleteHomePilotUser?.let { account -> AlertDialog(onDismissRequest={deleteHomePilotUser=null},title={Text("Benutzer wirklich löschen?")},text={Text("Das Konto „${account.username}“ wird dauerhaft aus HomePilot entfernt. Der ioBroker-Zugang bleibt unverändert.")},confirmButton={TextButton(onClick={onDeleteHomePilotAccount(account.username);deleteHomePilotUser=null}) { Text("Löschen") }},dismissButton={TextButton(onClick={deleteHomePilotUser=null}) { Text("Abbrechen") }}) }
+    deleteHomePilotUser?.let { account -> HomePilotDialog(onDismissRequest={deleteHomePilotUser=null},title={Text("Benutzer wirklich löschen?")},text={Text("Das Konto „${account.username}“ wird dauerhaft aus HomePilot entfernt. Der ioBroker-Zugang bleibt unverändert.")},confirmButton={TextButton(onClick={onDeleteHomePilotAccount(account.username);deleteHomePilotUser=null}) { Text("Löschen") }},dismissButton={TextButton(onClick={deleteHomePilotUser=null}) { Text("Abbrechen") }}) }
     resetHomePilotUser?.let { account -> HomePilotDialog(onDismissRequest={resetHomePilotUser=null},title={Text("Passwort zurücksetzen")},text={Column { Text("Neues Passwort für ${account.username}"); OutlinedTextField(value=resetHomePilotPasswordValue,onValueChange={resetHomePilotPasswordValue=it},label={Text("Neues Passwort (min. 8 Zeichen)")},visualTransformation=if(showResetPassword) androidx.compose.ui.text.input.VisualTransformation.None else androidx.compose.ui.text.input.PasswordVisualTransformation(),trailingIcon={IconButton(onClick={showResetPassword=!showResetPassword}) { Icon(if(showResetPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,contentDescription=if(showResetPassword) "Passwort verbergen" else "Passwort anzeigen") }}) }},confirmButton={TextButton(onClick={onResetHomePilotPassword(account.username,resetHomePilotPasswordValue);resetHomePilotUser=null}) { Text("Speichern") }},dismissButton={TextButton(onClick={resetHomePilotUser=null}) { Text("Abbrechen") }}) }
 }
 

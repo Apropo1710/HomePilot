@@ -12,8 +12,8 @@ android {
         applicationId = "de.homepilot.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 209
-        versionName = "1.35.0"
+        versionCode = 210
+        versionName = "1.35.1"
     }
 
     signingConfigs {

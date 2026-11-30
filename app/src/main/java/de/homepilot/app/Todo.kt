@@ -969,7 +969,7 @@ internal fun TodoScreen(panel: Color, text: Color) {
             TodoStore.save(context, item, scope); editing = null
         }
     }
-    if (confirmDeleteDone) AlertDialog(
+    if (confirmDeleteDone) HomePilotDialog(
         onDismissRequest = { confirmDeleteDone = false },
         title = { Text("Erledigte löschen?") },
         text = { Text("Alle ${done.size} angezeigten erledigten ToDos werden endgültig gelöscht – gemeinsame auch für alle anderen.") },
@@ -1136,7 +1136,7 @@ private fun TodoEditDialog(existing: TodoItem?, initialScope: TodoScope, onDismi
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } }
     )
-    if (confirmDelete) AlertDialog(
+    if (confirmDelete) HomePilotDialog(
         onDismissRequest = { confirmDelete = false },
         title = { Text("ToDo löschen?") },
         text = { Text("„${existing?.title}“ wird endgültig gelöscht" + if (initialScope == TodoScope.SHARED) " – auch für alle anderen." else ".") },

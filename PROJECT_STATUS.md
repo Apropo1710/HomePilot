@@ -105,7 +105,9 @@ Arbeitsweise:
 - Neue Stände in die passenden Abschnitte dieser Datei einarbeiten und überholte Aussagen ersetzen, keine zusätzlichen Abgleich-Abschnitte anhängen.
 - Arbeitsregeln für Menschen und KI-Werkzeuge stehen zusätzlich in `AGENTS.md` (`CLAUDE.md` verweist darauf).
 - Version, Build und Release-Stand nicht von Hand pflegen – sie stehen nur im automatischen Block.
-- **Dialoge mit Texteingabe immer mit `HomePilotDialog` (`HomePilotDialog.kt`) bauen, nie mit `AlertDialog`** – sonst verdeckt die Tastatur „Speichern“ und der Dialog lässt sich nicht scrollen (Nutzerbeschwerde 30.11.2026, mehrfach aufgetreten). Im Inhalt kein eigenes `verticalScroll`/`heightIn`. Auswahlknöpfe so anlegen, dass Beschriftungen nicht abgeschnitten werden.
+- **Alle Dialoge mit `HomePilotDialog` (`HomePilotDialog.kt`) bauen – nie `AlertDialog` oder `Dialog`.** `HomePilotDialog` wird als Ebene in der App gezeichnet (`HomePilotDialogHost` um den App-Inhalt), hält Abstand zu Statusleiste, Android-Navigation und Tastatur und scrollt Inhalt samt Knöpfen. Ein eigenes Android-Dialogfenster (auch `AlertDialog` oder `Dialog` mit `decorFitsSystemWindows = false`) hat zweimal dazu geführt, dass die Tastatur „Speichern“ verdeckt und der Dialog hinter der Android-Navigation verschwindet (Nutzerbeschwerden 30.11.2026). Im Dialog-Inhalt kein eigenes `verticalScroll`/`heightIn`.
+- **Unten immer Abstand zur Android-Navigation** (`navigationBarsPadding()` bzw. Insets wie in der Hauptansicht): Die App läuft randlos (targetSdk 35); nichts darf hinter der Navigationsleiste verschwinden, und die Leiste muss aussehen wie im Rest der App (nicht abgedunkelt oder überdeckt). Gilt für jede neue Seite, Ebene, Liste und jeden Dialog.
+- Auswahlknöpfe so anlegen, dass Beschriftungen nicht abgeschnitten werden.
 
 ## 7. Technische Entscheidungen und Grenzen
 
@@ -121,6 +123,7 @@ Arbeitsweise:
 
 ## 8. Verlauf (kompakt)
 
+- **30.11.2026 – 1.35.1:** `HomePilotDialog` als Ebene in der App statt eigenem Android-Fenster: Speichern bei offener Tastatur erreichbar, Abstand zur Android-Navigation, Navigationsleiste unverändert. Alle Dialoge der App (auch Bestätigungen und „Benutzer anlegen“) nutzen ihn.
 - **30.11.2026 – 1.35.0:** Mehrere Erinnerungen pro ToDo. Neuer tastaturfester Dialog `HomePilotDialog` für ToDo-Dialoge und alle bisherigen Dialoge mit Texteingabe (Raum hinzufügen/umbenennen, Gerät bearbeiten, Tuya-/Hue-Import, Passwort ändern/zurücksetzen); Dringlichkeit im ToDo-Dialog zweizeilig, damit „Dringend“ nicht abgeschnitten wird.
 - **30.11.2026 – 1.34.0:** Einstellungsbereich „Erinnerungen“ mit Prüfung der nötigen Systemeinstellungen, Autostart-Hinweis und Test-Erinnerung. Keine neuen Berechtigungen.
 - **30.11.2026 – 1.33.0:** ToDos pro Konto und gemeinsame ToDos, abgeglichen über ioBroker und gekoppelte Smartphones; Energie aus der Menüleiste auf eine Startseiten-Kachel und in die Geräte-Einstellungen verschoben, Menüschrift wieder normal groß.
