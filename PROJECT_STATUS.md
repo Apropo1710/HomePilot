@@ -43,6 +43,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 4. MOVA: Anfahren des Wartungspunkts praktisch bestätigen.
 5. Hue-Lampen (1.31.3/1.31.4): Schalten, Helligkeit, Farbtemperatur, Farbe und Farbauswahl am Gerät prüfen (Fall „Schrank“/`hue.0.Anrichte`).
 6. BambuLab-Drucker: Statusseite und Druckverlauf am Gerät prüfen; der Druckverlauf im Adapter BambuLab Connect (auf `main`, PR #23) ist noch nicht am Drucker getestet.
+7. ToDo-Liste (1.32.0): am Gerät prüfen – Anlegen/Sortieren, Erinnerung in der App und als Push (auch bei geschlossener App und nach Neustart), „Erneut erinnern“, „Fälligkeit verschieben“, „Erledigt“ aus der Benachrichtigung. Offen: ob die ToDos über ioBroker/gekoppelte Smartphones abgeglichen werden sollen (persönlich oder gemeinsam).
 
 ## 4. Funktionsumfang
 
@@ -71,6 +72,13 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 - Nur Anzeige, keine Steuerung (Nutzerentscheidung). Eigene Seite „3D-Drucker“ über einen eigenen Menüpunkt in der unteren Leiste (seit 1.31.1; keine Startseiten-Kachel mehr). Drucker werden aus den Geräteobjekten von `bambulab-connect.0` gelesen; Aktualisierung alle 10 s, solange die Seite offen ist, Verlauf beim Öffnen und jede Minute. Es werden nur ioBroker-Zustände gelesen, keine Druckerabfragen ausgelöst.
 - Angezeigt: `status.gcode_state`, `info.connection`, `print.mc_percent`, `print.mc_remaining_time`, `print.finishTime`, `print.subtask_name`, `print.layer_num`/`total_layer_num`, `temperature.nozzle_temper`/`bed_temper`/`chamber_temper`, `hms.hmsErrorCode`.
 - Druckverlauf aller Drucker aus `<Drucker>.history.jobs` (vom Adapter geschrieben, letzte 50 pro Drucker). Fehlt der Datenpunkt, zeigt die App einen Hinweis statt eines leeren Verlaufs. Drucke, die enden, während der Adapter nicht läuft, fehlen im Verlauf.
+
+### ToDo-Liste (seit 1.32.0)
+- Eigener Menüpunkt „ToDo“ in der unteren Leiste; Reihenfolge: Zuhause, Favoriten, 3D-Drucker, ToDo, Energie, Einstellungen.
+- ToDo: Name (Pflicht), Dringlichkeit (Niedrig, Normal, Hoch, Dringend), Beschreibung und Fälligkeit (Datum + Uhrzeit) optional. Sortierung nach Fälligkeit, Dringlichkeit, Name, Erstelldatum (auf-/absteigend) oder eigener Reihenfolge (Gedrückthalten und Ziehen, `ReorderableCards`, Schlüssel `todoOrder`). Erledigte in einem aufklappbaren Bereich, wieder öffnen oder gesammelt löschen.
+- Erinnerung relativ zur Fälligkeit (keine, zum Zeitpunkt, 5/15/30 Min., 1/2 Std., 1/2 Tage, 1 Woche oder eigener Zeitraum). Auslösung über `AlarmManager` (exakt per `USE_EXACT_ALARM`, bis Android 12L `SCHEDULE_EXACT_ALARM`), Neuplanung bei App-Start, nach Neustart und nach App-Update (`TodoRescheduleReceiver`); verpasste Erinnerungen kommen sofort.
+- Push-Benachrichtigung (Kanal `homepilot_todo`) mit „Erledigt“ und „Später / Verschieben“ (öffnet die App). In der App erscheint die Erinnerung als Dialog auf jeder Seite: „Erneut erinnern“ (wählbarer Zeitraum), „Fälligkeit verschieben“ (um Zeitraum oder neues Datum/Uhrzeit), „Erledigt“, „Schließen“.
+- Speicherung nur lokal (`SharedPreferences` `homepilot_todos`), kein Abgleich mit ioBroker oder anderen Smartphones; `allowBackup` ist aus, bei Neuinstallation gehen die ToDos verloren. Code in `Todo.kt`.
 
 ## 5. Updater – absolute Sperre
 
@@ -110,6 +118,7 @@ Arbeitsweise:
 
 ## 8. Verlauf (kompakt)
 
+- **30.11.2026 – 1.32.0:** ToDo-Liste mit Dringlichkeit, Fälligkeit, Sortierung und Erinnerungen (App-Dialog und Push, erneut erinnern, verschieben). Neuer Menüpunkt; 3D-Drucker steht jetzt rechts neben Favoriten. Neue Manifest-Einträge nur für Erinnerungen (`USE_EXACT_ALARM`, `SCHEDULE_EXACT_ALARM` bis API 32, `RECEIVE_BOOT_COMPLETED`, zwei Receiver); Updater unverändert.
 - **29.11.2026 – 1.31.10:** Drucker: „Störung“ und HMS-Codes nur noch, wenn der Drucker mit HMS-Meldung pausiert; Hinweise während eines laufenden Drucks (z. B. Kamera-Codes am H2C) werden nicht angezeigt. Fortschrittsbalken beginnt grau statt rot.
 - **28.11.2026 – 1.31.9:** X20+-Frischwasserkarte mit Knopf „Aufgefüllt“.
 - **27.11.2026 – 1.31.2:** Druckerkarten kompakter (Status oben rechts, online grün), Fortschrittsbalken mit fließendem Farbverlauf (seit 1.31.10 Grau → Grün); offline kein veralteter Auftrag. Online-Status braucht BambuLab Connect mit Fix für `info.connection` (PR #24).

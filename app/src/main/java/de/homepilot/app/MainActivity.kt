@@ -550,7 +550,15 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7301)
         }
+        TodoStore.init(this)
+        TodoReminders.rescheduleAll(this)
+        TodoReminders.handleLaunchIntent(this, intent)
         setContent { HomePilotApp() }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        TodoReminders.handleLaunchIntent(this, intent)
     }
 
     private fun ensureWaterNotificationChannel() {
@@ -578,7 +586,8 @@ private enum class Tab(val label: String, val icon: ImageVector) {
     MOVA("MOVA 1000", Icons.Default.Park),
     ROIDMI("Roidmi EVE Plus", Icons.Default.CleaningServices),
     X20PLUS("Xiaomi X20+", Icons.Default.CleaningServices),
-    BAMBU("3D-Drucker", Icons.Default.Print)
+    BAMBU("3D-Drucker", Icons.Default.Print),
+    TODO("ToDo", Icons.Default.Checklist)
 }
 
 private data class DeviceItem(
@@ -651,7 +660,7 @@ private fun HomePilotApp() {
     var tabHistory by remember { mutableStateOf(listOf<Tab>()) }
     fun navigateTo(tab: Tab) {
         if (tab != selectedTab) {
-            val mainTabs = listOf(Tab.HOME, Tab.FAVORITES, Tab.ENERGY)
+            val mainTabs = listOf(Tab.HOME, Tab.FAVORITES, Tab.BAMBU, Tab.TODO, Tab.ENERGY)
             val oldIndex = mainTabs.indexOf(selectedTab)
             val newIndex = mainTabs.indexOf(tab)
             tabSwipeDirection = if (oldIndex >= 0 && newIndex >= 0) {
@@ -1511,6 +1520,7 @@ private fun HomePilotApp() {
                         Tab.ROIDMI -> RoidmiDetailScreen(serverUrl, connected, ioClient, panel, text) { selectedTab = Tab.HOME }
                         Tab.X20PLUS -> X20PlusDetailScreen(serverUrl, connected, ioClient, panel, text) { selectedTab = Tab.HOME }
                         Tab.BAMBU -> BambuScreen(serverUrl, connected, ioClient, panel, text, showDiagnostics)
+                        Tab.TODO -> TodoScreen(panel, text)
                         Tab.LIGHTS -> LightsScreen(lights, rooms, panel, text, connected, selectedRoom, onSelectRoom = { selectedRoom = it },
                             onEditDevice = { item -> editDevice = item; editName = item.name; editRoom = item.room; editKind = deviceKinds[item.stateId] ?: item.kind },
                             onSetNumeric = { item, id, value -> ioClient.setNumericState(serverUrl, id, value) { ok, message -> connectionStatus = message } },
@@ -1848,12 +1858,22 @@ private fun HomePilotApp() {
                     Spacer(Modifier.height(10.dp))
                     }
                 }
+                // ToDo-Erinnerungen in der App (auf jeder Seite) und Öffnen über die Push-Benachrichtigung.
+                TodoReminderHost()
+                val todoOpenRequest by TodoReminders.openRequest.collectAsState()
+                LaunchedEffect(todoOpenRequest) {
+                    if (todoOpenRequest != null) {
+                        selectedRoom = null
+                        navigateTo(Tab.TODO)
+                        TodoReminders.consumeOpenRequest()
+                    }
+                }
                 NavigationBar(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp).height(64.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp).height(64.dp),
                     containerColor = panel,
                     windowInsets = WindowInsets(0.dp)
                 ) {
-                    listOf(Tab.HOME, Tab.FAVORITES, Tab.ENERGY, Tab.BAMBU, Tab.SETTINGS).forEach { tab ->
+                    listOf(Tab.HOME, Tab.FAVORITES, Tab.BAMBU, Tab.TODO, Tab.ENERGY, Tab.SETTINGS).forEach { tab ->
                         NavigationBarItem(
                             selected = selectedTab == tab,
                             onClick = {
@@ -1865,7 +1885,7 @@ private fun HomePilotApp() {
                                 } else navigateTo(tab)
                             },
                             icon = { Icon(tab.icon, contentDescription = tab.label, modifier = Modifier.size(20.dp)) },
-                            label = { Text(tab.label, fontSize = 10.sp, maxLines = 1, softWrap = false) },
+                            label = { Text(tab.label, fontSize = 9.sp, maxLines = 1, softWrap = false) },
                             alwaysShowLabel = true
                         )
                     }
@@ -3880,7 +3900,7 @@ private fun HomeScreen(
  * Gespeicherte Einträge, die gerade nicht sichtbar sind (z. B. andere Räume), bleiben erhalten.
  */
 @Composable
-private fun ReorderableCards(orderKey: String, ids: List<String>, content: @Composable (String) -> Unit) {
+internal fun ReorderableCards(orderKey: String, ids: List<String>, content: @Composable (String) -> Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("homepilot", Context.MODE_PRIVATE) }
     fun stored(): List<String> = prefs.getString(orderKey, "").orEmpty().split("|").filter(String::isNotBlank)

@@ -7,5 +7,7 @@
         <item name="android:navigationBarColor">#FFFFFF</item>
         <item name="android:windowLightNavigationBar">true</item>
         <item name="android:windowActionModeOverlay">true</item>
+        <!-- Akzentfarbe der Datums-/Uhrzeitauswahl (ToDo) im HomePilot-Blau. -->
+        <item name="android:colorAccent">#1769AA</item>
     </style>
 </resources>

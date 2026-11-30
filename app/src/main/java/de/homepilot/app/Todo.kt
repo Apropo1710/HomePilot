@@ -1,0 +1,822 @@
+package de.homepilot.app
+
+import android.Manifest
+import android.app.AlarmManager
+import android.app.DatePickerDialog
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.TimePickerDialog
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.SharedPreferences
+import android.content.pm.PackageManager
+import android.graphics.drawable.Icon as PlatformIcon
+import android.os.Build
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import java.util.UUID
+
+private val TodoBlue = Color(0xFF1769AA)
+private val TodoGreen = Color(0xFF16845B)
+private val TodoRed = Color(0xFFC62828)
+
+private const val MINUTE_MS = 60_000L
+
+internal enum class TodoUrgency(val label: String, val rank: Int, val color: Color) {
+    LOW("Niedrig", 0, Color(0xFF7A8797)),
+    NORMAL("Normal", 1, TodoBlue),
+    HIGH("Hoch", 2, Color(0xFFE29A25)),
+    URGENT("Dringend", 3, TodoRed);
+
+    companion object {
+        fun from(raw: String?) = entries.firstOrNull { it.name == raw } ?: NORMAL
+    }
+}
+
+internal data class TodoItem(
+    val id: String,
+    val title: String,
+    val description: String = "",
+    val urgency: TodoUrgency = TodoUrgency.NORMAL,
+    /** Fälligkeit als Zeitpunkt (Datum + Uhrzeit), null = keine Fälligkeit. */
+    val dueAt: Long? = null,
+    /** Erinnerung so viele Minuten vor der Fälligkeit, null = keine Erinnerung. */
+    val reminderMinutesBefore: Int? = null,
+    /** „Erneut erinnern“: ersetzt den berechneten Erinnerungszeitpunkt, bis die Fälligkeit geändert wird. */
+    val snoozeUntil: Long? = null,
+    /** Erinnerungszeitpunkt, der bereits ausgelöst wurde (verhindert doppelte Erinnerungen). */
+    val firedFor: Long? = null,
+    val done: Boolean = false,
+    val doneAt: Long? = null,
+    val createdAt: Long = System.currentTimeMillis()
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("id", id)
+        put("title", title)
+        put("description", description)
+        put("urgency", urgency.name)
+        dueAt?.let { put("dueAt", it) }
+        reminderMinutesBefore?.let { put("reminderMinutesBefore", it) }
+        snoozeUntil?.let { put("snoozeUntil", it) }
+        firedFor?.let { put("firedFor", it) }
+        put("done", done)
+        doneAt?.let { put("doneAt", it) }
+        put("createdAt", createdAt)
+    }
+
+    companion object {
+        fun fromJson(json: JSONObject): TodoItem? {
+            val id = json.optString("id").takeIf { it.isNotBlank() } ?: return null
+            val title = json.optString("title").takeIf { it.isNotBlank() } ?: return null
+            fun optLong(key: String) = if (json.has(key) && !json.isNull(key)) json.optLong(key) else null
+            return TodoItem(
+                id = id,
+                title = title,
+                description = json.optString("description"),
+                urgency = TodoUrgency.from(json.optString("urgency")),
+                dueAt = optLong("dueAt"),
+                reminderMinutesBefore = optLong("reminderMinutesBefore")?.toInt(),
+                snoozeUntil = optLong("snoozeUntil"),
+                firedFor = optLong("firedFor"),
+                done = json.optBoolean("done", false),
+                doneAt = optLong("doneAt"),
+                createdAt = json.optLong("createdAt", System.currentTimeMillis())
+            )
+        }
+    }
+}
+
+internal enum class TodoSort(val label: String) {
+    DUE("Fälligkeit"),
+    URGENCY("Dringlichkeit"),
+    NAME("Name"),
+    CREATED("Erstellt"),
+    MANUAL("Eigene Reihenfolge")
+}
+
+/** Lokale ToDo-Liste dieses Smartphones (eigene SharedPreferences-Datei). */
+internal object TodoStore {
+    private const val PREFS = "homepilot_todos"
+    private const val KEY_ITEMS = "items"
+    private const val KEY_PENDING = "pendingReminders"
+    const val KEY_SORT = "sort"
+    const val KEY_SORT_DESC = "sortDescending"
+    /** Eigene Reihenfolge (in den allgemeinen HomePilot-Einstellungen, wie bei den Kacheln). */
+    const val MANUAL_ORDER_KEY = "todoOrder"
+
+    private val lock = Any()
+    private var prefs: SharedPreferences? = null
+    private val itemsFlow = MutableStateFlow<List<TodoItem>>(emptyList())
+    private val pendingFlow = MutableStateFlow<List<String>>(emptyList())
+    val items: StateFlow<List<TodoItem>> get() = itemsFlow
+    /** Ausgelöste Erinnerungen, die in der App noch nicht beantwortet wurden. */
+    val pending: StateFlow<List<String>> get() = pendingFlow
+
+    fun init(context: Context) {
+        synchronized(lock) {
+            if (prefs != null) return
+            val p = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            prefs = p
+            itemsFlow.value = runCatching {
+                val array = JSONArray(p.getString(KEY_ITEMS, "[]") ?: "[]")
+                (0 until array.length()).mapNotNull { array.optJSONObject(it)?.let(TodoItem::fromJson) }
+            }.getOrDefault(emptyList())
+            pendingFlow.value = runCatching {
+                val array = JSONArray(p.getString(KEY_PENDING, "[]") ?: "[]")
+                (0 until array.length()).mapNotNull { array.optString(it).takeIf(String::isNotBlank) }
+            }.getOrDefault(emptyList()).filter { id -> itemsFlow.value.any { it.id == id && !it.done } }
+        }
+    }
+
+    fun prefs(context: Context): SharedPreferences { init(context); return prefs!! }
+
+    fun get(id: String): TodoItem? = itemsFlow.value.firstOrNull { it.id == id }
+
+    private fun persist() {
+        val p = prefs ?: return
+        p.edit()
+            .putString(KEY_ITEMS, JSONArray().apply { itemsFlow.value.forEach { put(it.toJson()) } }.toString())
+            .putString(KEY_PENDING, JSONArray(pendingFlow.value).toString())
+            .commit()
+    }
+
+    fun upsert(context: Context, item: TodoItem) {
+        init(context)
+        synchronized(lock) {
+            val list = itemsFlow.value.toMutableList()
+            val index = list.indexOfFirst { it.id == item.id }
+            if (index >= 0) list[index] = item else list.add(item)
+            itemsFlow.value = list
+            if (item.done) pendingFlow.value = pendingFlow.value - item.id
+            persist()
+        }
+        TodoReminders.schedule(context, item)
+        if (item.done) TodoReminders.cancelNotification(context, item.id)
+    }
+
+    fun update(context: Context, id: String, transform: (TodoItem) -> TodoItem) {
+        val current = get(id) ?: return
+        upsert(context, transform(current))
+    }
+
+    fun delete(context: Context, id: String) {
+        init(context)
+        synchronized(lock) {
+            itemsFlow.value = itemsFlow.value.filterNot { it.id == id }
+            pendingFlow.value = pendingFlow.value - id
+            persist()
+        }
+        TodoReminders.cancel(context, id)
+        TodoReminders.cancelNotification(context, id)
+    }
+
+    fun deleteDone(context: Context) {
+        itemsFlow.value.filter { it.done }.forEach { delete(context, it.id) }
+    }
+
+    fun setDone(context: Context, id: String, done: Boolean) =
+        update(context, id) { it.copy(done = done, doneAt = if (done) System.currentTimeMillis() else null) }
+
+    fun addPending(context: Context, id: String) {
+        init(context)
+        synchronized(lock) {
+            if (id !in pendingFlow.value) {
+                pendingFlow.value = pendingFlow.value + id
+                persist()
+            }
+        }
+    }
+
+    fun clearPending(context: Context, id: String) {
+        init(context)
+        synchronized(lock) {
+            if (id in pendingFlow.value) {
+                pendingFlow.value = pendingFlow.value - id
+                persist()
+            }
+        }
+        TodoReminders.cancelNotification(context, id)
+    }
+}
+
+/** Planung (AlarmManager), Push-Benachrichtigung und Öffnen aus der Benachrichtigung. */
+internal object TodoReminders {
+    private const val CHANNEL = "homepilot_todo"
+    const val ACTION_FIRE = "de.homepilot.app.TODO_REMINDER"
+    const val ACTION_DONE = "de.homepilot.app.TODO_DONE"
+    const val ACTION_OPEN = "de.homepilot.app.OPEN_TODO"
+    const val EXTRA_ID = "todoId"
+
+    private val openRequestFlow = MutableStateFlow<String?>(null)
+    /** Wird gesetzt, wenn die App über eine Erinnerung geöffnet wurde. */
+    val openRequest: StateFlow<String?> get() = openRequestFlow
+    fun consumeOpenRequest() { openRequestFlow.value = null }
+
+    fun nextTrigger(item: TodoItem): Long? {
+        if (item.done) return null
+        item.snoozeUntil?.let { return it }
+        val due = item.dueAt ?: return null
+        val before = item.reminderMinutesBefore ?: return null
+        return due - before * MINUTE_MS
+    }
+
+    private fun alarmIntent(context: Context, id: String): PendingIntent =
+        PendingIntent.getBroadcast(
+            context, id.hashCode(),
+            Intent(context, TodoReminderReceiver::class.java).setAction(ACTION_FIRE).putExtra(EXTRA_ID, id),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+
+    fun cancel(context: Context, id: String) {
+        val am = context.getSystemService(AlarmManager::class.java) ?: return
+        am.cancel(alarmIntent(context, id))
+    }
+
+    fun exactAlarmsAllowed(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+        val am = context.getSystemService(AlarmManager::class.java) ?: return false
+        return am.canScheduleExactAlarms()
+    }
+
+    fun schedule(context: Context, item: TodoItem) {
+        cancel(context, item.id)
+        val trigger = nextTrigger(item) ?: return
+        if (trigger == item.firedFor) return
+        // Verpasste Erinnerungen (z. B. Gerät war aus) kommen sofort.
+        val at = maxOf(trigger, System.currentTimeMillis() + 2_000L)
+        val am = context.getSystemService(AlarmManager::class.java) ?: return
+        val pi = alarmIntent(context, item.id)
+        try {
+            if (exactAlarmsAllowed(context)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+            else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+        } catch (_: SecurityException) {
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+        }
+    }
+
+    fun rescheduleAll(context: Context) {
+        TodoStore.init(context)
+        TodoStore.items.value.forEach { schedule(context, it) }
+    }
+
+    /** Vom AlarmManager aufgerufen. */
+    fun fire(context: Context, id: String) {
+        TodoStore.init(context)
+        val item = TodoStore.get(id) ?: return
+        val trigger = nextTrigger(item) ?: return
+        if (trigger == item.firedFor) return
+        if (trigger > System.currentTimeMillis() + MINUTE_MS) { schedule(context, item); return }
+        TodoStore.upsert(context, item.copy(firedFor = trigger))
+        TodoStore.addPending(context, id)
+        showNotification(context, item)
+    }
+
+    private fun ensureChannel(context: Context) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        if (manager.getNotificationChannel(CHANNEL) == null) {
+            manager.createNotificationChannel(NotificationChannel(CHANNEL, "HomePilot ToDo-Erinnerungen", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Erinnerungen an fällige ToDos"
+                enableVibration(true)
+            })
+        }
+    }
+
+    private fun notificationId(id: String) = 8_000_000 + (id.hashCode() and 0x7FFFF)
+
+    fun openAppIntent(context: Context, id: String, requestOffset: Int): PendingIntent =
+        PendingIntent.getActivity(
+            context, id.hashCode() * 31 + requestOffset,
+            Intent(context, MainActivity::class.java).setAction(ACTION_OPEN).putExtra(EXTRA_ID, id)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+
+    fun showNotification(context: Context, item: TodoItem) {
+        if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        ensureChannel(context)
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        val donePi = PendingIntent.getBroadcast(
+            context, item.id.hashCode() * 31 + 2,
+            Intent(context, TodoReminderReceiver::class.java).setAction(ACTION_DONE).putExtra(EXTRA_ID, item.id),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val dueText = item.dueAt?.let { "Fällig ${formatTodoDue(it)}" } ?: "Erinnerung"
+        val body = listOf(dueText + " · " + item.urgency.label, item.description.trim()).filter { it.isNotBlank() }.joinToString("\n")
+        val notification = Notification.Builder(context, CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_popup_reminder)
+            .setContentTitle("ToDo: ${item.title}")
+            .setContentText(dueText + " · " + item.urgency.label)
+            .setStyle(Notification.BigTextStyle().bigText(body))
+            .setCategory(Notification.CATEGORY_REMINDER)
+            .setContentIntent(openAppIntent(context, item.id, 1))
+            .addAction(Notification.Action.Builder(PlatformIcon.createWithResource(context, android.R.drawable.checkbox_on_background), "Erledigt", donePi).build())
+            .addAction(Notification.Action.Builder(PlatformIcon.createWithResource(context, android.R.drawable.ic_popup_reminder), "Später / Verschieben", openAppIntent(context, item.id, 3)).build())
+            .setAutoCancel(true)
+            .build()
+        manager.notify(notificationId(item.id), notification)
+    }
+
+    fun cancelNotification(context: Context, id: String) {
+        context.getSystemService(NotificationManager::class.java)?.cancel(notificationId(id))
+    }
+
+    /** Aus MainActivity (onCreate/onNewIntent): App wurde über eine Erinnerung geöffnet. */
+    fun handleLaunchIntent(context: Context, intent: Intent?) {
+        val launch = intent ?: return
+        if (launch.action != ACTION_OPEN) return
+        val id = launch.getStringExtra(EXTRA_ID) ?: return
+        TodoStore.init(context)
+        val item = TodoStore.get(id) ?: return
+        if (!item.done) TodoStore.addPending(context, id)
+        openRequestFlow.value = id
+        launch.action = null
+    }
+}
+
+class TodoReminderReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val id = intent.getStringExtra(TodoReminders.EXTRA_ID) ?: return
+        when (intent.action) {
+            TodoReminders.ACTION_FIRE -> TodoReminders.fire(context, id)
+            TodoReminders.ACTION_DONE -> {
+                TodoStore.init(context)
+                TodoStore.setDone(context, id, true)
+                TodoStore.clearPending(context, id)
+            }
+        }
+    }
+}
+
+/** Plant Erinnerungen nach Neustart des Smartphones oder nach einem App-Update neu. */
+class TodoRescheduleReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action in setOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED)) {
+            TodoReminders.rescheduleAll(context)
+        }
+    }
+}
+
+// ---------- Formatierung ----------
+
+private val zone: ZoneId get() = ZoneId.systemDefault()
+private val dueFormatter = DateTimeFormatter.ofPattern("EE dd.MM.yyyy, HH:mm", Locale.GERMAN)
+private val timeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.GERMAN)
+
+internal fun formatTodoDue(millis: Long): String {
+    val dt = LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), zone)
+    val today = LocalDate.now(zone)
+    val time = dt.format(timeFormatter)
+    return when (dt.toLocalDate()) {
+        today -> "heute, $time"
+        today.plusDays(1) -> "morgen, $time"
+        today.minusDays(1) -> "gestern, $time"
+        else -> dt.format(dueFormatter)
+    }
+}
+
+internal fun formatTodoDuration(minutes: Int): String = when {
+    minutes == 0 -> "zum Fälligkeitszeitpunkt"
+    minutes % (7 * 24 * 60) == 0 -> (minutes / (7 * 24 * 60)).let { if (it == 1) "1 Woche" else "$it Wochen" }
+    minutes % (24 * 60) == 0 -> (minutes / (24 * 60)).let { if (it == 1) "1 Tag" else "$it Tage" }
+    minutes % 60 == 0 -> (minutes / 60).let { if (it == 1) "1 Stunde" else "$it Stunden" }
+    else -> "$minutes Minuten"
+}
+
+private fun reminderLabel(minutes: Int?): String = when (minutes) {
+    null -> "Keine Erinnerung"
+    0 -> "Zum Fälligkeitszeitpunkt"
+    else -> formatTodoDuration(minutes) + " vorher"
+}
+
+private val reminderPresets: List<Int?> = listOf(null, 0, 5, 15, 30, 60, 120, 24 * 60, 2 * 24 * 60, 7 * 24 * 60)
+private val snoozePresets = listOf(5, 10, 15, 30, 60, 120, 240, 24 * 60)
+private val postponePresets = listOf(60, 3 * 60, 24 * 60, 2 * 24 * 60, 7 * 24 * 60)
+
+private fun defaultDue(): Long = LocalDateTime.of(LocalDate.now(zone).plusDays(1), LocalTime.of(9, 0)).atZone(zone).toInstant().toEpochMilli()
+
+private fun pickDateTime(context: Context, initial: Long?, onPicked: (Long) -> Unit) {
+    val start = LocalDateTime.ofInstant(Instant.ofEpochMilli(initial ?: defaultDue()), zone)
+    DatePickerDialog(context, { _, year, month, day ->
+        TimePickerDialog(context, { _, hour, minute ->
+            onPicked(LocalDateTime.of(year, month + 1, day, hour, minute).atZone(zone).toInstant().toEpochMilli())
+        }, start.hour, start.minute, true).show()
+    }, start.year, start.monthValue - 1, start.dayOfMonth).show()
+}
+
+private fun sortTodos(items: List<TodoItem>, sort: TodoSort, descending: Boolean, manualOrder: List<String>): List<TodoItem> {
+    val sorted = when (sort) {
+        TodoSort.DUE -> items.sortedWith(compareBy<TodoItem> { it.dueAt == null }.thenBy { it.dueAt ?: 0L }.thenByDescending { it.urgency.rank })
+        TodoSort.URGENCY -> items.sortedWith(compareByDescending<TodoItem> { it.urgency.rank }.thenBy { it.dueAt == null }.thenBy { it.dueAt ?: 0L })
+        TodoSort.NAME -> items.sortedBy { it.title.lowercase(Locale.GERMAN) }
+        TodoSort.CREATED -> items.sortedByDescending { it.createdAt }
+        TodoSort.MANUAL -> return items.sortedBy { manualOrder.indexOf(it.id).let { i -> if (i < 0) Int.MAX_VALUE else i } }
+    }
+    if (!descending) return sorted
+    // Umkehren, aber Einträge ohne Fälligkeit bleiben bei „Fälligkeit“ unten.
+    return if (sort == TodoSort.DUE) sorted.filter { it.dueAt != null }.reversed() + sorted.filter { it.dueAt == null } else sorted.reversed()
+}
+
+// ---------- Oberfläche ----------
+
+@Composable
+private fun TodoChoice(label: String, selected: Boolean, color: Color = TodoBlue, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(
+        modifier.clip(RoundedCornerShape(12.dp))
+            .background(if (selected) color else color.copy(alpha = 0.12f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(label, color = if (selected) Color.White else color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
+
+@Composable
+private fun DurationPicker(presets: List<Int>, selected: Int?, onSelected: (Int) -> Unit, customLabel: String = "Eigener Zeitraum") {
+    var custom by remember { mutableStateOf(false) }
+    var amount by remember { mutableStateOf("") }
+    var unit by remember { mutableIntStateOf(60) }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        presets.chunked(3).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                row.forEach { minutes ->
+                    TodoChoice(formatTodoDuration(minutes), selected == minutes && !custom, modifier = Modifier.weight(1f)) { custom = false; onSelected(minutes) }
+                }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+        TodoChoice(customLabel, custom, modifier = Modifier.fillMaxWidth()) { custom = true }
+        if (custom) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedTextField(
+                    value = amount, onValueChange = { amount = it.filter(Char::isDigit).take(4) },
+                    label = { Text("Anzahl") }, singleLine = true, modifier = Modifier.width(96.dp),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                )
+                listOf(1 to "Min.", 60 to "Std.", 24 * 60 to "Tage").forEach { (factor, label) ->
+                    TodoChoice(label, unit == factor) { unit = factor }
+                }
+            }
+            val value = amount.toIntOrNull()?.takeIf { it > 0 }
+            Button(onClick = { value?.let { onSelected(it * unit) } }, enabled = value != null, colors = ButtonDefaults.buttonColors(containerColor = TodoBlue)) {
+                Text("Übernehmen")
+            }
+        }
+    }
+}
+
+@Composable
+internal fun TodoScreen(panel: Color, text: Color) {
+    val context = LocalContext.current
+    LaunchedEffect(Unit) { TodoStore.init(context) }
+    val items by TodoStore.items.collectAsState()
+    val todoPrefs = remember { TodoStore.prefs(context) }
+    val mainPrefs = remember { context.getSharedPreferences("homepilot", Context.MODE_PRIVATE) }
+    var sort by remember { mutableStateOf(runCatching { TodoSort.valueOf(todoPrefs.getString(TodoStore.KEY_SORT, TodoSort.DUE.name)!!) }.getOrDefault(TodoSort.DUE)) }
+    var descending by remember { mutableStateOf(todoPrefs.getBoolean(TodoStore.KEY_SORT_DESC, false)) }
+    var sortMenu by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<TodoItem?>(null) }
+    var creating by remember { mutableStateOf(false) }
+    var showDone by remember { mutableStateOf(false) }
+    var confirmDeleteDone by remember { mutableStateOf(false) }
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val open = items.filterNot { it.done }
+    val done = items.filter { it.done }.sortedByDescending { it.doneAt ?: 0L }
+    val manualOrder = remember(items, sort) { mainPrefs.getString(TodoStore.MANUAL_ORDER_KEY, "").orEmpty().split("|").filter(String::isNotBlank) }
+    val sortedOpen = sortTodos(open, sort, descending, manualOrder)
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("ToDo", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = text, modifier = Modifier.weight(1f))
+            Button(onClick = { creating = true }, colors = ButtonDefaults.buttonColors(containerColor = TodoBlue)) {
+                Icon(Icons.Default.Add, null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Neu")
+            }
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box {
+                OutlinedButton(onClick = { sortMenu = true }) {
+                    Icon(Icons.Default.Sort, null, modifier = Modifier.size(16.dp), tint = TodoBlue)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Sortieren: ${sort.label}", fontSize = 12.sp, color = text)
+                }
+                DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                    TodoSort.entries.forEach { option ->
+                        DropdownMenuItem(text = { Text(option.label) }, onClick = {
+                            sort = option; sortMenu = false
+                            todoPrefs.edit().putString(TodoStore.KEY_SORT, option.name).apply()
+                            if (option == TodoSort.MANUAL) {
+                                // Eigene Reihenfolge startet mit der zuletzt angezeigten Sortierung.
+                                val existing = mainPrefs.getString(TodoStore.MANUAL_ORDER_KEY, "").orEmpty().split("|").filter(String::isNotBlank)
+                                if (existing.isEmpty()) mainPrefs.edit().putString(TodoStore.MANUAL_ORDER_KEY, sortedOpen.joinToString("|") { it.id }).apply()
+                            }
+                        }, leadingIcon = { if (option == sort) Icon(Icons.Default.Check, null, tint = TodoBlue) })
+                    }
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            if (sort != TodoSort.MANUAL) IconButton(onClick = {
+                descending = !descending
+                todoPrefs.edit().putBoolean(TodoStore.KEY_SORT_DESC, descending).apply()
+            }) { Icon(if (descending) Icons.Default.ArrowDownward else Icons.Default.ArrowUpward, if (descending) "Absteigend" else "Aufsteigend", tint = TodoBlue) }
+        }
+        if (sort == TodoSort.MANUAL && sortedOpen.size > 1) Text("Gedrückt halten und ziehen, um die Reihenfolge zu ändern.", color = muted, fontSize = 11.sp)
+        if (open.isEmpty()) Text("Keine offenen ToDos. Mit „Neu“ legst du eins an.", color = muted)
+
+        val byId = sortedOpen.associateBy { it.id }
+        if (sort == TodoSort.MANUAL) {
+            ReorderableCards(TodoStore.MANUAL_ORDER_KEY, sortedOpen.map { it.id }) { id ->
+                byId[id]?.let { TodoCard(it, panel, text, onEdit = { editing = it }, onToggleDone = { TodoStore.setDone(context, id, true) }) }
+            }
+        } else {
+            sortedOpen.forEach { item ->
+                key(item.id) { TodoCard(item, panel, text, onEdit = { editing = item }, onToggleDone = { TodoStore.setDone(context, item.id, true) }) }
+            }
+        }
+
+        if (done.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { showDone = !showDone }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(if (showDone) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, tint = muted)
+                Spacer(Modifier.width(6.dp))
+                Text("Erledigt (${done.size})", color = text, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                if (showDone) TextButton(onClick = { confirmDeleteDone = true }) { Text("Alle löschen", color = TodoRed) }
+            }
+            if (showDone) done.forEach { item ->
+                key(item.id) { TodoCard(item, panel, text, onEdit = { editing = item }, onToggleDone = { TodoStore.setDone(context, item.id, false) }) }
+            }
+        }
+    }
+
+    if (creating) TodoEditDialog(null, onDismiss = { creating = false }) { TodoStore.upsert(context, it); creating = false }
+    editing?.let { current ->
+        TodoEditDialog(current, onDismiss = { editing = null }, onDelete = { TodoStore.delete(context, current.id); editing = null }) {
+            TodoStore.upsert(context, it); editing = null
+        }
+    }
+    if (confirmDeleteDone) AlertDialog(
+        onDismissRequest = { confirmDeleteDone = false },
+        title = { Text("Erledigte löschen?") },
+        text = { Text("Alle ${done.size} erledigten ToDos werden endgültig gelöscht.") },
+        confirmButton = { TextButton(onClick = { TodoStore.deleteDone(context); confirmDeleteDone = false }) { Text("Löschen", color = TodoRed) } },
+        dismissButton = { TextButton(onClick = { confirmDeleteDone = false }) { Text("Abbrechen") } }
+    )
+}
+
+@Composable
+private fun TodoCard(item: TodoItem, panel: Color, text: Color, onEdit: () -> Unit, onToggleDone: () -> Unit) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val now = System.currentTimeMillis()
+    val overdue = !item.done && item.dueAt != null && item.dueAt < now
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+            .background(TodoBlue.copy(alpha = if (panel == Color.White) 0.10f else 0.22f))
+            .clickable(onClick = onEdit)
+            .padding(start = 4.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(onClick = onToggleDone) {
+            Icon(
+                if (item.done) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                if (item.done) "Wieder öffnen" else "Als erledigt markieren",
+                tint = if (item.done) TodoGreen else item.urgency.color
+            )
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    item.title, color = if (item.done) muted else text, fontWeight = FontWeight.Bold, fontSize = 15.sp,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                    textDecoration = if (item.done) TextDecoration.LineThrough else null
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    item.urgency.label, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(item.urgency.color).padding(horizontal = 7.dp, vertical = 2.dp)
+                )
+            }
+            item.dueAt?.let { due ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Event, null, tint = if (overdue) TodoRed else muted, modifier = Modifier.size(13.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text((if (overdue) "Überfällig seit " else "Fällig ") + formatTodoDue(due), color = if (overdue) TodoRed else muted, fontSize = 12.sp, fontWeight = if (overdue) FontWeight.SemiBold else FontWeight.Normal)
+                }
+            }
+            if (!item.done) {
+                val reminderText = when {
+                    item.snoozeUntil != null && item.snoozeUntil != item.firedFor -> "Erneute Erinnerung ${formatTodoDue(item.snoozeUntil)}"
+                    item.dueAt != null && item.reminderMinutesBefore != null -> "Erinnerung " + reminderLabel(item.reminderMinutesBefore).replaceFirstChar { it.lowercase() }
+                    else -> null
+                }
+                reminderText?.let {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.NotificationsActive, null, tint = muted, modifier = Modifier.size(13.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(it, color = muted, fontSize = 12.sp)
+                    }
+                }
+            }
+            if (item.description.isNotBlank()) Text(item.description, color = muted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun TodoEditDialog(existing: TodoItem?, onDismiss: () -> Unit, onDelete: (() -> Unit)? = null, onSave: (TodoItem) -> Unit) {
+    val context = LocalContext.current
+    var title by remember { mutableStateOf(existing?.title.orEmpty()) }
+    var description by remember { mutableStateOf(existing?.description.orEmpty()) }
+    var urgency by remember { mutableStateOf(existing?.urgency ?: TodoUrgency.NORMAL) }
+    var dueAt by remember { mutableStateOf(existing?.dueAt) }
+    var reminder by remember { mutableStateOf(existing?.reminderMinutesBefore) }
+    var reminderMenu by remember { mutableStateOf(false) }
+    var customReminder by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (existing == null) "Neues ToDo" else "ToDo bearbeiten") },
+        text = {
+            Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Text("Dringlichkeit", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
+                    TodoUrgency.entries.forEach { option ->
+                        TodoChoice(option.label, urgency == option, option.color, Modifier.weight(1f)) { urgency = option }
+                    }
+                }
+                OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("Beschreibung (optional)") }, minLines = 2, maxLines = 6, modifier = Modifier.fillMaxWidth())
+                Text("Fälligkeit (optional)", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedButton(onClick = { pickDateTime(context, dueAt) { dueAt = it } }, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Default.Event, null, modifier = Modifier.size(16.dp), tint = TodoBlue)
+                        Spacer(Modifier.width(6.dp))
+                        Text(dueAt?.let { formatTodoDue(it) } ?: "Datum und Uhrzeit wählen", fontSize = 13.sp, maxLines = 1)
+                    }
+                    if (dueAt != null) IconButton(onClick = { dueAt = null; reminder = null }) { Icon(Icons.Default.Close, "Fälligkeit entfernen") }
+                }
+                Text("Erinnerung", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                if (dueAt == null) Text("Für eine Erinnerung zuerst eine Fälligkeit festlegen.", color = muted, fontSize = 12.sp)
+                else {
+                    Box {
+                        OutlinedButton(onClick = { reminderMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Default.NotificationsActive, null, modifier = Modifier.size(16.dp), tint = TodoBlue)
+                            Spacer(Modifier.width(6.dp))
+                            Text(reminderLabel(reminder), fontSize = 13.sp, modifier = Modifier.weight(1f))
+                            Icon(Icons.Default.ArrowDropDown, null)
+                        }
+                        DropdownMenu(expanded = reminderMenu, onDismissRequest = { reminderMenu = false }) {
+                            reminderPresets.forEach { option ->
+                                DropdownMenuItem(text = { Text(reminderLabel(option)) }, onClick = { reminder = option; customReminder = false; reminderMenu = false })
+                            }
+                            DropdownMenuItem(text = { Text("Eigener Zeitraum …") }, onClick = { customReminder = true; reminderMenu = false })
+                        }
+                    }
+                    if (customReminder) DurationPicker(emptyList(), reminder, onSelected = { reminder = it; customReminder = false }, customLabel = "Wie lange vorher?")
+                    val trigger = reminder?.let { dueAt!! - it * MINUTE_MS }
+                    if (trigger != null && trigger < System.currentTimeMillis()) Text("Dieser Zeitpunkt liegt in der Vergangenheit – die Erinnerung kommt direkt nach dem Speichern.", color = muted, fontSize = 11.sp)
+                }
+                if (existing != null && onDelete != null) TextButton(onClick = { confirmDelete = true }) {
+                    Icon(Icons.Default.Delete, null, tint = TodoRed, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("ToDo löschen", color = TodoRed)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = title.isNotBlank(), onClick = {
+                val base = existing ?: TodoItem(id = UUID.randomUUID().toString(), title = title.trim())
+                val timingChanged = base.dueAt != dueAt || base.reminderMinutesBefore != reminder
+                onSave(base.copy(
+                    title = title.trim(),
+                    description = description.trim(),
+                    urgency = urgency,
+                    dueAt = dueAt,
+                    reminderMinutesBefore = if (dueAt == null) null else reminder,
+                    snoozeUntil = if (timingChanged) null else base.snoozeUntil,
+                    firedFor = if (timingChanged) null else base.firedFor
+                ))
+            }) { Text("Speichern") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } }
+    )
+    if (confirmDelete) AlertDialog(
+        onDismissRequest = { confirmDelete = false },
+        title = { Text("ToDo löschen?") },
+        text = { Text("„${existing?.title}“ wird endgültig gelöscht.") },
+        confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete?.invoke() }) { Text("Löschen", color = TodoRed) } },
+        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Abbrechen") } }
+    )
+}
+
+private enum class ReminderMode { MAIN, SNOOZE, POSTPONE }
+
+/** Zeigt ausgelöste Erinnerungen in der App an (auf jeder Seite). */
+@Composable
+internal fun TodoReminderHost() {
+    val context = LocalContext.current
+    LaunchedEffect(Unit) { TodoStore.init(context) }
+    val pending by TodoStore.pending.collectAsState()
+    val items by TodoStore.items.collectAsState()
+    val item = pending.firstNotNullOfOrNull { id -> items.firstOrNull { it.id == id && !it.done } } ?: return
+    var mode by remember(item.id) { mutableStateOf(ReminderMode.MAIN) }
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    fun close() = TodoStore.clearPending(context, item.id)
+
+    AlertDialog(
+        // Nicht versehentlich durch Tippen daneben schließen – dafür gibt es „Schließen“.
+        onDismissRequest = {},
+        icon = { Icon(Icons.Default.NotificationsActive, null, tint = item.urgency.color) },
+        title = { Text(item.title) },
+        text = {
+            Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        item.urgency.label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(item.urgency.color).padding(horizontal = 7.dp, vertical = 2.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    item.dueAt?.let { Text("Fällig " + formatTodoDue(it), fontSize = 13.sp, color = if (it < System.currentTimeMillis()) TodoRed else muted) }
+                }
+                if (item.description.isNotBlank()) Text(item.description, fontSize = 13.sp)
+                when (mode) {
+                    ReminderMode.MAIN -> Unit
+                    ReminderMode.SNOOZE -> {
+                        Text("Erneut erinnern in …", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        DurationPicker(snoozePresets, null, onSelected = { minutes ->
+                            TodoStore.update(context, item.id) { it.copy(snoozeUntil = System.currentTimeMillis() + minutes * MINUTE_MS) }
+                            close()
+                        })
+                    }
+                    ReminderMode.POSTPONE -> {
+                        Text("Fälligkeit verschieben um …", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        DurationPicker(postponePresets, null, onSelected = { minutes ->
+                            val now = System.currentTimeMillis()
+                            val shifted = (item.dueAt ?: now) + minutes * MINUTE_MS
+                            val newDue = if (shifted <= now) now + minutes * MINUTE_MS else shifted
+                            TodoStore.update(context, item.id) { it.copy(dueAt = newDue, snoozeUntil = null, firedFor = null) }
+                            close()
+                        })
+                        OutlinedButton(onClick = {
+                            pickDateTime(context, item.dueAt) { picked ->
+                                TodoStore.update(context, item.id) { it.copy(dueAt = picked, snoozeUntil = null, firedFor = null) }
+                                close()
+                            }
+                        }, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Default.Event, null, modifier = Modifier.size(16.dp), tint = TodoBlue)
+                            Spacer(Modifier.width(6.dp))
+                            Text("Neues Datum und Uhrzeit wählen")
+                        }
+                    }
+                }
+                if (mode == ReminderMode.MAIN) {
+                    Button(onClick = { mode = ReminderMode.SNOOZE }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = TodoBlue)) {
+                        Icon(Icons.Default.Snooze, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Erneut erinnern …")
+                    }
+                    Button(onClick = { mode = ReminderMode.POSTPONE }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = TodoBlue)) {
+                        Icon(Icons.Default.Event, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Fälligkeit verschieben …")
+                    }
+                    Button(onClick = { TodoStore.setDone(context, item.id, true); close() }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = TodoGreen)) {
+                        Icon(Icons.Default.Check, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Erledigt")
+                    }
+                } else TextButton(onClick = { mode = ReminderMode.MAIN }) { Text("Zurück") }
+            }
+        },
+        confirmButton = { TextButton(onClick = { close() }) { Text("Schließen") } }
+    )
+}
