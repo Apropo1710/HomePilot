@@ -574,7 +574,10 @@ internal object TodoReminders {
         showNotification(context, item)
     }
 
-    private fun ensureChannel(context: Context) {
+    const val ACTION_TEST = "de.homepilot.app.TODO_TEST"
+    const val CHANNEL_ID = CHANNEL
+
+    fun ensureChannel(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         if (manager.getNotificationChannel(CHANNEL) == null) {
             manager.createNotificationChannel(NotificationChannel(CHANNEL, "HomePilot ToDo-Erinnerungen", NotificationManager.IMPORTANCE_HIGH).apply {
@@ -621,6 +624,38 @@ internal object TodoReminders {
         manager.notify(notificationId(item.id), notification)
     }
 
+    /** Test-Erinnerung: sofort ([delayMs] = 0) oder über den Wecker (prüft Alarm, Autostart, Energiesparen). */
+    fun sendTest(context: Context, delayMs: Long) {
+        if (delayMs <= 0) { showTestNotification(context); return }
+        val am = context.getSystemService(AlarmManager::class.java) ?: return
+        val pi = PendingIntent.getBroadcast(
+            context, 7_399,
+            Intent(context, TodoReminderReceiver::class.java).setAction(ACTION_TEST),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val at = System.currentTimeMillis() + delayMs
+        try {
+            if (exactAlarmsAllowed(context)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+            else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+        } catch (_: SecurityException) {
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+        }
+    }
+
+    fun showTestNotification(context: Context) {
+        if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        ensureChannel(context)
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        val time = LocalDateTime.now(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm:ss", Locale.GERMAN))
+        manager.notify(7_398, Notification.Builder(context, CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_popup_reminder)
+            .setContentTitle("HomePilot: Test-Erinnerung")
+            .setContentText("Erinnerungen funktionieren ($time).")
+            .setCategory(Notification.CATEGORY_REMINDER)
+            .setAutoCancel(true)
+            .build())
+    }
+
     fun cancelNotification(context: Context, id: String) {
         context.getSystemService(NotificationManager::class.java)?.cancel(notificationId(id))
     }
@@ -640,6 +675,7 @@ internal object TodoReminders {
 
 class TodoReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == TodoReminders.ACTION_TEST) { TodoReminders.showTestNotification(context); return }
         val id = intent.getStringExtra(TodoReminders.EXTRA_ID) ?: return
         when (intent.action) {
             TodoReminders.ACTION_FIRE -> TodoReminders.fire(context, id)
@@ -1127,4 +1163,159 @@ internal fun TodoReminderHost() {
         },
         confirmButton = { TextButton(onClick = { close() }) { Text("Schließen") } }
     )
+}
+
+
+// ---------- Einstellungen → Erinnerungen ----------
+
+private data class ReminderCheck(val notificationsAllowed: Boolean, val channelEnabled: Boolean, val exactAlarms: Boolean, val batteryUnrestricted: Boolean)
+
+private fun readReminderCheck(context: Context): ReminderCheck {
+    val manager = context.getSystemService(NotificationManager::class.java)
+    val permission = Build.VERSION.SDK_INT < 33 || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+    val notifications = permission && manager?.areNotificationsEnabled() == true
+    val channel = manager?.getNotificationChannel(TodoReminders.CHANNEL_ID)
+    val channelEnabled = channel == null || channel.importance != NotificationManager.IMPORTANCE_NONE
+    val power = context.getSystemService(android.os.PowerManager::class.java)
+    return ReminderCheck(
+        notificationsAllowed = notifications,
+        channelEnabled = channelEnabled,
+        exactAlarms = TodoReminders.exactAlarmsAllowed(context),
+        batteryUnrestricted = power?.isIgnoringBatteryOptimizations(context.packageName) == true
+    )
+}
+
+private fun startFirst(context: Context, vararg intents: Intent): Boolean {
+    intents.forEach { intent ->
+        try {
+            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return true
+        } catch (_: Exception) { }
+    }
+    return false
+}
+
+private fun appDetailsIntent(context: Context) =
+    Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + context.packageName))
+
+private fun openNotificationSettings(context: Context) {
+    startFirst(context,
+        Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName),
+        appDetailsIntent(context))
+}
+
+private fun openChannelSettings(context: Context) {
+    TodoReminders.ensureChannel(context)
+    startFirst(context,
+        Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+            .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, TodoReminders.CHANNEL_ID),
+        Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName),
+        appDetailsIntent(context))
+}
+
+private fun openExactAlarmSettings(context: Context) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        startFirst(context,
+            Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, android.net.Uri.parse("package:" + context.packageName)),
+            appDetailsIntent(context))
+    } else startFirst(context, appDetailsIntent(context))
+}
+
+private fun openBatterySettingsForReminders(context: Context) {
+    startFirst(context, appDetailsIntent(context), Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+}
+
+/** Hersteller, die Apps ohne „Autostart“ im Hintergrund blockieren (nicht per Android-Schnittstelle prüfbar). */
+private val autostartIntents: List<Pair<String, android.content.ComponentName>> = listOf(
+    "xiaomi" to android.content.ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"),
+    "huawei" to android.content.ComponentName("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"),
+    "honor" to android.content.ComponentName("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"),
+    "oppo" to android.content.ComponentName("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"),
+    "realme" to android.content.ComponentName("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"),
+    "oneplus" to android.content.ComponentName("com.oneplus.security", "com.oneplus.security.chainlaunch.view.ChainLaunchAppListActivity"),
+    "vivo" to android.content.ComponentName("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity")
+)
+
+private fun manufacturerKey(): String {
+    val m = (Build.MANUFACTURER + " " + Build.BRAND).lowercase(Locale.ROOT)
+    return when {
+        "xiaomi" in m || "redmi" in m || "poco" in m -> "xiaomi"
+        else -> autostartIntents.map { it.first }.firstOrNull { it in m } ?: ""
+    }
+}
+
+private fun openAutostartSettings(context: Context) {
+    val key = manufacturerKey()
+    val specific = autostartIntents.filter { it.first == key }.map { Intent().setComponent(it.second) }
+    startFirst(context, *(specific + appDetailsIntent(context)).toTypedArray())
+}
+
+@Composable
+private fun ReminderCheckRow(ok: Boolean?, title: String, detail: String, text: Color, buttonLabel: String?, onClick: () -> Unit) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            when (ok) { true -> Icons.Default.CheckCircle; false -> Icons.Default.Error; null -> Icons.Default.Info },
+            null,
+            tint = when (ok) { true -> TodoGreen; false -> TodoRed; null -> Color(0xFFE29A25) },
+            modifier = Modifier.size(22.dp)
+        )
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            Text(detail, color = muted, fontSize = 11.sp)
+        }
+        if (buttonLabel != null) TextButton(onClick = onClick) { Text(buttonLabel, color = TodoBlue, fontSize = 12.sp) }
+    }
+}
+
+/** Einstellungsbereich „Erinnerungen“: prüft, ob ToDo-Erinnerungen ankommen können, und öffnet die Systemeinstellungen. */
+@Composable
+internal fun TodoReminderSettingsSection(panel: Color, text: Color, expanded: Boolean, onToggle: () -> Unit) {
+    val context = LocalContext.current
+    var check by remember { mutableStateOf(readReminderCheck(context)) }
+    var testInfo by remember { mutableStateOf<String?>(null) }
+    // Nach Rückkehr aus den Systemeinstellungen neu prüfen.
+    LaunchedEffect(expanded) {
+        while (expanded) {
+            check = readReminderCheck(context)
+            kotlinx.coroutines.delay(1_500)
+        }
+    }
+    val autostartKey = remember { manufacturerKey() }
+    val problems = listOf(check.notificationsAllowed, check.channelEnabled, check.exactAlarms, check.batteryUnrestricted).count { !it }
+    SettingsMenuSection(
+        panel, text, "Erinnerungen",
+        if (problems == 0) "ToDo-Erinnerungen: alles bereit" else "ToDo-Erinnerungen: $problems Einstellung${if (problems == 1) "" else "en"} prüfen",
+        Icons.Default.NotificationsActive, expanded, onToggle
+    ) {
+        ReminderCheckRow(check.notificationsAllowed, "Benachrichtigungen",
+            if (check.notificationsAllowed) "HomePilot darf Benachrichtigungen anzeigen." else "Ohne diese Erlaubnis kommen keine Push-Erinnerungen.",
+            text, if (check.notificationsAllowed) "Öffnen" else "Erlauben") { openNotificationSettings(context) }
+        ReminderCheckRow(check.channelEnabled, "Kanal „ToDo-Erinnerungen“",
+            if (check.channelEnabled) "Der Benachrichtigungskanal für ToDos ist eingeschaltet." else "Der Kanal ist ausgeschaltet – bitte einschalten.",
+            text, if (check.channelEnabled) "Öffnen" else "Einschalten") { openChannelSettings(context) }
+        ReminderCheckRow(check.exactAlarms, "Pünktliche Erinnerungen",
+            if (check.exactAlarms) "Erinnerungen kommen minutengenau." else "Nicht erlaubt – Erinnerungen können sich verspäten.",
+            text, if (check.exactAlarms) null else "Erlauben") { openExactAlarmSettings(context) }
+        ReminderCheckRow(check.batteryUnrestricted, "Akku ohne Einschränkungen",
+            if (check.batteryUnrestricted) "HomePilot wird beim Energiesparen nicht eingeschränkt." else "Energiesparen kann Erinnerungen bei geschlossener App verzögern oder verhindern. Unter „Akku“ „Keine Einschränkungen“ wählen.",
+            text, "Öffnen") { openBatterySettingsForReminders(context) }
+        if (autostartKey.isNotBlank()) ReminderCheckRow(null, "Autostart",
+            "Auf diesem Smartphone (${Build.MANUFACTURER}) muss „Autostart“ für HomePilot eingeschaltet sein, sonst kommen bei geschlossener App und nach einem Neustart keine Erinnerungen. Lässt sich nicht automatisch prüfen.",
+            text, "Öffnen") { openAutostartSettings(context) }
+        Text("Test", color = text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = {
+                TodoReminders.sendTest(context, 0)
+                testInfo = if (check.notificationsAllowed) "Test-Benachrichtigung gesendet." else "Benachrichtigungen sind nicht erlaubt – es kann nichts erscheinen."
+            }, modifier = Modifier.weight(1f)) { Text("Jetzt", fontSize = 12.sp) }
+            Button(onClick = {
+                TodoReminders.sendTest(context, 60_000L)
+                testInfo = "Test-Erinnerung in 1 Minute. Jetzt HomePilot aus den zuletzt geöffneten Apps wischen und warten."
+            }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = TodoBlue)) { Text("In 1 Minute", fontSize = 12.sp) }
+        }
+        testInfo?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp) }
+    }
 }

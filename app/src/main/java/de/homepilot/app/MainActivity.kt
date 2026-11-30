@@ -4953,7 +4953,7 @@ private fun SettingsScreen(dark: Boolean, onDark: (Boolean) -> Unit, panel: Colo
     }
 
     val context = LocalContext.current
-    val settingsSectionIds = listOf("devices", "users", "pairing", "app", "weather")
+    val settingsSectionIds = listOf("devices", "reminders", "users", "pairing", "app", "weather")
     val settingsSectionOrder = remember {
         mutableStateListOf<String>().apply {
             val saved = context.getSharedPreferences("homepilot", Context.MODE_PRIVATE)
@@ -4984,6 +4984,7 @@ private fun SettingsScreen(dark: Boolean, onDark: (Boolean) -> Unit, panel: Colo
     @Composable
     fun renderSettingsSection(sectionId: String) {
         when (sectionId) {
+            "reminders" -> TodoReminderSettingsSection(panel, text, expandedSetting == "Erinnerungen") { toggle("Erinnerungen") }
             "devices" -> {
     SettingsMenuSection(panel,text,"Geräte-Einstellungen","Geräte suchen, verwalten und Probleme prüfen",Icons.Default.Tune,expandedSetting=="Geräte-Einstellungen",{toggle("Geräte-Einstellungen")}) {
         Button(onClick=onSearchDevices,modifier=Modifier.fillMaxWidth()) { Icon(Icons.Default.Search,null); Spacer(Modifier.width(8.dp)); Text("Geräte suchen") }

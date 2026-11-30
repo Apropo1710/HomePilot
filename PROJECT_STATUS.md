@@ -79,6 +79,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 - ToDo: Name (Pflicht), Dringlichkeit (Niedrig, Normal, Hoch, Dringend), Beschreibung und Fälligkeit (Datum + Uhrzeit) optional. Sortierung nach Fälligkeit, Dringlichkeit, Name, Erstelldatum (auf-/absteigend) oder eigener Reihenfolge (Gedrückthalten und Ziehen, `ReorderableCards`, Schlüssel `todoOrder`). Erledigte in einem aufklappbaren Bereich, wieder öffnen oder gesammelt löschen.
 - Erinnerung relativ zur Fälligkeit (keine, zum Zeitpunkt, 5/15/30 Min., 1/2 Std., 1/2 Tage, 1 Woche oder eigener Zeitraum). Auslösung über `AlarmManager` (exakt per `USE_EXACT_ALARM`, bis Android 12L `SCHEDULE_EXACT_ALARM`), Neuplanung bei App-Start, nach Neustart und nach App-Update (`TodoRescheduleReceiver`); verpasste Erinnerungen kommen sofort.
 - Push-Benachrichtigung (Kanal `homepilot_todo`) mit „Erledigt“ und „Später / Verschieben“ (öffnet die App). In der App erscheint die Erinnerung als Dialog auf jeder Seite: „Erneut erinnern“ (wählbarer Zeitraum), „Fälligkeit verschieben“ (um Zeitraum oder neues Datum/Uhrzeit), „Erledigt“, „Schließen“.
+- Einstellungen → „Erinnerungen“ (seit 1.34.0): prüft Benachrichtigungen, ToDo-Kanal, pünktliche Alarme und Akku-Einschränkung und öffnet jeweils die Systemeinstellung; bei Xiaomi/Redmi/Poco, Huawei/Honor, Oppo/Realme, OnePlus und Vivo Hinweis und Knopf für „Autostart“ (nicht prüfbar). Test-Erinnerung sofort oder per Wecker in 1 Minute (bei geschlossener App).
 - Lokale Kopie in `SharedPreferences` `homepilot_todos`; die Liste aus 1.32.0 wird beim ersten Anmelden in die persönliche Liste übernommen. Code in `Todo.kt`.
 
 ## 5. Updater – absolute Sperre
@@ -119,6 +120,7 @@ Arbeitsweise:
 
 ## 8. Verlauf (kompakt)
 
+- **30.11.2026 – 1.34.0:** Einstellungsbereich „Erinnerungen“ mit Prüfung der nötigen Systemeinstellungen, Autostart-Hinweis und Test-Erinnerung. Keine neuen Berechtigungen.
 - **30.11.2026 – 1.33.0:** ToDos pro Konto und gemeinsame ToDos, abgeglichen über ioBroker und gekoppelte Smartphones; Energie aus der Menüleiste auf eine Startseiten-Kachel und in die Geräte-Einstellungen verschoben, Menüschrift wieder normal groß.
 - **30.11.2026 – 1.32.0:** ToDo-Liste mit Dringlichkeit, Fälligkeit, Sortierung und Erinnerungen (App-Dialog und Push, erneut erinnern, verschieben). Neuer Menüpunkt; 3D-Drucker steht jetzt rechts neben Favoriten. Neue Manifest-Einträge nur für Erinnerungen (`USE_EXACT_ALARM`, `SCHEDULE_EXACT_ALARM` bis API 32, `RECEIVE_BOOT_COMPLETED`, zwei Receiver); Updater unverändert.
 - **29.11.2026 – 1.31.10:** Drucker: „Störung“ und HMS-Codes nur noch, wenn der Drucker mit HMS-Meldung pausiert; Hinweise während eines laufenden Drucks (z. B. Kamera-Codes am H2C) werden nicht angezeigt. Fortschrittsbalken beginnt grau statt rot.
