@@ -45,6 +45,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 6. BambuLab-Drucker: Statusseite und Druckverlauf am Gerät prüfen; der Druckverlauf im Adapter BambuLab Connect (auf `main`, PR #23) ist noch nicht am Drucker getestet.
 7. ToDo-Liste (1.33.0): am Gerät prüfen – Anlegen/Sortieren, Erinnerung in der App und als Push (auch bei geschlossener App und nach Neustart), „Erneut erinnern“, „Fälligkeit verschieben“, „Erledigt“ aus der Benachrichtigung; Abgleich persönlicher und gemeinsamer ToDos zwischen zwei Konten/Smartphones über ioBroker.
 8. 1.36.0 am Gerät prüfen (Changelog am 01.12.2026 bestätigt): Beenden-Frage (Zurück auf der Startseite), „Zu Einstellungen“ im Update-Hinweis springt zur Update-Kachel, scrollbarer Druckverlauf, Vorschaubilder und MakerWorld-Link/-Suche (Suchadresse `makerworld.com/de/search/models?keyword=` ungeprüft). Vorschaubilder brauchen BambuLab Connect ab PR #25 (seit 01.12.2026 auf `main`, am Drucker noch nicht getestet); ohne ihn zeigt die App Platzhalter.
+9. 1.36.2 am Gerät prüfen: Update 1.36.2 → nächste Version ohne GitHub-Anmeldung auf beiden Handys (Installationsdialog öffnet sich). 1.36.2 selbst kommt noch über den bisherigen, angemeldeten Updater.
 
 ## 4. Funktionsumfang
 
@@ -95,6 +96,8 @@ Geschützt sind: Updateprüfung und Versionsvergleich, GitHub-Abruf, APK-Downloa
 
 **Geräte-getesteter Referenzstand: 1.30.2 / 193.** `ACTION_VIEW` + `application/vnd.android.package-archive` + FileProvider + `FLAG_GRANT_READ_URI_PERMISSION` + `FLAG_ACTIVITY_NEW_TASK` + `ClipData` und **`REQUEST_INSTALL_PACKAGES` im Manifest** (identisch mit KlimaPilot). Ohne die Berechtigung öffnet „Update laden“ keinen Installationsdialog – sie darf auch bei einer Play-Protect-Warnung nicht entfernt werden.
 
+**Ohne GitHub-Anmeldung seit 1.36.2 (01.12.2026, ausdrückliche Nutzeranweisung, wie KlimaPilot 0.5.52):** Das Repo ist öffentlich. `GithubPrivateUpdates.kt` (Device-Flow, Zugriffs-/Erneuerungsschlüssel) → `GithubUpdates.kt`: Release-Abfrage und APK-Download ohne `Authorization`, gleiche Endpunkte, Versionslesung und Größenprüfung; alte Schlüssel (`homepilot_github`) und der Keystore-Eintrag `homepilot_github_token_key` werden beim ersten Abruf gelöscht. `GithubUpdateCard.kt`: „Mit GitHub verbinden“ und Code-Anzeige entfernt, Prüfung beim Öffnen, „Nach Updates suchen“ immer sichtbar; Startup-Hinweis prüft ohne Anmeldung. **APK-Prüfung und Installationsablauf (`ACTION_VIEW` + FileProvider + ClipData, Manifest) unverändert.** Grenze: 60 GitHub-API-Abfragen pro Stunde je Internetadresse (alle Geräte im Haushalt zusammen; 1 je Start, 1 je Öffnen der Einstellungen, 2 je Update). Wird das Repo wieder privat, funktionieren Updates nicht mehr.
+
 Arbeitsweise:
 - Jeden Diff auf direkte und indirekte Updater-Änderungen prüfen; bei möglichem Konflikt anhalten und den Nutzer informieren.
 - Für installierbare Versionen `versionName` und `versionCode` erhöhen; Signatur muss zur installierten App passen.
@@ -130,6 +133,7 @@ Arbeitsweise:
 
 ## 8. Verlauf (kompakt)
 
+- **01.12.2026 – 1.36.2:** Updater ohne GitHub-Anmeldung (siehe Abschnitt 5), ausdrückliche Nutzeranweisung.
 - **01.12.2026 – 1.36.1:** ToDo-Formular als ganze Seite (`HomePilotFullScreenPage`) statt `HomePilotDialog`.
 - **01.12.2026 – 1.36.0:** Beenden-Bestätigung bei Zurück auf der Startseite (`HomePilotDialog`); Update-Hinweis springt per `BringIntoViewRequester` zur Update-Kachel (Updater selbst unverändert); Changelog-Bereich aus `assets/changelog.md` mit Build-Prüfung; Druckverlauf begrenzt und scrollbar, Vorschaubilder (`readFile64`) und MakerWorld-Link/-Suche aus Adapterdaten (PR #25 im Adapter).
 - **30.11.2026 – 1.35.1:** `HomePilotDialog` als Ebene in der App statt eigenem Android-Fenster: Speichern bei offener Tastatur erreichbar, Abstand zur Android-Navigation, Navigationsleiste unverändert. Alle Dialoge der App (auch Bestätigungen und „Benutzer anlegen“) nutzen ihn.

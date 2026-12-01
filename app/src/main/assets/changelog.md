@@ -2,6 +2,9 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.36.2 – 01.12.2026
+- Updates brauchen keine GitHub-Anmeldung mehr. Die App sucht beim Start und in den Einstellungen von selbst nach neuen Versionen.
+
 ## 1.36.1 – 01.12.2026
 - ToDos werden auf einer eigenen Seite statt in einem kleinen Fenster angelegt und bearbeitet. Mehr Platz bei offener Tastatur, „Speichern“ steht immer oben.
 

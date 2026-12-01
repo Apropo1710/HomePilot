@@ -37,7 +37,7 @@ HomePilot kommuniziert mit ioBroker ausschließlich über den WebSocket-Adapter 
 
 ## In-App-Updater
 
-- Prüft das GitHub-Release `latest`, lädt `HomePilot.apk` herunter und öffnet den Android-Installationsdialog (`ACTION_VIEW`, FileProvider, ClipData, `REQUEST_INSTALL_PACKAGES`) – identisch mit KlimaPilot, auf dem Gerät getestet mit 1.30.2.
+- Prüft ohne GitHub-Anmeldung das öffentliche GitHub-Release `latest`, lädt `HomePilot.apk` herunter und öffnet den Android-Installationsdialog (`ACTION_VIEW`, FileProvider, ClipData, `REQUEST_INSTALL_PACKAGES`) – identisch mit KlimaPilot, auf dem Gerät getestet mit 1.30.2.
 - Der Updater ist gesperrt und wird nur auf ausdrückliche Anweisung verändert (siehe `PROJECT_STATUS.md`).
 
 ## Bauen und Veröffentlichen
