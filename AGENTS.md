@@ -25,6 +25,7 @@ HomePilot ist eine Android-App (Kotlin, Jetpack Compose) zur Steuerung und Verwa
 
 - `README.md` – Einstieg und Funktionen, keine zweite Statusübersicht
 - `PROJECT_STATUS.md` – Stand, Branches, offene Punkte, Regeln, Entscheidungen
+- `app/src/main/assets/changelog.md` – Changelog für Nutzer (in der App unter Einstellungen sichtbar). **Bei jeder neuen Version einen Eintrag in Alltagssprache ergänzen**, sonst bricht der Build ab.
 
 ## Keine Reste
 

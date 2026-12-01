@@ -12,8 +12,8 @@ android {
         applicationId = "de.homepilot.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 210
-        versionName = "1.35.1"
+        versionCode = 211
+        versionName = "1.36.0"
     }
 
     signingConfigs {
@@ -45,6 +45,21 @@ android {
         buildConfig = true
     }
 }
+
+// Jede Version braucht einen verständlichen Eintrag in assets/changelog.md (wird in den Einstellungen angezeigt).
+val changelogFile = file("src/main/assets/changelog.md")
+val changelogVersion = android.defaultConfig.versionName ?: error("versionName fehlt")
+val checkChangelog by tasks.registering {
+    inputs.file(changelogFile)
+    inputs.property("version", changelogVersion)
+    doLast {
+        val heading = Regex("^## " + Regex.escape(changelogVersion) + "( |$)", RegexOption.MULTILINE)
+        if (!heading.containsMatchIn(changelogFile.readText())) {
+            throw GradleException("Kein Changelog-Eintrag für Version " + changelogVersion + " in app/src/main/assets/changelog.md")
+        }
+    }
+}
+tasks.named("preBuild") { dependsOn(checkChangelog) }
 
 kotlin {
     compilerOptions {

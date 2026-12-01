@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package de.homepilot.app
 
 import android.os.Bundle
@@ -31,6 +33,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.border
@@ -42,6 +46,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.window.Dialog
 import kotlinx.coroutines.delay
@@ -62,7 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 
-private val Blue = Color(0xFF1769AA)
+internal val Blue = Color(0xFF1769AA)
 private val Green = Color(0xFF16845B)
 private val Muted = Color(0xFF263746)
 private val LightBg = Color(0xFFF3F6FA)
@@ -337,6 +342,18 @@ private class IoBrokerClient(private val credentialStore: IoBrokerCredentialsSto
             val value = state?.opt("val")
             val text = when (value) { is String -> value.trim(); is Number, is Boolean -> value.toString(); else -> "" }
             post { callback(text.takeIf { it.isNotBlank() }) }
+        })
+    }
+
+    /** Reads a file from the ioBroker file storage (ws.0 `readFile64`); null if missing or unreadable. */
+    fun readFile(adapter: String, fileName: String, callback: (ByteArray?) -> Unit) {
+        val client = try { requireSocket() } catch (_: Exception) { post { callback(null) }; return }
+        client.emit("readFile64", adapter, fileName, IoBrokerAck { args ->
+            val error = args.firstOrNull()?.takeUnless { it == JSONObject.NULL }
+            val raw = args.getOrNull(1)
+            val base64 = when (raw) { is String -> raw; is JSONObject -> raw.optString("data"); else -> null }
+            val bytes = if (error == null) base64?.takeIf { it.isNotBlank() }?.let { runCatching { android.util.Base64.decode(it, android.util.Base64.DEFAULT) }.getOrNull() } else null
+            post { callback(bytes) }
         })
     }
 
@@ -644,7 +661,9 @@ private fun HomePilotApp() {
     var displayedTab by remember { mutableStateOf(Tab.HOME) }
     var expandedSettingsSection by remember { mutableStateOf<String?>(null) }
     val context = androidx.compose.ui.platform.LocalContext.current
-    StartupUpdateCheck(appVersion = BuildConfig.VERSION_NAME, onOpenSettings = { selectedTab = Tab.SETTINGS })
+    var showUpdateCard by remember { mutableStateOf(false) }
+    // „Zu Einstellungen“ im Update-Hinweis: App-Einstellungen aufklappen und direkt zur Update-Kachel springen.
+    StartupUpdateCheck(appVersion = BuildConfig.VERSION_NAME, onOpenSettings = { expandedSettingsSection = "App-Einstellungen"; showUpdateCard = true; selectedTab = Tab.SETTINGS })
     val prefs = remember { context.getSharedPreferences("homepilot", Context.MODE_PRIVATE) }
     var appFontScale by remember { mutableFloatStateOf(prefs.getFloat("appFontScale", 1.0f).coerceIn(0.85f, 1.5f)) }
     var showDiagnostics by remember { mutableStateOf(prefs.getBoolean("showDiagnostics", false)) }
@@ -720,6 +739,9 @@ private fun HomePilotApp() {
         else selectedTab = Tab.HOME
     }
     BackHandler(enabled = selectedRoom != null || selectedTab != Tab.HOME || tabHistory.isNotEmpty()) { navigateBack() }
+    // Zurück auf der Startseite würde die App schließen: vorher nachfragen. Die Home-Taste ist davon nicht betroffen.
+    var showExitDialog by remember { mutableStateOf(false) }
+    BackHandler(enabled = !(selectedRoom != null || selectedTab != Tab.HOME || tabHistory.isNotEmpty())) { showExitDialog = true }
     var showRoomDialog by remember { mutableStateOf(false) }
     var roomNameInput by remember { mutableStateOf("") }
     var editDevice by remember { mutableStateOf<DeviceItem?>(null) }
@@ -1445,6 +1467,13 @@ private fun HomePilotApp() {
     ) {
     MaterialTheme(colorScheme = scheme) {
     HomePilotDialogHost {
+        if (showExitDialog) HomePilotDialog(
+            onDismissRequest = { showExitDialog = false },
+            title = { Text("HomePilot beenden?") },
+            text = { Text("Möchtest du HomePilot wirklich beenden?") },
+            confirmButton = { TextButton(onClick = { showExitDialog = false; (context as? ComponentActivity)?.finish() }) { Text("Beenden") } },
+            dismissButton = { TextButton(onClick = { showExitDialog = false }) { Text("Abbrechen") } }
+        )
         Surface(Modifier.fillMaxSize(), color = bg) {
             if (!homePilotAuthenticated || homePilotAccount == null) {
                 HomePilotAccountLoginScreen(
@@ -1676,7 +1705,7 @@ private fun HomePilotApp() {
                             hiddenItems = hiddenItems,
                             onShowHidden = { showHiddenDevices = true },
                             onRequestDeleteRoom = { room -> confirmDeleteRoom = room })
-                        Tab.SETTINGS -> SettingsScreen(dark, onDark = { dark = it }, panel, text, fontScale = appFontScale, onFontScale = { appFontScale = it; prefs.edit().putFloat("appFontScale", it).apply() }, showDiagnostics = showDiagnostics, onShowDiagnostics = { showDiagnostics = it; prefs.edit().putBoolean("showDiagnostics", it).apply() }, expandedSetting = expandedSettingsSection, onExpandedSettingChange = { expandedSettingsSection = it }, onBack = { navigateBack() },
+                        Tab.SETTINGS -> SettingsScreen(dark, onDark = { dark = it }, panel, text, fontScale = appFontScale, onFontScale = { appFontScale = it; prefs.edit().putFloat("appFontScale", it).apply() }, showDiagnostics = showDiagnostics, onShowDiagnostics = { showDiagnostics = it; prefs.edit().putBoolean("showDiagnostics", it).apply() }, expandedSetting = expandedSettingsSection, onExpandedSettingChange = { expandedSettingsSection = it }, showUpdateCard = showUpdateCard, onUpdateCardShown = { showUpdateCard = false }, onBack = { navigateBack() },
                             serverUrl = serverUrl, onServerUrl = { serverUrl = it },
                             weatherCity = weatherCity, onWeatherCity = { weatherCity = it; prefs.edit().putString("weatherCity", it).apply() },
                             status = connectionStatus, connected = connected,
@@ -4945,7 +4974,8 @@ private fun SettingsScreen(dark: Boolean, onDark: (Boolean) -> Unit, panel: Colo
     inactivityMinutes: Int, onInactivityMinutes: (Int) -> Unit, onBatterySettings: () -> Unit,
     rooms: List<String>, onChooseRoom: (String) -> Unit,
     homePilotAccount: HomePilotAccount?, homePilotAccounts: List<HomePilotAccount>, onHomePilotSwitch: () -> Unit, onAddHomePilotAccount: (String, String, String, String) -> Unit, onResetHomePilotPassword: (String, String) -> Unit, onDeleteHomePilotAccount: (String) -> Unit,
-    expandedSetting: String?, onExpandedSettingChange: (String?) -> Unit) {
+    expandedSetting: String?, onExpandedSettingChange: (String?) -> Unit,
+    showUpdateCard: Boolean = false, onUpdateCardShown: () -> Unit = {}) {
     fun toggle(setting: String) { onExpandedSettingChange(if (expandedSetting == setting) null else setting) }
     Row(Modifier.fillMaxWidth().padding(top=4.dp,bottom=12.dp),verticalAlignment=Alignment.CenterVertically) {
         Text("Einstellungen",fontSize=22.sp,fontWeight=FontWeight.Bold,color=text,modifier=Modifier.weight(1f))
@@ -5081,8 +5111,21 @@ private fun SettingsScreen(dark: Boolean, onDark: (Boolean) -> Unit, panel: Colo
         Text("Android darf HomePilot nicht pausieren, wenn du kurz zu einer anderen App wechselst.",color=Muted,fontSize=11.sp)
         Button(onClick=onBatterySettings,modifier=Modifier.fillMaxWidth(),contentPadding=PaddingValues(vertical=8.dp)) { Text("Android-App-Einstellungen öffnen") }
         Divider()
-        Text("App-Version",color=text,fontWeight=FontWeight.Bold,fontSize=14.sp)
-        GithubUpdateCard(appVersion=BuildConfig.VERSION_NAME)
+        val updateCardRequester = remember { BringIntoViewRequester() }
+        LaunchedEffect(showUpdateCard) {
+            if (showUpdateCard) {
+                // Warten, bis Seitenwechsel und Aufklappen fertig sind.
+                delay(450)
+                updateCardRequester.bringIntoView()
+                onUpdateCardShown()
+            }
+        }
+        Column(Modifier.fillMaxWidth().bringIntoViewRequester(updateCardRequester),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            Text("App-Version",color=text,fontWeight=FontWeight.Bold,fontSize=14.sp)
+            GithubUpdateCard(appVersion=BuildConfig.VERSION_NAME)
+        }
+        Divider()
+        ChangelogSection(text)
     }
             }
             "weather" -> {
@@ -5277,8 +5320,39 @@ private data class BambuPrinterUi(
     val nozzle: Double? = null,
     val bed: Double? = null,
     val chamber: Double? = null,
-    val hmsErrors: List<String> = emptyList()
+    val hmsErrors: List<String> = emptyList(),
+    val currentJob: BambuJobInfo? = null
 )
+
+/** Vorschaubild und Modelldaten eines Drucks (vom Adapter BambuLab Connect, falls vorhanden). */
+private data class BambuJobInfo(
+    val key: String?,
+    val previewFile: String?,
+    val designId: String?,
+    val title: String?,
+    val designer: String?,
+    val makerWorld: Boolean
+)
+
+private fun parseBambuJobInfo(entry: JSONObject): BambuJobInfo {
+    fun text(name: String): String? = entry.optString(name).trim().takeIf { it.isNotBlank() && it != "null" }
+    return BambuJobInfo(
+        key = text("key"),
+        previewFile = text("previewFile"),
+        designId = text("designId")?.takeIf { it != "0" },
+        title = text("title"),
+        designer = text("designer"),
+        makerWorld = entry.optBoolean("makerWorld", false)
+    )
+}
+
+/** MakerWorld: mit Modellnummer direkter Link, sonst bei MakerWorld-Dateien eine Suche nach dem Titel. */
+private fun bambuMakerWorldLink(info: BambuJobInfo?, fallbackName: String?): Pair<String, String>? {
+    if (info == null) return null
+    info.designId?.let { return "Auf MakerWorld öffnen" to "https://makerworld.com/models/$it" }
+    val title = (info.title ?: fallbackName)?.takeIf { info.makerWorld && it.isNotBlank() } ?: return null
+    return "Auf MakerWorld suchen" to "https://makerworld.com/de/search/models?keyword=" + java.net.URLEncoder.encode(title, "UTF-8").replace("+", "%20")
+}
 
 private data class BambuHistoryEntry(
     val printerName: String,
@@ -5287,7 +5361,8 @@ private data class BambuHistoryEntry(
     val startedAt: java.time.Instant?,
     val endedAt: java.time.Instant?,
     val durationMinutes: Int?,
-    val percent: Int?
+    val percent: Int?,
+    val info: BambuJobInfo
 )
 
 private fun bambuActive(state: String?): Boolean = state in setOf("PREPARE", "SLICING", "RUNNING", "PAUSE")
@@ -5358,7 +5433,8 @@ private fun parseBambuHistory(printerName: String, raw: String?): List<BambuHist
             startedAt = instant(entry.optString("startedAt")),
             endedAt = instant(entry.optString("endedAt")),
             durationMinutes = if (entry.isNull("durationMinutes")) null else entry.optInt("durationMinutes"),
-            percent = if (entry.isNull("percent")) null else entry.optInt("percent")
+            percent = if (entry.isNull("percent")) null else entry.optInt("percent"),
+            info = parseBambuJobInfo(entry)
         )
     }
 }.getOrDefault(emptyList())
@@ -5395,6 +5471,49 @@ private fun refreshBambuPrinter(client: IoBrokerClient, serverUrl: String, id: S
     client.getNumericState(serverUrl, "$id.temperature.bed_temper") { value -> update { it.copy(bed = value) } }
     client.getNumericState(serverUrl, "$id.temperature.chamber_temper") { value -> update { it.copy(chamber = value) } }
     client.getTextState(serverUrl, "$id.hms.hmsErrorCode") { value -> update { it.copy(hmsErrors = parseBambuHmsErrors(value)) } }
+    client.getTextState(serverUrl, "$id.history.current") { value ->
+        val info = value?.let { raw -> runCatching { parseBambuJobInfo(JSONObject(raw)) }.getOrNull() }
+        update { it.copy(currentJob = info) }
+    }
+}
+
+/** Speicherort der Vorschaubilder im Adapter (Meta-Objekt mit Dateien `<Drucker>/<Auftrag>.png`). */
+private const val BAMBU_PREVIEW_META = "$BAMBU_ADAPTER.previews"
+
+/** Vorschaubild aus dem ioBroker-Dateispeicher; jedes Bild wird nur einmal pro Seitenaufruf geladen. */
+@Composable
+private fun BambuPreviewImage(client: IoBrokerClient, file: String?, cache: androidx.compose.runtime.snapshots.SnapshotStateMap<String, androidx.compose.ui.graphics.ImageBitmap?>, size: androidx.compose.ui.unit.Dp) {
+    val shape = RoundedCornerShape(10.dp)
+    val background = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.10f)
+    LaunchedEffect(file) {
+        if (file != null && !cache.containsKey(file)) {
+            cache[file] = null
+            client.readFile(BAMBU_PREVIEW_META, file) { bytes ->
+                val bitmap = bytes?.let { runCatching { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }.getOrNull() }
+                if (bitmap != null) cache[file] = bitmap else cache.remove(file)
+            }
+        }
+    }
+    val bitmap = file?.let { cache[it] }
+    Box(Modifier.size(size).clip(shape).background(background), contentAlignment = Alignment.Center) {
+        if (bitmap != null) androidx.compose.foundation.Image(bitmap, contentDescription = "Vorschaubild", modifier = Modifier.fillMaxSize())
+        else Icon(Icons.Default.Print, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f), modifier = Modifier.size(size / 2))
+    }
+}
+
+@Composable
+private fun BambuMakerWorldButton(link: Pair<String, String>?) {
+    val context = LocalContext.current
+    if (link == null) return
+    Text(
+        link.first,
+        color = Blue,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable {
+            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(link.second)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        }.padding(vertical = 4.dp)
+    )
 }
 
 @Composable
@@ -5416,7 +5535,7 @@ private fun BambuScreen(serverUrl: String, connected: Boolean, client: IoBrokerC
     val historyMissing = remember { mutableStateMapOf<String, Boolean>() }
     var listError by remember { mutableStateOf<String?>(null) }
     var listed by remember { mutableStateOf(false) }
-    var showAllHistory by remember { mutableStateOf(false) }
+    val previewCache = remember { mutableStateMapOf<String, androidx.compose.ui.graphics.ImageBitmap?>() }
     LaunchedEffect(serverUrl, connected) {
         if (connected) {
             var round = 0
@@ -5460,7 +5579,18 @@ private fun BambuScreen(serverUrl: String, connected: Boolean, client: IoBrokerC
                 val percent = printer.percent
                 // Offline: letzter Auftragsstand ist veraltet und wird nicht angezeigt.
                 if (printer.online != false && bambuActive(printer.gcodeState)) {
-                    printer.jobName?.let { Text(it, color = text, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    val job = printer.currentJob
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        if (job?.previewFile != null) {
+                            BambuPreviewImage(client, job.previewFile, previewCache, 56.dp)
+                            Spacer(Modifier.width(10.dp))
+                        }
+                        Column(Modifier.weight(1f)) {
+                            (job?.title ?: printer.jobName)?.let { Text(it, color = text, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                            job?.designer?.let { Text("von $it", color = muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                            BambuMakerWorldButton(bambuMakerWorldLink(job, printer.jobName))
+                        }
+                    }
                     if (percent != null) BambuProgressBar((percent / 100.0).toFloat(), printer.gcodeState == "PAUSE", muted.copy(alpha = 0.18f))
                     val finish = printer.finishTime?.let { runCatching { java.time.Instant.parse(it) }.getOrNull() }
                     val left = listOfNotNull(
@@ -5486,18 +5616,24 @@ private fun BambuScreen(serverUrl: String, connected: Boolean, client: IoBrokerC
         }
         if (connected && sortedPrinters.isNotEmpty()) {
             val entries = histories.values.flatten().sortedByDescending { it.endedAt ?: java.time.Instant.EPOCH }
-            val visible = if (showAllHistory) entries else entries.take(15)
+            // Verlauf auf etwa die halbe Bildschirmhöhe begrenzt, ältere Drucke darin scrollen.
+            val historyMaxHeight = (LocalConfiguration.current.screenHeightDp * 0.55f).dp
             CardBlock(panel, text, "Druckverlauf", "", Icons.Default.History) {
                 val missing = sortedPrinters.filter { historyMissing[it.id] == true }
                 if (missing.isNotEmpty()) Text("Kein Verlauf vom Adapter für: ${missing.joinToString { it.name }}. Dafür wird BambuLab Connect mit Druckverlauf benötigt.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                 if (entries.isEmpty() && missing.size < sortedPrinters.size) Text("Noch keine Drucke aufgezeichnet.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-                visible.forEach { entry ->
+                if (entries.isNotEmpty()) Column(Modifier.fillMaxWidth().heightIn(max = historyMaxHeight).verticalScroll(rememberScrollState())) {
+                entries.forEach { entry ->
                     val ok = entry.result == "finished"
-                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(if (ok) Icons.Default.CheckCircle else Icons.Default.Cancel, null, tint = if (ok) Green else Color(0xFFD62828), modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(8.dp))
+                    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        BambuPreviewImage(client, entry.info.previewFile, previewCache, 52.dp)
+                        Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(entry.name, color = text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(if (ok) Icons.Default.CheckCircle else Icons.Default.Cancel, null, tint = if (ok) Green else Color(0xFFD62828), modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text(entry.info.title ?: entry.name, color = text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            }
                             val info = listOfNotNull(
                                 entry.printerName,
                                 bambuLocalTime(entry.endedAt, "dd.MM.yyyy HH:mm"),
@@ -5505,10 +5641,11 @@ private fun BambuScreen(serverUrl: String, connected: Boolean, client: IoBrokerC
                                 if (!ok) (entry.percent?.let { "abgebrochen bei $it %" } ?: "abgebrochen / Fehler") else null
                             )
                             Text(info.joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                            BambuMakerWorldButton(bambuMakerWorldLink(entry.info, entry.name))
                         }
                     }
                 }
-                if (entries.size > 15) TextButton(onClick = { showAllHistory = !showAllHistory }) { Text(if (showAllHistory) "Weniger anzeigen" else "Alle ${entries.size} anzeigen") }
+                }
             }
         }
     }

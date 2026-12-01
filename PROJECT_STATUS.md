@@ -17,7 +17,7 @@
 
 # HomePilot – verbindlicher Projektstatus
 
-**Letzter Abgleich:** 19.11.2026, 06:55 Uhr MEZ (Dokumentation bereinigt)
+**Letzter Abgleich:** 01.12.2026 (Version 1.36.0)
 **Repository:** https://github.com/Apropo1710/HomePilot
 
 Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches, Builds, Tests, Regeln, offene Punkte); es gibt keine weitere Statusdatei. Die README dient als Einstieg. Der aktuelle Code auf GitHub bleibt maßgeblich; diese Datei ersetzt nicht das Lesen des Codes.
@@ -37,20 +37,6 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 ## 3. Offene Punkte
 
-### Gesammelt für das nächste Update (noch nicht umgesetzt)
-
-Seit 01.12.2026 werden Wünsche gesammelt und erst dann gemeinsam als ein Update umgesetzt, wenn der Nutzer die Sammlung freigibt.
-
-1. Bestätigungsfrage vor dem Beenden der App („Möchtest du HomePilot wirklich beenden?“), mit `HomePilotDialog`: nur bei Zurück-Geste/-Taste auf der Startseite (also wenn die App sonst geschlossen würde), nicht bei der Home-Taste (App geht dort nur in den Hintergrund).
-2. 3D-Drucker: Druckverlauf in einem Bereich fester Höhe anzeigen, darin scrollbar für ältere Drucke.
-3. 3D-Drucker: mehr Details zum Druckmodell bei aktuellem Druck und im Verlauf (bisher speichert der Adapter nur Name, Datei, Task-ID, Zeiten, Fortschritt, Schichten, Fehlercode).
-   - **Vorschaubild (fest eingeplant):** Adapter BambuLab Connect lädt einmal pro Druck die 3MF per FTPS vom Drucker und übernimmt das Plattenbild (`Metadata/plate_<n>.png`, in MakerWorld-3MF geprüft); HomePilot zeigt es bei aktuellem Druck und im Verlauf. Adapter-Änderung nötig. Gilt für alle Drucker einschließlich A1 Mini und für eigene Modelle (Bambu Handy zeigt dort dieselben Plattenbilder, holt sie aber aus der Cloud; der Adapter bleibt lokal).
-   - **MakerWorld-Link:** `print.design_id` ist die MakerWorld-Modellnummer, Link `https://makerworld.com/models/<design_id>` (01.12.2026 geprüft: 2518894 = „Quick Print Baby Dragon“). H2C und X1C melden sie, der A1 Mini auch bei MakerWorld-Drucken nicht. `profile_id`/`project_id` helfen nicht (Druckprofil bzw. Cloud-Auftrag). Die MakerWorld-3MF enthält keine Modellnummer (nur `DesignModelId` als Kürzel wie „US71210f1bb7e1fc“, `DesignProfileId`, `Title`, `Designer`). Entschieden: mit `design_id` direkter Link; ohne, aber mit MakerWorld-Metadaten in der 3MF (A1 Mini), Knopf „Auf MakerWorld suchen“ mit `Title`; sonst kein Link (vom Nutzer am 01.12.2026 so freigegeben). Keine inoffizielle MakerWorld-/Cloud-API. Adapter übernimmt `design_id`, Titel und Designer in den Verlaufseintrag.
-4. Update-Hinweis beim Start: „Zu Einstellungen“ öffnet die Einstellungen mit aufgeklapptem Bereich „App-Einstellungen“ und scrollt direkt zur Update-Kachel („App-Version“). **Ausdrückliche Nutzeranweisung vom 01.12.2026 für genau diese Änderung am Startup-Hinweis** (nur Navigation des Knopfs); Updateprüfung, Download, Installation und `GithubUpdateCard` bleiben unverändert.
-5. Changelog in den Einstellungen: neuer aufklappbarer Bereich unter „App-Einstellungen“ bei „App-Version“, Inhalt auf Bildschirmhöhe begrenzt und darin scrollbar, neueste Version oben. Entscheidung 01.12.2026: eigene, verständlich geschriebene Datei `app/src/main/assets/changelog.md` als Quelle für die App (Version, Datum, kurze Punkte in Alltagssprache); der „Verlauf“ hier bleibt technisch und unverändert. Damit nichts vergessen wird: Gradle-Prüfung im App-Build, die fehlschlägt, wenn für den aktuellen `versionName` kein Changelog-Eintrag existiert (keine Änderung an `android.yml`); Regel zusätzlich in `AGENTS.md` und Abschnitt 6 aufnehmen. Rückwirkend Einträge ab 1.30.0. Kein Abruf von GitHub (Updater bleibt unberührt).
-
-### Am Gerät zu prüfen
-
 1. Kopplung zweier realer Smartphones und Abgleich von Raum, Gerät und Favorit zwischen ihnen; Einrichtung per QR-Code.
 2. Roidmi EVE Plus: gezielter Hardwaretest einer Zeitplan-Schreibänderung (Synchronisation in beide Richtungen ist bestätigt).
 3. Wartungs-Resets (X20+ und EVE Plus) am realen Gerät verifizieren.
@@ -58,6 +44,7 @@ Seit 01.12.2026 werden Wünsche gesammelt und erst dann gemeinsam als ein Update
 5. Hue-Lampen (1.31.3/1.31.4): Schalten, Helligkeit, Farbtemperatur, Farbe und Farbauswahl am Gerät prüfen (Fall „Schrank“/`hue.0.Anrichte`).
 6. BambuLab-Drucker: Statusseite und Druckverlauf am Gerät prüfen; der Druckverlauf im Adapter BambuLab Connect (auf `main`, PR #23) ist noch nicht am Drucker getestet.
 7. ToDo-Liste (1.33.0): am Gerät prüfen – Anlegen/Sortieren, Erinnerung in der App und als Push (auch bei geschlossener App und nach Neustart), „Erneut erinnern“, „Fälligkeit verschieben“, „Erledigt“ aus der Benachrichtigung; Abgleich persönlicher und gemeinsamer ToDos zwischen zwei Konten/Smartphones über ioBroker.
+8. 1.36.0 am Gerät prüfen: Beenden-Frage (Zurück auf der Startseite), „Zu Einstellungen“ im Update-Hinweis springt zur Update-Kachel, Changelog, scrollbarer Druckverlauf, Vorschaubilder und MakerWorld-Link/-Suche (Suchadresse `makerworld.com/de/search/models?keyword=` ungeprüft). Vorschaubilder brauchen BambuLab Connect mit PR #25 (`feat/print-preview`, noch nicht am Drucker getestet, daher nicht auf `main`); ohne ihn zeigt die App Platzhalter.
 
 ## 4. Funktionsumfang
 
@@ -68,7 +55,9 @@ Seit 01.12.2026 werden Wünsche gesammelt und erst dann gemeinsam als ein Update
 - Automatische Trennung im Hintergrund nach 15/30/60 Minuten oder nie; Wiederverbindung beim Zurückkehren in die App.
 - Kopfbereich (HomePilot-Titel, Verbindungsstatus, Zurück) bleibt auf allen Seiten beim Scrollen oben stehen (seit 1.31.1).
 - Appweiter Schalter „Diagnosetexte anzeigen“ (Standard aus) für technische Adapter-Rückmeldungen.
-- Startup-Updatehinweis mit „Zu Einstellungen“/„Später“; Download und Installation nur in den Einstellungen.
+- Startup-Updatehinweis mit „Zu Einstellungen“/„Später“; „Zu Einstellungen“ klappt seit 1.36.0 „App-Einstellungen“ auf und scrollt zur Update-Kachel (ausdrückliche Nutzerfreigabe 01.12.2026, nur Navigation). Download und Installation nur in den Einstellungen.
+- Zurück auf der Startseite (sonst würde die App schließen) fragt seit 1.36.0 „HomePilot beenden?“; die Home-Taste ist nicht betroffen.
+- Changelog (seit 1.36.0): App-Einstellungen → „Changelog“, aufklappbar, auf 60 % Bildschirmhöhe begrenzt und scrollbar. Quelle `app/src/main/assets/changelog.md` in Alltagssprache (Überschrift `## <Version> – <Datum>`, Punkte mit `- `), Einträge ab 1.30.0. Der Gradle-Task `checkChangelog` (vor `preBuild`) bricht den Build ab, wenn für `versionName` kein Eintrag existiert.
 
 ### Konten, Konfiguration und Smartphone-Abgleich (seit 1.30.0)
 - HomePilot-Konten (Administrator/Benutzer) mit lokaler Anmeldung, Passwörter nur als PBKDF2-Hash. Ohne lokale Konten automatische Übernahme aus ioBroker; sonst Adresseingabe oder QR-Einrichtung (Admin: Einstellungen → Benutzereinstellungen → „Anderes Smartphone einrichten“, 10 Minuten gültig).
@@ -85,7 +74,8 @@ Seit 01.12.2026 werden Wünsche gesammelt und erst dann gemeinsam als ein Update
 ### 3D-Drucker (BambuLab, seit 1.31.0)
 - Nur Anzeige, keine Steuerung (Nutzerentscheidung). Eigene Seite „3D-Drucker“ über einen eigenen Menüpunkt in der unteren Leiste (seit 1.31.1; keine Startseiten-Kachel mehr). Drucker werden aus den Geräteobjekten von `bambulab-connect.0` gelesen; Aktualisierung alle 10 s, solange die Seite offen ist, Verlauf beim Öffnen und jede Minute. Es werden nur ioBroker-Zustände gelesen, keine Druckerabfragen ausgelöst.
 - Angezeigt: `status.gcode_state`, `info.connection`, `print.mc_percent`, `print.mc_remaining_time`, `print.finishTime`, `print.subtask_name`, `print.layer_num`/`total_layer_num`, `temperature.nozzle_temper`/`bed_temper`/`chamber_temper`, `hms.hmsErrorCode`.
-- Druckverlauf aller Drucker aus `<Drucker>.history.jobs` (vom Adapter geschrieben, letzte 50 pro Drucker). Fehlt der Datenpunkt, zeigt die App einen Hinweis statt eines leeren Verlaufs. Drucke, die enden, während der Adapter nicht läuft, fehlen im Verlauf.
+- Druckverlauf aller Drucker aus `<Drucker>.history.jobs` (vom Adapter geschrieben, letzte 50 pro Drucker), seit 1.36.0 in einem Bereich von etwa halber Bildschirmhöhe, darin scrollbar. Fehlt der Datenpunkt, zeigt die App einen Hinweis statt eines leeren Verlaufs. Drucke, die enden, während der Adapter nicht läuft, fehlen im Verlauf.
+- Vorschaubild und Modelldaten (seit 1.36.0): Felder `previewFile`, `title`, `designer`, `makerWorld`, `designId` aus `history.jobs` und `<Drucker>.history.current` (laufender Druck). Bild per ws.0 `readFile64` aus `bambulab-connect.0.previews/<previewFile>`, einmal pro Seitenaufruf, ohne Bild ein Platzhalter. MakerWorld: mit `designId` Link `https://makerworld.com/models/<designId>` (H2C, X1C), sonst bei `makerWorld` eine Suche nach dem Titel (A1 Mini meldet keine `design_id`); eigene Modelle ohne Link. Die 3MF enthält keine Modellnummer, nur ein Kürzel (`DesignModelId`); keine inoffizielle MakerWorld-/Cloud-API.
 
 ### ToDo-Liste (seit 1.32.0)
 - Eigener Menüpunkt „ToDo“ in der unteren Leiste; Reihenfolge: Zuhause, Favoriten, 3D-Drucker, ToDo, Einstellungen. Energie ist seit 1.33.0 kein Menüpunkt mehr, sondern Startseiten-Kachel „Energie“ (umsortierbar) und Knopf „Energieseite“ in den Geräte-Einstellungen.
@@ -119,6 +109,7 @@ Arbeitsweise:
 - Neue Stände in die passenden Abschnitte dieser Datei einarbeiten und überholte Aussagen ersetzen, keine zusätzlichen Abgleich-Abschnitte anhängen.
 - Arbeitsregeln für Menschen und KI-Werkzeuge stehen zusätzlich in `AGENTS.md` (`CLAUDE.md` verweist darauf).
 - Version, Build und Release-Stand nicht von Hand pflegen – sie stehen nur im automatischen Block.
+- **Jede neue Version braucht einen verständlichen Eintrag in `app/src/main/assets/changelog.md`** (für Nutzer, ohne Technikbegriffe); der technische Verlauf bleibt in Abschnitt 8. Ohne Eintrag schlägt der Build fehl.
 - **Alle Dialoge mit `HomePilotDialog` (`HomePilotDialog.kt`) bauen – nie `AlertDialog` oder `Dialog`.** `HomePilotDialog` wird als Ebene in der App gezeichnet (`HomePilotDialogHost` um den App-Inhalt), hält Abstand zu Statusleiste, Android-Navigation und Tastatur und scrollt Inhalt samt Knöpfen. Ein eigenes Android-Dialogfenster (auch `AlertDialog` oder `Dialog` mit `decorFitsSystemWindows = false`) hat zweimal dazu geführt, dass die Tastatur „Speichern“ verdeckt und der Dialog hinter der Android-Navigation verschwindet (Nutzerbeschwerden 30.11.2026). Im Dialog-Inhalt kein eigenes `verticalScroll`/`heightIn`.
 - **Unten immer Abstand zur Android-Navigation** (`navigationBarsPadding()` bzw. Insets wie in der Hauptansicht): Die App läuft randlos (targetSdk 35); nichts darf hinter der Navigationsleiste verschwinden, und die Leiste muss aussehen wie im Rest der App (nicht abgedunkelt oder überdeckt). Gilt für jede neue Seite, Ebene, Liste und jeden Dialog.
 - Auswahlknöpfe so anlegen, dass Beschriftungen nicht abgeschnitten werden.
@@ -137,6 +128,7 @@ Arbeitsweise:
 
 ## 8. Verlauf (kompakt)
 
+- **01.12.2026 – 1.36.0:** Beenden-Bestätigung bei Zurück auf der Startseite (`HomePilotDialog`); Update-Hinweis springt per `BringIntoViewRequester` zur Update-Kachel (Updater selbst unverändert); Changelog-Bereich aus `assets/changelog.md` mit Build-Prüfung; Druckverlauf begrenzt und scrollbar, Vorschaubilder (`readFile64`) und MakerWorld-Link/-Suche aus Adapterdaten (PR #25 im Adapter).
 - **30.11.2026 – 1.35.1:** `HomePilotDialog` als Ebene in der App statt eigenem Android-Fenster: Speichern bei offener Tastatur erreichbar, Abstand zur Android-Navigation, Navigationsleiste unverändert. Alle Dialoge der App (auch Bestätigungen und „Benutzer anlegen“) nutzen ihn.
 - **30.11.2026 – 1.35.0:** Mehrere Erinnerungen pro ToDo. Neuer tastaturfester Dialog `HomePilotDialog` für ToDo-Dialoge und alle bisherigen Dialoge mit Texteingabe (Raum hinzufügen/umbenennen, Gerät bearbeiten, Tuya-/Hue-Import, Passwort ändern/zurücksetzen); Dringlichkeit im ToDo-Dialog zweizeilig, damit „Dringend“ nicht abgeschnitten wird.
 - **30.11.2026 – 1.34.0:** Einstellungsbereich „Erinnerungen“ mit Prüfung der nötigen Systemeinstellungen, Autostart-Hinweis und Test-Erinnerung. Keine neuen Berechtigungen.

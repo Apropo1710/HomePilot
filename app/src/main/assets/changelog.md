@@ -1,0 +1,59 @@
+# HomePilot – Änderungen
+
+Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
+
+## 1.36.0 – 01.12.2026
+- Beim Verlassen der App mit der Zurück-Taste bzw. -Geste auf der Startseite kommt eine Sicherheitsfrage.
+- 3D-Drucker: Der Druckverlauf ist in der Höhe begrenzt und lässt sich darin scrollen.
+- 3D-Drucker: Vorschaubild des Modells beim laufenden Druck und im Verlauf. Bei Modellen von MakerWorld gibt es einen Link zum Modell (H2C, X1C) bzw. eine MakerWorld-Suche (A1 Mini). Dafür wird BambuLab Connect mit Vorschaubild benötigt.
+- „Zu Einstellungen“ im Update-Hinweis öffnet direkt die Update-Kachel.
+- Neu: dieser Changelog in den App-Einstellungen.
+
+## 1.35.1 – 30.11.2026
+- Dialoge lassen sich bei offener Tastatur vollständig bedienen, „Speichern“ wird nicht mehr verdeckt.
+- Dialoge verschwinden nicht mehr hinter der Android-Navigationsleiste.
+
+## 1.35.0 – 30.11.2026
+- ToDos: mehrere Erinnerungen pro ToDo (z. B. 1 Tag und 15 Minuten vorher).
+- Dringlichkeit im ToDo-Dialog wird nicht mehr abgeschnitten.
+
+## 1.34.0 – 30.11.2026
+- Neuer Bereich „Erinnerungen“ in den Einstellungen: prüft, ob Benachrichtigungen und pünktliche Erinnerungen erlaubt sind, mit Test-Erinnerung.
+
+## 1.33.0 – 30.11.2026
+- ToDos pro Benutzer und gemeinsame ToDos für alle, abgeglichen über ioBroker und gekoppelte Smartphones.
+- Energie ist jetzt eine Kachel auf der Startseite statt eines Menüpunkts unten.
+
+## 1.32.0 – 30.11.2026
+- Neu: ToDo-Liste mit Dringlichkeit, Fälligkeit, Sortierung und Erinnerungen (in der App und als Benachrichtigung).
+
+## 1.31.11 – 29.11.2026
+- Kacheln lassen sich überall gleich umsortieren: gedrückt halten und ziehen.
+
+## 1.31.10 – 29.11.2026
+- 3D-Drucker: „Störung“ erscheint nur noch, wenn der Drucker wirklich angehalten hat. Der Fortschrittsbalken beginnt grau.
+
+## 1.31.9 – 28.11.2026
+- Xiaomi X20+: Knopf „Aufgefüllt“ auf der Frischwasser-Karte.
+
+## 1.31.3 – 1.31.8 – 27./28.11.2026
+- Hue-Lampen: Farbe über ein Auswahlmenü (Warmweiß, Weiß, Kaltweiß, Rot, Blau …), der Knopf zeigt die aktuelle Lichtfarbe. Regler nur noch für die Helligkeit.
+- Geräte ohne Raum werden angezeigt, jede Raumkachel hat einen Bearbeiten-Stift.
+
+## 1.31.2 – 27.11.2026
+- 3D-Drucker: kompaktere Karten mit Fortschrittsbalken im Farbverlauf.
+
+## 1.31.1 – 27.11.2026
+- 3D-Drucker als eigener Menüpunkt unten. Der Kopfbereich bleibt beim Scrollen oben stehen.
+
+## 1.31.0 – 27.11.2026
+- Neu: BambuLab-Drucker als Statusanzeige mit Druckverlauf.
+
+## 1.30.2 – 18.11.2026
+- Lila und Rosa durch das HomePilot-Blau ersetzt.
+
+## 1.30.1 – 18.11.2026
+- Update aus der App heraus öffnet wieder die Installation.
+
+## 1.30.0 – 18.11.2026
+- Smartphones koppeln und Konten, Räume, Geräte und Profile zwischen ihnen abgleichen, neue Anmeldung mit HomePilot-Konten.
