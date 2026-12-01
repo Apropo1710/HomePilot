@@ -44,7 +44,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 5. Hue-Lampen (1.31.3/1.31.4): Schalten, Helligkeit, Farbtemperatur, Farbe und Farbauswahl am Gerät prüfen (Fall „Schrank“/`hue.0.Anrichte`).
 6. BambuLab-Drucker: Statusseite und Druckverlauf am Gerät prüfen; der Druckverlauf im Adapter BambuLab Connect (auf `main`, PR #23) ist noch nicht am Drucker getestet.
 7. ToDo-Liste (1.33.0): am Gerät prüfen – Anlegen/Sortieren, Erinnerung in der App und als Push (auch bei geschlossener App und nach Neustart), „Erneut erinnern“, „Fälligkeit verschieben“, „Erledigt“ aus der Benachrichtigung; Abgleich persönlicher und gemeinsamer ToDos zwischen zwei Konten/Smartphones über ioBroker.
-8. 1.36.0 am Gerät prüfen: Beenden-Frage (Zurück auf der Startseite), „Zu Einstellungen“ im Update-Hinweis springt zur Update-Kachel, Changelog, scrollbarer Druckverlauf, Vorschaubilder und MakerWorld-Link/-Suche (Suchadresse `makerworld.com/de/search/models?keyword=` ungeprüft). Vorschaubilder brauchen BambuLab Connect ab PR #25 (seit 01.12.2026 auf `main`, am Drucker noch nicht getestet); ohne ihn zeigt die App Platzhalter.
+8. 1.36.0 am Gerät prüfen (Changelog am 01.12.2026 bestätigt): Beenden-Frage (Zurück auf der Startseite), „Zu Einstellungen“ im Update-Hinweis springt zur Update-Kachel, scrollbarer Druckverlauf, Vorschaubilder und MakerWorld-Link/-Suche (Suchadresse `makerworld.com/de/search/models?keyword=` ungeprüft). Vorschaubilder brauchen BambuLab Connect ab PR #25 (seit 01.12.2026 auf `main`, am Drucker noch nicht getestet); ohne ihn zeigt die App Platzhalter.
 
 ## 4. Funktionsumfang
 
@@ -57,7 +57,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 - Appweiter Schalter „Diagnosetexte anzeigen“ (Standard aus) für technische Adapter-Rückmeldungen.
 - Startup-Updatehinweis mit „Zu Einstellungen“/„Später“; „Zu Einstellungen“ klappt seit 1.36.0 „App-Einstellungen“ auf und scrollt zur Update-Kachel (ausdrückliche Nutzerfreigabe 01.12.2026, nur Navigation). Download und Installation nur in den Einstellungen.
 - Zurück auf der Startseite (sonst würde die App schließen) fragt seit 1.36.0 „HomePilot beenden?“; die Home-Taste ist nicht betroffen.
-- Changelog (seit 1.36.0): App-Einstellungen → „Changelog“, aufklappbar, auf 60 % Bildschirmhöhe begrenzt und scrollbar. Quelle `app/src/main/assets/changelog.md` in Alltagssprache (Überschrift `## <Version> – <Datum>`, Punkte mit `- `), Einträge ab 1.30.0. Der Gradle-Task `checkChangelog` (vor `preBuild`) bricht den Build ab, wenn für `versionName` kein Eintrag existiert.
+- Changelog (seit 1.36.0): App-Einstellungen → „Changelog“, aufklappbar, auf 60 % Bildschirmhöhe begrenzt und scrollbar. Quelle `app/src/main/assets/changelog.md` in Alltagssprache (Überschrift `## <Version> – <Datum>`, Punkte mit `- `), Einträge ab 1.30.0; am Gerät bestätigt 01.12.2026. Der Gradle-Task `checkChangelog` (vor `preBuild`) bricht den Build ab, wenn für `versionName` kein Eintrag existiert.
 
 ### Konten, Konfiguration und Smartphone-Abgleich (seit 1.30.0)
 - HomePilot-Konten (Administrator/Benutzer) mit lokaler Anmeldung, Passwörter nur als PBKDF2-Hash. Ohne lokale Konten automatische Übernahme aus ioBroker; sonst Adresseingabe oder QR-Einrichtung (Admin: Einstellungen → Benutzereinstellungen → „Anderes Smartphone einrichten“, 10 Minuten gültig).
