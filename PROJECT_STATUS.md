@@ -37,6 +37,14 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 ## 3. Offene Punkte
 
+### Gesammelt für das nächste Update (noch nicht umgesetzt)
+
+Seit 01.12.2026 werden Wünsche gesammelt und erst dann gemeinsam als ein Update umgesetzt, wenn der Nutzer die Sammlung freigibt.
+
+1. Bestätigungsfrage vor dem Beenden der App („Möchtest du HomePilot wirklich beenden?“), mit `HomePilotDialog`.
+
+### Am Gerät zu prüfen
+
 1. Kopplung zweier realer Smartphones und Abgleich von Raum, Gerät und Favorit zwischen ihnen; Einrichtung per QR-Code.
 2. Roidmi EVE Plus: gezielter Hardwaretest einer Zeitplan-Schreibänderung (Synchronisation in beide Richtungen ist bestätigt).
 3. Wartungs-Resets (X20+ und EVE Plus) am realen Gerät verifizieren.
