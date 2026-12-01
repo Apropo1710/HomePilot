@@ -961,11 +961,11 @@ internal fun TodoScreen(panel: Color, text: Color) {
         }
     }
 
-    if (creating) TodoEditDialog(null, if (filter == TodoFilter.SHARED) TodoScope.SHARED else TodoScope.PERSONAL, onDismiss = { creating = false }) { item, scope ->
+    if (creating) TodoEditPage(null, if (filter == TodoFilter.SHARED) TodoScope.SHARED else TodoScope.PERSONAL, onDismiss = { creating = false }) { item, scope ->
         TodoStore.save(context, item.copy(createdBy = ownName), scope); creating = false
     }
     editing?.let { current ->
-        TodoEditDialog(current.item, current.scope, onDismiss = { editing = null }, onDelete = { TodoStore.delete(context, current.id); editing = null }) { item, scope ->
+        TodoEditPage(current.item, current.scope, onDismiss = { editing = null }, onDelete = { TodoStore.delete(context, current.id); editing = null }) { item, scope ->
             TodoStore.save(context, item, scope); editing = null
         }
     }
@@ -1046,7 +1046,7 @@ private fun TodoCard(entry: TodoEntry, reminderState: TodoStore.ReminderState?, 
 }
 
 @Composable
-private fun TodoEditDialog(existing: TodoItem?, initialScope: TodoScope, onDismiss: () -> Unit, onDelete: (() -> Unit)? = null, onSave: (TodoItem, TodoScope) -> Unit) {
+private fun TodoEditPage(existing: TodoItem?, initialScope: TodoScope, onDismiss: () -> Unit, onDelete: (() -> Unit)? = null, onSave: (TodoItem, TodoScope) -> Unit) {
     val context = LocalContext.current
     var title by remember { mutableStateOf(existing?.title.orEmpty()) }
     var description by remember { mutableStateOf(existing?.description.orEmpty()) }
@@ -1058,84 +1058,80 @@ private fun TodoEditDialog(existing: TodoItem?, initialScope: TodoScope, onDismi
     var confirmDelete by remember { mutableStateOf(false) }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
 
-    HomePilotDialog(
-        onDismissRequest = onDismiss,
-        dismissOnClickOutside = false,
-        title = { Text(if (existing == null) "Neues ToDo" else "ToDo bearbeiten") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Text("Liste", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                    TodoChoice("Nur für mich", scope == TodoScope.PERSONAL, modifier = Modifier.weight(1f)) { scope = TodoScope.PERSONAL }
-                    TodoChoice("Gemeinsam", scope == TodoScope.SHARED, modifier = Modifier.weight(1f)) { scope = TodoScope.SHARED }
-                }
-                if (scope == TodoScope.SHARED) Text("Gemeinsame ToDos sehen und bearbeiten alle HomePilot-Benutzer; Erinnerungen kommen auf jedem Smartphone.", color = muted, fontSize = 11.sp)
-                Text("Dringlichkeit", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                TodoUrgency.entries.chunked(2).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                        row.forEach { option ->
-                            TodoChoice(option.label, urgency == option, option.color, Modifier.weight(1f)) { urgency = option }
-                        }
-                    }
-                }
-                OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("Beschreibung (optional)") }, minLines = 2, maxLines = 6, modifier = Modifier.fillMaxWidth())
-                Text("Fälligkeit (optional)", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedButton(onClick = { pickDateTime(context, dueAt) { dueAt = it } }, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Default.Event, null, modifier = Modifier.size(16.dp), tint = TodoBlue)
-                        Spacer(Modifier.width(6.dp))
-                        Text(dueAt?.let { formatTodoDue(it) } ?: "Datum und Uhrzeit wählen", fontSize = 13.sp, maxLines = 1)
-                    }
-                    if (dueAt != null) IconButton(onClick = { dueAt = null; reminders = emptyList() }) { Icon(Icons.Default.Close, "Fälligkeit entfernen") }
-                }
-                Text("Erinnerungen", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                if (dueAt == null) Text("Für eine Erinnerung zuerst eine Fälligkeit festlegen.", color = muted, fontSize = 12.sp)
-                else {
-                    Text("Mehrere möglich – antippen zum An- und Abwählen.", color = muted, fontSize = 11.sp)
-                    val options = (reminderPresets + reminders).distinct().sorted()
-                    options.chunked(3).forEach { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                            row.forEach { minutes ->
-                                TodoChoice(reminderChipLabel(minutes), minutes in reminders, modifier = Modifier.weight(1f)) {
-                                    reminders = if (minutes in reminders) reminders - minutes else (reminders + minutes).sorted()
-                                }
-                            }
-                            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
-                        }
-                    }
-                    if (!customReminder) TextButton(onClick = { customReminder = true }) {
-                        Icon(Icons.Default.Add, null, modifier = Modifier.size(16.dp), tint = TodoBlue)
-                        Spacer(Modifier.width(4.dp))
-                        Text("Eigener Zeitpunkt", color = TodoBlue)
-                    } else DurationPicker(emptyList(), null, onSelected = { minutes ->
-                        reminders = (reminders + minutes).distinct().sorted(); customReminder = false
-                    }, customLabel = "Wie lange vorher?")
-                    Text(remindersSummary(reminders), color = muted, fontSize = 12.sp)
-                    val now = System.currentTimeMillis()
-                    if (reminders.any { dueAt!! - it * MINUTE_MS < now }) Text("Erinnerungen, deren Zeitpunkt schon vorbei ist, entfallen.", color = muted, fontSize = 11.sp)
-                }
-                if (existing != null && onDelete != null) TextButton(onClick = { confirmDelete = true }) {
-                    Icon(Icons.Default.Delete, null, tint = TodoRed, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("ToDo löschen", color = TodoRed)
+    // Eigene Seite statt Dialog: volle Höhe über der Tastatur, „Speichern“ oben immer sichtbar.
+    HomePilotFullScreenPage(
+        title = if (existing == null) "Neues ToDo" else "ToDo bearbeiten",
+        onClose = onDismiss,
+        actions = {
+            TextButton(enabled = title.isNotBlank(), onClick = {
+                    val base = existing ?: TodoItem(id = UUID.randomUUID().toString(), title = title.trim())
+                    onSave(base.copy(
+                        title = title.trim(),
+                        description = description.trim(),
+                        urgency = urgency,
+                        dueAt = dueAt,
+                        reminders = if (dueAt == null) emptyList() else reminders
+                    ), scope)
+                }) { Text("Speichern") }
+        }
+    ) {
+        OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        Text("Liste", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            TodoChoice("Nur für mich", scope == TodoScope.PERSONAL, modifier = Modifier.weight(1f)) { scope = TodoScope.PERSONAL }
+            TodoChoice("Gemeinsam", scope == TodoScope.SHARED, modifier = Modifier.weight(1f)) { scope = TodoScope.SHARED }
+        }
+        if (scope == TodoScope.SHARED) Text("Gemeinsame ToDos sehen und bearbeiten alle HomePilot-Benutzer; Erinnerungen kommen auf jedem Smartphone.", color = muted, fontSize = 11.sp)
+        Text("Dringlichkeit", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        TodoUrgency.entries.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                row.forEach { option ->
+                    TodoChoice(option.label, urgency == option, option.color, Modifier.weight(1f)) { urgency = option }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(enabled = title.isNotBlank(), onClick = {
-                val base = existing ?: TodoItem(id = UUID.randomUUID().toString(), title = title.trim())
-                onSave(base.copy(
-                    title = title.trim(),
-                    description = description.trim(),
-                    urgency = urgency,
-                    dueAt = dueAt,
-                    reminders = if (dueAt == null) emptyList() else reminders
-                ), scope)
-            }) { Text("Speichern") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } }
-    )
+        }
+        OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("Beschreibung (optional)") }, minLines = 2, maxLines = 6, modifier = Modifier.fillMaxWidth())
+        Text("Fälligkeit (optional)", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(onClick = { pickDateTime(context, dueAt) { dueAt = it } }, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Default.Event, null, modifier = Modifier.size(16.dp), tint = TodoBlue)
+                Spacer(Modifier.width(6.dp))
+                Text(dueAt?.let { formatTodoDue(it) } ?: "Datum und Uhrzeit wählen", fontSize = 13.sp, maxLines = 1)
+            }
+            if (dueAt != null) IconButton(onClick = { dueAt = null; reminders = emptyList() }) { Icon(Icons.Default.Close, "Fälligkeit entfernen") }
+        }
+        Text("Erinnerungen", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        if (dueAt == null) Text("Für eine Erinnerung zuerst eine Fälligkeit festlegen.", color = muted, fontSize = 12.sp)
+        else {
+            Text("Mehrere möglich – antippen zum An- und Abwählen.", color = muted, fontSize = 11.sp)
+            val options = (reminderPresets + reminders).distinct().sorted()
+            options.chunked(3).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    row.forEach { minutes ->
+                        TodoChoice(reminderChipLabel(minutes), minutes in reminders, modifier = Modifier.weight(1f)) {
+                            reminders = if (minutes in reminders) reminders - minutes else (reminders + minutes).sorted()
+                        }
+                    }
+                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+            if (!customReminder) TextButton(onClick = { customReminder = true }) {
+                Icon(Icons.Default.Add, null, modifier = Modifier.size(16.dp), tint = TodoBlue)
+                Spacer(Modifier.width(4.dp))
+                Text("Eigener Zeitpunkt", color = TodoBlue)
+            } else DurationPicker(emptyList(), null, onSelected = { minutes ->
+                reminders = (reminders + minutes).distinct().sorted(); customReminder = false
+            }, customLabel = "Wie lange vorher?")
+            Text(remindersSummary(reminders), color = muted, fontSize = 12.sp)
+            val now = System.currentTimeMillis()
+            if (reminders.any { dueAt!! - it * MINUTE_MS < now }) Text("Erinnerungen, deren Zeitpunkt schon vorbei ist, entfallen.", color = muted, fontSize = 11.sp)
+        }
+        if (existing != null && onDelete != null) TextButton(onClick = { confirmDelete = true }) {
+            Icon(Icons.Default.Delete, null, tint = TodoRed, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(4.dp))
+            Text("ToDo löschen", color = TodoRed)
+        }
+    }
     if (confirmDelete) HomePilotDialog(
         onDismissRequest = { confirmDelete = false },
         title = { Text("ToDo löschen?") },

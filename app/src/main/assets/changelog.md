@@ -2,6 +2,9 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.36.1 – 01.12.2026
+- ToDos werden auf einer eigenen Seite statt in einem kleinen Fenster angelegt und bearbeitet. Mehr Platz bei offener Tastatur, „Speichern“ steht immer oben.
+
 ## 1.36.0 – 01.12.2026
 - Beim Verlassen der App mit der Zurück-Taste bzw. -Geste auf der Startseite kommt eine Sicherheitsfrage.
 - 3D-Drucker: Der Druckverlauf ist in der Höhe begrenzt und lässt sich darin scrollen.

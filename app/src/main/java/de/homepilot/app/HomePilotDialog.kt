@@ -8,7 +8,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialogDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
@@ -139,6 +144,60 @@ private fun HomePilotDialogLayer(
                     confirmButton()
                 }
             }
+        }
+    }
+}
+
+/**
+ * Ganze Seite als Ebene über der App (z. B. Formulare mit vielen Feldern wie „Neues ToDo“).
+ * Nutzt dieselbe Ablage wie [HomePilotDialog]: oben Kopfzeile mit Schließen, Titel und Aktionen
+ * (z. B. „Speichern“), darunter scrollender Inhalt. Hält Abstand zu Statusleiste, Android-Navigation
+ * und Tastatur, sodass die volle Höhe über der Tastatur genutzt wird. Zurück schließt die Seite.
+ */
+@Composable
+internal fun HomePilotFullScreenPage(
+    title: String,
+    onClose: () -> Unit,
+    actions: @Composable RowScope.() -> Unit = {},
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val host = LocalHomePilotDialogHost.current
+    val layer: @Composable () -> Unit = { HomePilotFullScreenLayer(title, onClose, actions, content) }
+    val current = rememberUpdatedState(layer)
+    if (host == null) {
+        current.value()
+        return
+    }
+    val token = remember { Any() }
+    DisposableEffect(host, token) {
+        val entry = token to current
+        host.dialogs.add(entry)
+        onDispose { host.dialogs.remove(entry) }
+    }
+}
+
+@Composable
+private fun HomePilotFullScreenLayer(
+    title: String,
+    onClose: () -> Unit,
+    actions: @Composable RowScope.() -> Unit,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    BackHandler { onClose() }
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
+            Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onClose) {
+                    Icon(Icons.Default.Close, contentDescription = "Schließen")
+                }
+                Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f), maxLines = 1)
+                actions()
+            }
+            Column(
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                content = content
+            )
         }
     }
 }
