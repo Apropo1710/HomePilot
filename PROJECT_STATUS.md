@@ -43,7 +43,9 @@ Seit 01.12.2026 werden Wünsche gesammelt und erst dann gemeinsam als ein Update
 
 1. Bestätigungsfrage vor dem Beenden der App („Möchtest du HomePilot wirklich beenden?“), mit `HomePilotDialog`: nur bei Zurück-Geste/-Taste auf der Startseite (also wenn die App sonst geschlossen würde), nicht bei der Home-Taste (App geht dort nur in den Hintergrund).
 2. 3D-Drucker: Druckverlauf in einem Bereich fester Höhe anzeigen, darin scrollbar für ältere Drucke.
-3. 3D-Drucker (Klärung offen): mehr Details zum Druckmodell bei aktuellem Druck und im Verlauf. Der Adapter speichert bisher nur Name, Datei, Task-ID, Zeiten, Fortschritt, Schichten und Fehlercode. Möglich: (a) Vorschaubild – Adapter lädt einmal pro Druck die 3MF per FTPS vom Drucker und übernimmt das Plattenbild (Adapter-Änderung in BambuLab Connect); (b) MakerWorld-Link – nur wenn der Drucker `design_id` meldet (vermutlich nur bei Drucken direkt aus MakerWorld), vorher in ioBroker prüfen.
+3. 3D-Drucker: mehr Details zum Druckmodell bei aktuellem Druck und im Verlauf (bisher speichert der Adapter nur Name, Datei, Task-ID, Zeiten, Fortschritt, Schichten, Fehlercode).
+   - **Vorschaubild (fest eingeplant):** Adapter BambuLab Connect lädt einmal pro Druck die 3MF per FTPS vom Drucker und übernimmt das Plattenbild; HomePilot zeigt es bei aktuellem Druck und im Verlauf. Adapter-Änderung nötig.
+   - **MakerWorld-Link:** Drucker meldet `print.design_id` (01.12.2026 geprüft: H2C und X1C ja, z. B. 2518894; A1 Mini hat den Datenpunkt noch nicht). Adapter soll `design_id` in den Verlaufseintrag übernehmen; HomePilot zeigt den Link nur, wenn eine ID ungleich 0 vorhanden ist. Ob die ID direkt der MakerWorld-Modell-URL entspricht, vorher an einem Beispiel prüfen.
 
 ### Am Gerät zu prüfen
 
