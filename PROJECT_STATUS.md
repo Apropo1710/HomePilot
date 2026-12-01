@@ -41,7 +41,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 Seit 01.12.2026 werden Wünsche gesammelt und erst dann gemeinsam als ein Update umgesetzt, wenn der Nutzer die Sammlung freigibt.
 
-1. Bestätigungsfrage vor dem Beenden der App („Möchtest du HomePilot wirklich beenden?“), mit `HomePilotDialog`.
+1. Bestätigungsfrage vor dem Beenden der App („Möchtest du HomePilot wirklich beenden?“), mit `HomePilotDialog`: nur bei Zurück-Geste/-Taste auf der Startseite (also wenn die App sonst geschlossen würde), nicht bei der Home-Taste (App geht dort nur in den Hintergrund).
 
 ### Am Gerät zu prüfen
 
