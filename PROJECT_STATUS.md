@@ -120,7 +120,7 @@ Arbeitsweise:
 
 - `ws://` ohne Zertifikat im vertrauenswürdigen Heimnetz ist ausdrücklich gewollt; WSS/TLS wird nicht erzwungen.
 - SENEC/Energiefluss-Adapter nicht als Datenquelle einplanen (Last).
-- `mhi-wfrac` erst nach Installation der Klimaanlage berücksichtigen.
+- Klimaanlage ist installiert und wird über KlimaPilot (u. a. mit ioBroker-Skripten) gesteuert; der Adapter `mhi-wfrac` ruht (Nutzer 01.12.2026). Klimafunktionen nicht in HomePilot einbauen oder voraussetzen.
 - Hue-Bewegungsmelder im Flur vorerst nicht einplanen.
 - Waschmaschine verwaltbar, aber kein Testgerät; schaltbar ggf. später, ohne eigenen Release-Anlass.
 - Roboter: keine zusätzlichen zyklischen Abfragen; Schreib- und Prüfoperationen nur bei Nutzeraktion. Keine Werte erfinden, die der Adapter nicht liefert (z. B. m² beim EVE Plus, Wischmopp-Zähler beim EVE Plus).
