@@ -85,12 +85,67 @@ private fun RobotActionFeedback(message: String?, success: Boolean = true, pendi
             Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(backgroundColor).padding(horizontal = 12.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(if (success) Icons.Default.CheckCircle else Icons.Default.Error, null, tint = foregroundColor, modifier = Modifier.size(18.dp))
+            Icon(when { pending -> Icons.Default.HourglassTop; success -> Icons.Default.CheckCircle; else -> Icons.Default.Error }, null, tint = foregroundColor, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text(message, color = foregroundColor, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
         }
     }
 }
+
+/**
+ * Rückmeldung nach einem Steuerbefehl an einen Roboter: zuerst gelb „gesendet“, dann grün, sobald der
+ * Gerätestatus (aus der ohnehin laufenden Abfrage der Ansicht) den erwarteten Zustand zeigt, sonst rot.
+ * Nach 8 s wird der Status einmal zusätzlich gelesen (keine zusätzliche Daueranfrage).
+ */
+private class RobotCommandWatch {
+    var message by mutableStateOf<String?>(null)
+    var success by mutableStateOf(true)
+    var pending by mutableStateOf(false)
+    var startedAt by mutableStateOf(0L)
+    var reachedText: String = ""
+    var check: ((Int?) -> Boolean)? = null
+    var recheck: (() -> Unit)? = null
+
+    fun sent(sentText: String, reached: String, recheckStatus: () -> Unit, isReached: (Int?) -> Boolean) {
+        message = sentText; success = true; pending = true
+        reachedText = reached; check = isReached; recheck = recheckStatus
+        startedAt = System.currentTimeMillis()
+    }
+
+    fun failed(text: String?) {
+        message = text?.takeIf { it.isNotBlank() } ?: "Befehl fehlgeschlagen."
+        success = false; pending = false; check = null
+    }
+}
+
+@Composable
+private fun rememberRobotCommandWatch(status: Int?): RobotCommandWatch {
+    val watch = remember { RobotCommandWatch() }
+    LaunchedEffect(status, watch.pending, watch.startedAt) {
+        if (watch.pending && watch.check?.invoke(status) == true) {
+            watch.pending = false; watch.success = true; watch.message = watch.reachedText; watch.check = null
+        }
+    }
+    LaunchedEffect(watch.startedAt) {
+        val started = watch.startedAt
+        if (started == 0L) return@LaunchedEffect
+        delay(8_000)
+        if (watch.pending && watch.startedAt == started) watch.recheck?.invoke()
+        delay(37_000)
+        if (watch.pending && watch.startedAt == started) watch.failed("Gerät hat noch nicht reagiert. Bitte den Status prüfen.")
+    }
+    LaunchedEffect(watch.message, watch.pending, watch.success) {
+        val shown = watch.message
+        if (shown != null && !watch.pending && watch.success) {
+            delay(6_000)
+            if (watch.message == shown && !watch.pending) watch.message = null
+        }
+    }
+    return watch
+}
+
+@Composable
+private fun RobotCommandFeedback(watch: RobotCommandWatch) = RobotActionFeedback(watch.message, watch.success, watch.pending)
 
 private class IoBrokerClient(private val credentialStore: IoBrokerCredentialsStore) {
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -2253,6 +2308,9 @@ private fun MovaDetailScreen(serverUrl: String, connected: Boolean, client: IoBr
         else -> "Status nicht verfügbar"
     }
     val mowing = statusCode in listOf(1, 3, 12)
+    val mowerWatch = rememberRobotCommandWatch(statusCode)
+    val mowerZoneWatch = rememberRobotCommandWatch(statusCode)
+    val recheckMower: () -> Unit = { client.getNumericState(serverUrl, "dreame.0.-112285430.status.status") { mowerStatus = it ?: mowerStatus } }
     val canDock = connected && statusCode != null && statusCode !in listOf(5, 6, 13)
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2289,19 +2347,21 @@ private fun MovaDetailScreen(serverUrl: String, connected: Boolean, client: IoBr
             Button(onClick = {
                 commandBusy = true; commandMessage = null
                 client.setTextState(serverUrl, "dreame.0.-112285430.remote.mow-zone", selectedZones.sorted().joinToString(",")) { ok, msg ->
-                    commandBusy = false; commandMessage = if (ok) "Mähbefehl für Zone(n) ${selectedZones.sorted().joinToString(", ")} gesendet" else msg
+                    commandBusy = false
+                    if (ok) mowerZoneWatch.sent("Mähbefehl für Zone(n) ${selectedZones.sorted().joinToString(", ")} gesendet …", "Mähvorgang läuft", recheckMower) { it in listOf(1, 3, 12) } else mowerZoneWatch.failed(msg)
                 }
             }, enabled = connected && selectedZones.isNotEmpty() && !commandBusy && !mowing, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.PlayArrow, null); Spacer(Modifier.width(8.dp)); Text("Ausgewählte Zone(n) starten")
             }
-            commandMessage?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp) }
+            RobotCommandFeedback(mowerZoneWatch)
         }
         "control" -> CardBlock(panel, text, "Steuerung", "Mähvorgang und Ladestation", Icons.Default.Gamepad) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedButton(onClick = { commandBusy = true; client.setState(serverUrl, "dreame.0.-112285430.remote.pause-mow", true) { ok, msg -> commandBusy = false; commandMessage = if(ok) "Pausebefehl gesendet" else msg } }, enabled = connected && mowing && !commandBusy, modifier = Modifier.weight(1f).height(52.dp), contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(containerColor = Color(0xFFDCEAF5), contentColor = Color(0xFF155B8D), disabledContainerColor = Color(0xFFDCEAF5), disabledContentColor = Color(0xFF536B7D)), border = BorderStroke(1.5.dp, Color(0xFF4B86AE))) { Icon(Icons.Default.Pause, null, modifier = Modifier.size(19.dp)); Spacer(Modifier.width(4.dp)); Text("Pause", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
-                OutlinedButton(onClick = { commandBusy = true; client.setState(serverUrl, "dreame.0.-112285430.remote.stop-mow", true) { ok, msg -> commandBusy = false; commandMessage = if(ok) "Stoppbefehl gesendet" else msg } }, enabled = connected && (mowing || statusCode == 4) && !commandBusy, modifier = Modifier.weight(1f).height(52.dp), contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(containerColor = Color(0xFFDCEAF5), contentColor = Color(0xFF155B8D), disabledContainerColor = Color(0xFFDCEAF5), disabledContentColor = Color(0xFF536B7D)), border = BorderStroke(1.5.dp, Color(0xFF4B86AE))) { Icon(Icons.Default.Stop, null, modifier = Modifier.size(19.dp)); Spacer(Modifier.width(4.dp)); Text("Stop", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
-                OutlinedButton(onClick = { commandBusy = true; client.setState(serverUrl, "dreame.0.-112285430.remote.start-charge", true) { ok, msg -> commandBusy = false; commandMessage = if(ok) "Rückkehrbefehl gesendet" else msg } }, enabled = canDock && !commandBusy, modifier = Modifier.weight(1f).height(52.dp), contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(containerColor = Color(0xFFDCEAF5), contentColor = Color(0xFF155B8D), disabledContainerColor = Color(0xFFDCEAF5), disabledContentColor = Color(0xFF536B7D)), border = BorderStroke(1.5.dp, Color(0xFF4B86AE))) { Icon(Icons.Default.Home, null, modifier = Modifier.size(19.dp)); Spacer(Modifier.width(4.dp)); Text("Laden", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+                OutlinedButton(onClick = { commandBusy = true; client.setState(serverUrl, "dreame.0.-112285430.remote.pause-mow", true) { ok, msg -> commandBusy = false; if (ok) mowerWatch.sent("Pausebefehl gesendet …", "Mäher pausiert", recheckMower) { it == 4 } else mowerWatch.failed(msg) } }, enabled = connected && mowing && !commandBusy, modifier = Modifier.weight(1f).height(52.dp), contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(containerColor = Color(0xFFDCEAF5), contentColor = Color(0xFF155B8D), disabledContainerColor = Color(0xFFDCEAF5), disabledContentColor = Color(0xFF536B7D)), border = BorderStroke(1.5.dp, Color(0xFF4B86AE))) { Icon(Icons.Default.Pause, null, modifier = Modifier.size(19.dp)); Spacer(Modifier.width(4.dp)); Text("Pause", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+                OutlinedButton(onClick = { commandBusy = true; client.setState(serverUrl, "dreame.0.-112285430.remote.stop-mow", true) { ok, msg -> commandBusy = false; if (ok) mowerWatch.sent("Stoppbefehl gesendet …", "Mähvorgang gestoppt", recheckMower) { it != null && it !in listOf(1, 3, 4, 12) } else mowerWatch.failed(msg) } }, enabled = connected && (mowing || statusCode == 4) && !commandBusy, modifier = Modifier.weight(1f).height(52.dp), contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(containerColor = Color(0xFFDCEAF5), contentColor = Color(0xFF155B8D), disabledContainerColor = Color(0xFFDCEAF5), disabledContentColor = Color(0xFF536B7D)), border = BorderStroke(1.5.dp, Color(0xFF4B86AE))) { Icon(Icons.Default.Stop, null, modifier = Modifier.size(19.dp)); Spacer(Modifier.width(4.dp)); Text("Stop", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+                OutlinedButton(onClick = { commandBusy = true; client.setState(serverUrl, "dreame.0.-112285430.remote.start-charge", true) { ok, msg -> commandBusy = false; if (ok) mowerWatch.sent("Rückkehrbefehl gesendet …", "Fährt zur Ladestation", recheckMower) { it in listOf(5, 6, 13) } else mowerWatch.failed(msg) } }, enabled = canDock && !commandBusy, modifier = Modifier.weight(1f).height(52.dp), contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(containerColor = Color(0xFFDCEAF5), contentColor = Color(0xFF155B8D), disabledContainerColor = Color(0xFFDCEAF5), disabledContentColor = Color(0xFF536B7D)), border = BorderStroke(1.5.dp, Color(0xFF4B86AE))) { Icon(Icons.Default.Home, null, modifier = Modifier.size(19.dp)); Spacer(Modifier.width(4.dp)); Text("Laden", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
             }
+            RobotCommandFeedback(mowerWatch)
         }
         "maintenance" -> CardBlock(panel, text, "Wartung", "Zustand der Verschleißteile und Wartungspunkt", Icons.Default.Build) {
             Text("Messerzustand: ${bladeHealth?.let { "${it.toInt()} %" } ?: "—"}", color = text, fontSize = 14.sp)
@@ -2803,6 +2863,7 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
     }
     val schedules = remember(schedulesRaw) { parseX20PlusScheduleUi(schedulesRaw) }
     val stateCode = state?.toInt()
+    val x20Watch = rememberRobotCommandWatch(stateCode)
     val batteryCharging = stateCode == 6 || charging == 1.0
     val statusLabel = when {
         !connected -> "Offline · letzter Stand"
@@ -2821,6 +2882,16 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
             busy = false
             busyLabel = null
             message = if (ok) label + " an den X20+ übergeben." else result
+            if (!ok) x20Watch.failed(result)
+            else {
+                val recheck: () -> Unit = { client.getNumericState(serverUrl, prefix + "status.vacuumState") { state = it ?: state } }
+                when (id) {
+                    "start" -> x20Watch.sent("Startbefehl gesendet …", "Reinigung läuft", recheck) { it in listOf(1, 7, 9, 10, 12, 22) }
+                    "pause" -> x20Watch.sent("Pausebefehl gesendet …", "Pausiert", recheck) { it == 3 || it == 21 }
+                    "returnToDock" -> x20Watch.sent("Rückkehrbefehl gesendet …", "Fährt zur Station", recheck) { it in listOf(5, 6, 13) }
+                    else -> x20Watch.sent("$label gesendet.", "$label gesendet.", recheck) { true }
+                }
+            }
         }
     }
 
@@ -3076,6 +3147,7 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 busyLabel?.let { Text(it + " …", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp) }
             }
+            RobotCommandFeedback(x20Watch)
             DiagnosticText(message, fontSize = 11.sp)
         }
 
@@ -3352,7 +3424,7 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
 }
 @Composable private fun RoidmiDetailScreen(serverUrl: String, connected: Boolean, client: IoBrokerClient, panel: Color, text: Color, onBack: () -> Unit) {
     var adapter by remember { mutableStateOf(client.cachedText("roidmi.0.evePlus.info.connection") == "true") }; var battery by remember { mutableStateOf(client.cachedNumber("roidmi.0.evePlus.status.battery")) }; var charging by remember { mutableStateOf(client.cachedNumber("roidmi.0.evePlus.status.charging")) }; var state by remember { mutableStateOf(client.cachedNumber("roidmi.0.evePlus.status.state")) }; var error by remember { mutableStateOf(client.cachedNumber("roidmi.0.evePlus.status.errorCode")) }; var fan by remember { mutableStateOf(client.cachedNumber("roidmi.0.evePlus.status.fanSpeed")) }; var sweep by remember { mutableStateOf(client.cachedNumber("roidmi.0.evePlus.status.sweepType")) }; var water by remember { mutableStateOf(client.cachedNumber("roidmi.0.evePlus.status.waterLevel")) }; var customizeRooms by remember { mutableStateOf(client.cachedNumber("roidmi.0.evePlus.status.individual")) }; var doubleClean by remember { mutableStateOf(client.cachedNumber("roidmi.0.evePlus.status.doubleClean")) }; var moppingPath by remember { mutableStateOf(client.cachedNumber("roidmi.0.evePlus.status.pathType")) }; var roomsRaw by remember { mutableStateOf(client.cachedText("roidmi.0.evePlus.map.roomsJson")) }; var mapId by remember { mutableStateOf(client.cachedNumber("roidmi.0.evePlus.map.mapId")) }
-    var selected by remember { mutableStateOf(setOf<Int>()) }; var busy by remember { mutableStateOf(false) }; var message by remember { mutableStateOf<String?>(null) }; var roomCleanFeedback by remember { mutableStateOf<String?>(null) }; var roomCleanFeedbackSuccess by remember { mutableStateOf(true) }; var showResumeConfirm by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf(setOf<Int>()) }; var busy by remember { mutableStateOf(false) }; var message by remember { mutableStateOf<String?>(null) }; var showResumeConfirm by remember { mutableStateOf(false) }
     var mainBrushPercent by remember { mutableStateOf(client.cachedNumber("roidmi.0.evePlus.status.mainBrushLife")) }
     var mainBrushMinutes by remember { mutableStateOf(client.cachedNumber("roidmi.0.evePlus.status.mainBrushLeftMinutes")) }
     var sideBrushPercent by remember { mutableStateOf(client.cachedNumber("roidmi.0.evePlus.status.sideBrushLife")) }
@@ -3375,12 +3447,6 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
     var eveEditWater by remember { mutableStateOf("0") }
     var eveEditRooms by remember { mutableStateOf(setOf<Int>()) }
     val eveScheduleScope = rememberCoroutineScope()
-    LaunchedEffect(roomCleanFeedback, roomCleanFeedbackSuccess) {
-        if (roomCleanFeedback == "Reinigung gestartet" && roomCleanFeedbackSuccess) {
-            delay(5000)
-            if (roomCleanFeedback == "Reinigung gestartet") roomCleanFeedback = null
-        }
-    }
     val eveSchedulePickerContext = LocalContext.current
     var eveLastCommandTime by remember { mutableStateOf(client.cachedText("roidmi.0.evePlus.control.lastCommandTime")) }
     LaunchedEffect(serverUrl, connected) {
@@ -3545,7 +3611,25 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
     LaunchedEffect(state, charging) {
         if (state?.toInt() == 6 || state?.toInt() == 9) selected = emptySet()
     }
-    fun command(id: String, label: String) { if (!connected || !adapter || busy) return; busy = true; message = null; client.setState(serverUrl, "roidmi.0.evePlus.control." + id, true) { ok, msg -> busy = false; message = if (ok) label + " an den Adapter übergeben." else msg } }
+    val roidmiWatch = rememberRobotCommandWatch(state?.toInt())
+    val roidmiRoomWatch = rememberRobotCommandWatch(state?.toInt())
+    val recheckRoidmi: () -> Unit = { client.getNumericState(serverUrl, "roidmi.0.evePlus.status.state") { state = it ?: state } }
+    fun command(id: String, label: String) {
+        if (!connected || !adapter || busy) return
+        busy = true; message = null
+        client.setState(serverUrl, "roidmi.0.evePlus.control." + id, true) { ok, msg ->
+            busy = false
+            message = if (ok) label + " an den Adapter übergeben." else msg
+            if (!ok) roidmiWatch.failed(msg)
+            else when (id) {
+                "start", "resume" -> roidmiWatch.sent("$label gesendet …", "Reinigung läuft", recheckRoidmi) { it == 4 }
+                "pause" -> roidmiWatch.sent("Pausebefehl gesendet …", "Pausiert", recheckRoidmi) { it == 3 }
+                "stop" -> roidmiWatch.sent("Stoppbefehl gesendet …", "Reinigung gestoppt", recheckRoidmi) { it != null && it != 4 && it != 3 }
+                "dock" -> roidmiWatch.sent("Rückkehrbefehl gesendet …", "Fährt zur Ladestation", recheckRoidmi) { it in listOf(5, 6, 9) }
+                else -> roidmiWatch.sent("$label gesendet.", "$label gesendet.", recheckRoidmi) { true }
+            }
+        }
+    }
     fun setting(id: String, value: Int, label: String) {
         if (!connected || !adapter) return
         val oldValue = when (id) {
@@ -3622,6 +3706,7 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
                 RoidmiActionButton("Laden", Icons.Default.Home, enabled = connected && adapter && !busy, modifier = Modifier.weight(1f)) { command("dock", "Rückkehrbefehl") }
             }
             if (busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            RobotCommandFeedback(roidmiWatch)
             DiagnosticText(message)
         }
         "settings" -> CardBlock(panel, text, "Saug/Wisch-Einstellungen", "Reinigungsart, Saugstufe und Wasserstufe", Icons.Default.Settings) {
@@ -3704,15 +3789,15 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
                 Button(onClick = {
                     val payload = org.json.JSONObject().put("mapId", mapId!!.toInt()).put("roomIds", org.json.JSONArray(selected.sorted())).toString()
                     busy = true
-                    roomCleanFeedback = null
                     client.setTextState(serverUrl, "roidmi.0.evePlus.control.cleanRooms", payload) { ok, msg ->
                         busy = false
-                        roomCleanFeedbackSuccess = ok
-                        roomCleanFeedback = if (ok) "Reinigung gestartet" else "Reinigungsstart fehlgeschlagen: $msg"
                         message = if (ok) "Reinigungsauftrag an den Adapter übergeben." else msg
+                        // Erst „gestartet“, wenn der Roboter wirklich reinigt (Status 4).
+                        if (ok) roidmiRoomWatch.sent("Raumreinigung gesendet …", "Reinigung gestartet", recheckRoidmi) { it == 4 }
+                        else roidmiRoomWatch.failed("Reinigungsstart fehlgeschlagen: $msg")
                     }
                 }, enabled = connected && adapter && selected.isNotEmpty() && !busy, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.PlayArrow, null); Spacer(Modifier.width(8.dp)); Text("Ausgewählte Räume reinigen") }
-                RobotActionFeedback(roomCleanFeedback, roomCleanFeedbackSuccess)
+                RobotCommandFeedback(roidmiRoomWatch)
             }
         }
         "schedules" -> CardBlock(panel, text, "Zeitpläne", "Gespeicherte Reinigungszeiten des Roidmi EVE Plus", Icons.Default.Schedule) {

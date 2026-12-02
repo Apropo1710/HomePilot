@@ -2,6 +2,11 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.37.0 – 02.12.2026
+- Saugroboter und Mäher: Nach Start, Pause, Stop oder Laden siehst du jetzt, ob das Gerät wirklich reagiert hat – erst gelb „gesendet“, dann grün (z. B. „Reinigung läuft“) oder rot, wenn nichts passiert.
+- Roidmi: „Reinigung gestartet“ erscheint bei der Raumreinigung erst, wenn der Roboter wirklich losreinigt.
+- ToDos: „Erneut“-Erinnerung steht in einer eigenen Zeile und bricht nicht mehr mitten im Datum um. Termine im laufenden Jahr ohne Jahreszahl.
+
 ## 1.36.2 – 01.12.2026
 - Updates brauchen keine GitHub-Anmeldung mehr. Die App sucht beim Start und in den Einstellungen von selbst nach neuen Versionen.
 

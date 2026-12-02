@@ -37,16 +37,6 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 ## 3. Offene Punkte
 
-### Gesammelt für das nächste Update (noch nicht umgesetzt)
-
-Seit 02.12.2026 wird wieder gesammelt; umgesetzt wird erst, wenn der Nutzer die Sammlung freigibt.
-
-1. ToDo-Liste: Zeile „Erinnerung … · erneut Sa. 05.12.2026, 09:53“ bricht mitten im Termin um (Wochentag oben, Datum unten) und sieht seltsam aus. Der Termin nach „erneut“ muss zusammen in einer Zeile stehen (z. B. eigene Zeile „Erneut: Sa. 05.12., 09:53“ bzw. nicht umbrechende Leerzeichen; Jahr nur, wenn nicht das aktuelle). Code: `Todo.kt`, `snoozed?.let { "erneut ${formatTodoDue(it)}" }`.
-
-2. Rückmeldung bei den Steuerungs-Knöpfen (Start/Fortsetzen, Pause, Stop, Laden/Zur Station) für X20+, Roidmi Eve Plus und MOVA-Mäher: sichtbare Rückmeldung wie bei der Raumreinigung (`RobotActionFeedback`, grün/gelb/rot). Bisher steht dort nur „… an den Adapter übergeben“ über `DiagnosticText` bzw. als graue Zeile – ohne eingeschaltete Technikdetails sieht man gar nichts. Ziel: erst „Befehl gesendet …“ (gelb), dann nach einigen Sekunden anhand des ohnehin gelesenen Gerätestatus „Reinigung läuft“ / „Pausiert“ / „Fährt zur Station“ (grün) bzw. „Gerät hat noch nicht reagiert“ (rot); keine zusätzliche zyklische Abfrage, höchstens eine einmalige Nachprüfung. Raumreinigung: X20+ hat die Rückmeldung inkl. Adapterstatus-Prüfung; beim Roidmi meldet sie „Reinigung gestartet“ schon, sobald der Adapter den Auftrag angenommen hat – dort ebenfalls die echte Statusprüfung ergänzen.
-
-### Am Gerät zu prüfen
-
 1. Kopplung zweier realer Smartphones und Abgleich von Raum, Gerät und Favorit zwischen ihnen; Einrichtung per QR-Code.
 2. Roidmi EVE Plus: gezielter Hardwaretest einer Zeitplan-Schreibänderung (Synchronisation in beide Richtungen ist bestätigt).
 3. Wartungs-Resets (X20+ und EVE Plus) am realen Gerät verifizieren.
@@ -56,6 +46,7 @@ Seit 02.12.2026 wird wieder gesammelt; umgesetzt wird erst, wenn der Nutzer die 
 7. ToDo-Liste (1.33.0): am Gerät prüfen – Anlegen/Sortieren, Erinnerung in der App und als Push (auch bei geschlossener App und nach Neustart), „Erneut erinnern“, „Fälligkeit verschieben“, „Erledigt“ aus der Benachrichtigung; Abgleich persönlicher und gemeinsamer ToDos zwischen zwei Konten/Smartphones über ioBroker.
 8. 1.36.0 am Gerät prüfen (Changelog am 01.12.2026 bestätigt): Beenden-Frage (Zurück auf der Startseite), „Zu Einstellungen“ im Update-Hinweis springt zur Update-Kachel, scrollbarer Druckverlauf, Vorschaubilder und MakerWorld-Link/-Suche (Suchadresse `makerworld.com/de/search/models?keyword=` ungeprüft). Vorschaubilder brauchen BambuLab Connect ab PR #25 (seit 01.12.2026 auf `main`, am Drucker noch nicht getestet); ohne ihn zeigt die App Platzhalter.
 9. 1.36.2 am Gerät prüfen: Update 1.36.2 → nächste Version ohne GitHub-Anmeldung auf beiden Handys (Installationsdialog öffnet sich). 1.36.2 selbst kommt noch über den bisherigen, angemeldeten Updater.
+10. 1.37.0 am Gerät prüfen: Rückmeldung bei Steuerungs-Knöpfen (X20+, Roidmi, MOVA) und Roidmi-Raumreinigung; ToDo-Zeile „Erneut: …“.
 
 ## 4. Funktionsumfang
 
@@ -125,6 +116,7 @@ Arbeitsweise:
 - Version, Build und Release-Stand nicht von Hand pflegen – sie stehen nur im automatischen Block.
 - **Jede neue Version braucht einen verständlichen Eintrag in `app/src/main/assets/changelog.md`** (für Nutzer, ohne Technikbegriffe); der technische Verlauf bleibt in Abschnitt 8. Ohne Eintrag schlägt der Build fehl.
 - Formulare mit vielen Feldern als ganze Seite mit `HomePilotFullScreenPage` statt als Dialog.
+- Steuerbefehle an Roboter zeigen ihre Rückmeldung mit `RobotCommandWatch`/`RobotCommandFeedback` (sichtbar, nicht nur in Technikdetails) und prüfen den echten Gerätestatus; keine zusätzliche Daueranfrage.
 - **Alle Dialoge mit `HomePilotDialog` (`HomePilotDialog.kt`) bauen – nie `AlertDialog` oder `Dialog`.** `HomePilotDialog` wird als Ebene in der App gezeichnet (`HomePilotDialogHost` um den App-Inhalt), hält Abstand zu Statusleiste, Android-Navigation und Tastatur und scrollt Inhalt samt Knöpfen. Ein eigenes Android-Dialogfenster (auch `AlertDialog` oder `Dialog` mit `decorFitsSystemWindows = false`) hat zweimal dazu geführt, dass die Tastatur „Speichern“ verdeckt und der Dialog hinter der Android-Navigation verschwindet (Nutzerbeschwerden 30.11.2026). Im Dialog-Inhalt kein eigenes `verticalScroll`/`heightIn`.
 - **Unten immer Abstand zur Android-Navigation** (`navigationBarsPadding()` bzw. Insets wie in der Hauptansicht): Die App läuft randlos (targetSdk 35); nichts darf hinter der Navigationsleiste verschwinden, und die Leiste muss aussehen wie im Rest der App (nicht abgedunkelt oder überdeckt). Gilt für jede neue Seite, Ebene, Liste und jeden Dialog.
 - Auswahlknöpfe so anlegen, dass Beschriftungen nicht abgeschnitten werden.
@@ -143,6 +135,7 @@ Arbeitsweise:
 
 ## 8. Verlauf (kompakt)
 
+- **02.12.2026 – 1.37.0:** `RobotCommandWatch`/`RobotCommandFeedback` für Steuerbefehle von X20+, Roidmi und MOVA (gelb gesendet → grün, sobald der ohnehin abgefragte Status passt, einmalige Nachprüfung nach 8 s, rot nach 45 s); Roidmi-Raumreinigung meldet „gestartet“ erst bei Status 4. ToDo: „Erneut:“ als eigene Zeile mit geschützten Leerzeichen, Datum ohne Jahr im laufenden Jahr.
 - **01.12.2026 – 1.36.2:** Updater ohne GitHub-Anmeldung (siehe Abschnitt 5), ausdrückliche Nutzeranweisung.
 - **01.12.2026 – 1.36.1:** ToDo-Formular als ganze Seite (`HomePilotFullScreenPage`) statt `HomePilotDialog`.
 - **01.12.2026 – 1.36.0:** Beenden-Bestätigung bei Zurück auf der Startseite (`HomePilotDialog`); Update-Hinweis springt per `BringIntoViewRequester` zur Update-Kachel (Updater selbst unverändert); Changelog-Bereich aus `assets/changelog.md` mit Build-Prüfung; Druckverlauf begrenzt und scrollbar, Vorschaubilder (`readFile64`) und MakerWorld-Link/-Suche aus Adapterdaten (PR #25 im Adapter).

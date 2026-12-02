@@ -741,6 +741,7 @@ class TodoRescheduleReceiver : BroadcastReceiver() {
 
 private val zone: ZoneId get() = ZoneId.systemDefault()
 private val dueFormatter = DateTimeFormatter.ofPattern("EE dd.MM.yyyy, HH:mm", Locale.GERMAN)
+private val dueFormatterThisYear = DateTimeFormatter.ofPattern("EE dd.MM., HH:mm", Locale.GERMAN)
 private val timeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.GERMAN)
 
 internal fun formatTodoDue(millis: Long): String {
@@ -751,7 +752,8 @@ internal fun formatTodoDue(millis: Long): String {
         today -> "heute, $time"
         today.plusDays(1) -> "morgen, $time"
         today.minusDays(1) -> "gestern, $time"
-        else -> dt.format(dueFormatter)
+        // Jahr nur, wenn es nicht das aktuelle ist.
+        else -> dt.format(if (dt.year == today.year) dueFormatterThisYear else dueFormatter)
     }
 }
 
@@ -1028,15 +1030,19 @@ private fun TodoCard(entry: TodoEntry, reminderState: TodoStore.ReminderState?, 
             }
             if (!item.done) {
                 val snoozed = TodoReminders.snoozedUntil(item, reminderState ?: TodoStore.ReminderState())
-                val reminderText = listOfNotNull(
-                    if (item.dueAt != null && item.reminders.isNotEmpty()) "Erinnerung " + remindersSummary(item.reminders) else null,
-                    snoozed?.let { "erneut ${formatTodoDue(it)}" }
-                ).joinToString(" · ").takeIf { it.isNotBlank() }
-                reminderText?.let {
+                if (item.dueAt != null && item.reminders.isNotEmpty()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.NotificationsActive, null, tint = muted, modifier = Modifier.size(13.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text(it, color = muted, fontSize = 12.sp)
+                        Text("Erinnerung " + remindersSummary(item.reminders), color = muted, fontSize = 12.sp)
+                    }
+                }
+                // Eigene Zeile; geschützte Leerzeichen, damit Wochentag und Datum nicht getrennt umbrechen.
+                snoozed?.let { until ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Snooze, null, tint = muted, modifier = Modifier.size(13.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Erneut: " + formatTodoDue(until).replace(' ', '\u00A0'), color = muted, fontSize = 12.sp)
                     }
                 }
             }
