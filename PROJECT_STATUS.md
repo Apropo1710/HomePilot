@@ -46,7 +46,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 7. ToDo-Liste (1.33.0): am Gerät prüfen – Anlegen/Sortieren, Erinnerung in der App und als Push (auch bei geschlossener App und nach Neustart), „Erneut erinnern“, „Fälligkeit verschieben“, „Erledigt“ aus der Benachrichtigung; Abgleich persönlicher und gemeinsamer ToDos zwischen zwei Konten/Smartphones über ioBroker.
 8. 1.36.0 am Gerät prüfen (Changelog am 01.12.2026 bestätigt): Beenden-Frage (Zurück auf der Startseite), „Zu Einstellungen“ im Update-Hinweis springt zur Update-Kachel, scrollbarer Druckverlauf, Vorschaubilder und MakerWorld-Link/-Suche (Suchadresse `makerworld.com/de/search/models?keyword=` ungeprüft). Vorschaubilder brauchen BambuLab Connect ab PR #25 (seit 01.12.2026 auf `main`, am Drucker noch nicht getestet); ohne ihn zeigt die App Platzhalter.
 9. 1.36.2 am Gerät prüfen: Update 1.36.2 → nächste Version ohne GitHub-Anmeldung auf beiden Handys (Installationsdialog öffnet sich). 1.36.2 selbst kommt noch über den bisherigen, angemeldeten Updater.
-10. 1.37.0 am Gerät prüfen: Rückmeldung bei Steuerungs-Knöpfen (X20+, Roidmi, MOVA) und Roidmi-Raumreinigung; ToDo-Zeile „Erneut: …“.
+10. 1.37.0/1.37.1 am Gerät prüfen (mit Roidmi-Adapter 0.1.84): Rückmeldung bei Steuerungs-Knöpfen (X20+, Roidmi, MOVA) und Roidmi-Raumreinigung; ToDo-Zeile „Erneut: …“.
 
 ## 4. Funktionsumfang
 
@@ -135,7 +135,8 @@ Arbeitsweise:
 
 ## 8. Verlauf (kompakt)
 
-- **02.12.2026 – 1.37.0:** `RobotCommandWatch`/`RobotCommandFeedback` für Steuerbefehle von X20+, Roidmi und MOVA (gelb gesendet → grün, sobald der ohnehin abgefragte Status passt, einmalige Nachprüfung nach 8 s, rot nach 45 s); Roidmi-Raumreinigung meldet „gestartet“ erst bei Status 4. ToDo: „Erneut:“ als eigene Zeile mit geschützten Leerzeichen, Datum ohne Jahr im laufenden Jahr.
+- **02.12.2026 – 1.37.1:** Rückmeldung nach Roboterbefehlen schneller: App liest den Status während der gelben Meldung alle 3 s aus ioBroker (statt einmal nach 8 s); Roidmi-Adapter 0.1.84 fragt den Roboter 5 s und 15 s nach dem Befehl ab. Anlass: X20+ zeigte „Befehl gesendet“ fast eine Minute lang, obwohl er schon reinigte (Nutzer 02.12.2026).
+- **02.12.2026 – 1.37.0:** `RobotCommandWatch`/`RobotCommandFeedback` für Steuerbefehle von X20+, Roidmi und MOVA (gelb gesendet → grün, sobald der ohnehin abgefragte Status passt, in 1.37.1: Status alle 3 s aus ioBroker lesen, solange gelb, höchstens 45 s, dann rot); Roidmi-Raumreinigung meldet „gestartet“ erst bei Status 4. ToDo: „Erneut:“ als eigene Zeile mit geschützten Leerzeichen, Datum ohne Jahr im laufenden Jahr.
 - **01.12.2026 – 1.36.2:** Updater ohne GitHub-Anmeldung (siehe Abschnitt 5), ausdrückliche Nutzeranweisung.
 - **01.12.2026 – 1.36.1:** ToDo-Formular als ganze Seite (`HomePilotFullScreenPage`) statt `HomePilotDialog`.
 - **01.12.2026 – 1.36.0:** Beenden-Bestätigung bei Zurück auf der Startseite (`HomePilotDialog`); Update-Hinweis springt per `BringIntoViewRequester` zur Update-Kachel (Updater selbst unverändert); Changelog-Bereich aus `assets/changelog.md` mit Build-Prüfung; Druckverlauf begrenzt und scrollbar, Vorschaubilder (`readFile64`) und MakerWorld-Link/-Suche aus Adapterdaten (PR #25 im Adapter).

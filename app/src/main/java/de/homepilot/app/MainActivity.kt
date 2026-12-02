@@ -94,8 +94,9 @@ private fun RobotActionFeedback(message: String?, success: Boolean = true, pendi
 
 /**
  * Rückmeldung nach einem Steuerbefehl an einen Roboter: zuerst gelb „gesendet“, dann grün, sobald der
- * Gerätestatus (aus der ohnehin laufenden Abfrage der Ansicht) den erwarteten Zustand zeigt, sonst rot.
- * Nach 8 s wird der Status einmal zusätzlich gelesen (keine zusätzliche Daueranfrage).
+ * Gerätestatus den erwarteten Zustand zeigt, sonst rot. Solange die Meldung gelb ist, liest die App den
+ * Status alle 3 s aus ioBroker (nur ioBroker, nicht das Gerät; höchstens 45 s). Wie schnell sich der Wert dort
+ * ändert, bestimmt der Adapter (Roidmi-Adapter ab 0.1.84: Abfrage 5 s und 15 s nach dem Befehl).
  */
 private class RobotCommandWatch {
     var message by mutableStateOf<String?>(null)
@@ -129,9 +130,12 @@ private fun rememberRobotCommandWatch(status: Int?): RobotCommandWatch {
     LaunchedEffect(watch.startedAt) {
         val started = watch.startedAt
         if (started == 0L) return@LaunchedEffect
-        delay(8_000)
-        if (watch.pending && watch.startedAt == started) watch.recheck?.invoke()
-        delay(37_000)
+        repeat(15) {
+            delay(3_000)
+            if (!watch.pending || watch.startedAt != started) return@LaunchedEffect
+            watch.recheck?.invoke()
+        }
+        delay(1_000)
         if (watch.pending && watch.startedAt == started) watch.failed("Gerät hat noch nicht reagiert. Bitte den Status prüfen.")
     }
     LaunchedEffect(watch.message, watch.pending, watch.success) {

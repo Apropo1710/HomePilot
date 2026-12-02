@@ -2,6 +2,9 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.37.1 – 02.12.2026
+- Saugroboter: Die Rückmeldung nach Start, Pause oder Station wechselt jetzt nach wenigen Sekunden auf grün statt erst nach bis zu einer Minute (zusammen mit dem Roidmi-Adapter 0.1.84).
+
 ## 1.37.0 – 02.12.2026
 - Saugroboter und Mäher: Nach Start, Pause, Stop oder Laden siehst du jetzt, ob das Gerät wirklich reagiert hat – erst gelb „gesendet“, dann grün (z. B. „Reinigung läuft“) oder rot, wenn nichts passiert.
 - Roidmi: „Reinigung gestartet“ erscheint bei der Raumreinigung erst, wenn der Roboter wirklich losreinigt.
