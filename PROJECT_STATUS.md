@@ -37,6 +37,14 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 ## 3. Offene Punkte
 
+### Gesammelt für das nächste Update (noch nicht umgesetzt)
+
+Seit 02.12.2026 wird wieder gesammelt; umgesetzt wird erst, wenn der Nutzer die Sammlung freigibt.
+
+1. ToDo-Liste: Zeile „Erinnerung … · erneut Sa. 05.12.2026, 09:53“ bricht mitten im Termin um (Wochentag oben, Datum unten) und sieht seltsam aus. Der Termin nach „erneut“ muss zusammen in einer Zeile stehen (z. B. eigene Zeile „Erneut: Sa. 05.12., 09:53“ bzw. nicht umbrechende Leerzeichen; Jahr nur, wenn nicht das aktuelle). Code: `Todo.kt`, `snoozed?.let { "erneut ${formatTodoDue(it)}" }`.
+
+### Am Gerät zu prüfen
+
 1. Kopplung zweier realer Smartphones und Abgleich von Raum, Gerät und Favorit zwischen ihnen; Einrichtung per QR-Code.
 2. Roidmi EVE Plus: gezielter Hardwaretest einer Zeitplan-Schreibänderung (Synchronisation in beide Richtungen ist bestätigt).
 3. Wartungs-Resets (X20+ und EVE Plus) am realen Gerät verifizieren.
