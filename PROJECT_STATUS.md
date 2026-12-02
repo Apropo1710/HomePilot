@@ -43,6 +43,8 @@ Seit 02.12.2026 wird wieder gesammelt; umgesetzt wird erst, wenn der Nutzer die 
 
 1. ToDo-Liste: Zeile „Erinnerung … · erneut Sa. 05.12.2026, 09:53“ bricht mitten im Termin um (Wochentag oben, Datum unten) und sieht seltsam aus. Der Termin nach „erneut“ muss zusammen in einer Zeile stehen (z. B. eigene Zeile „Erneut: Sa. 05.12., 09:53“ bzw. nicht umbrechende Leerzeichen; Jahr nur, wenn nicht das aktuelle). Code: `Todo.kt`, `snoozed?.let { "erneut ${formatTodoDue(it)}" }`.
 
+2. Rückmeldung bei den Steuerungs-Knöpfen (Start/Fortsetzen, Pause, Stop, Laden/Zur Station) für X20+, Roidmi Eve Plus und MOVA-Mäher: sichtbare Rückmeldung wie bei der Raumreinigung (`RobotActionFeedback`, grün/gelb/rot). Bisher steht dort nur „… an den Adapter übergeben“ über `DiagnosticText` bzw. als graue Zeile – ohne eingeschaltete Technikdetails sieht man gar nichts. Ziel: erst „Befehl gesendet …“ (gelb), dann nach einigen Sekunden anhand des ohnehin gelesenen Gerätestatus „Reinigung läuft“ / „Pausiert“ / „Fährt zur Station“ (grün) bzw. „Gerät hat noch nicht reagiert“ (rot); keine zusätzliche zyklische Abfrage, höchstens eine einmalige Nachprüfung. Raumreinigung: X20+ hat die Rückmeldung inkl. Adapterstatus-Prüfung; beim Roidmi meldet sie „Reinigung gestartet“ schon, sobald der Adapter den Auftrag angenommen hat – dort ebenfalls die echte Statusprüfung ergänzen.
+
 ### Am Gerät zu prüfen
 
 1. Kopplung zweier realer Smartphones und Abgleich von Raum, Gerät und Favorit zwischen ihnen; Einrichtung per QR-Code.
