@@ -37,6 +37,14 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 ## 3. Offene Punkte
 
+### Gesammelt für das nächste Update (noch nicht umgesetzt)
+
+Seit 03.12.2026 wird wieder gesammelt; umgesetzt wird erst, wenn der Nutzer die Sammlung freigibt.
+
+1. Stern direkt auf den Gerätekarten in der Raumansicht (Lampen, Steckdosen usw.): leer = kein Favorit, gefüllt = Favorit; Antippen nimmt das Gerät in die Favoriten auf bzw. heraus – ohne Umweg über die Gerätebearbeitung. Umsetzung über `DeviceItemCard(trailing = …)` und dieselbe Favoritenlogik wie im Tab Favoriten (`favoriteIds`/`favoriteOrder`, `saveUserProfile()`).
+
+### Am Gerät zu prüfen
+
 1. Kopplung zweier realer Smartphones und Abgleich von Raum, Gerät und Favorit zwischen ihnen; Einrichtung per QR-Code.
 2. Roidmi EVE Plus: gezielter Hardwaretest einer Zeitplan-Schreibänderung (Synchronisation in beide Richtungen ist bestätigt).
 3. Wartungs-Resets (X20+ und EVE Plus) am realen Gerät verifizieren.
