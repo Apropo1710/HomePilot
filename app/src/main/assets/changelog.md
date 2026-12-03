@@ -2,6 +2,10 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.38.0 – 03.12.2026
+- Favoriten zeigen dieselben Karten wie im Raum: Lampen mit Helligkeit und Lichtfarbe, Steckdosen mit Leistung. Sortiert wird durch Gedrückthalten und Ziehen, die Pfeile sind weg.
+- X20+ Frischwasser: Die Hinweise „Verbrauch … gelernt“ und „Zuletzt aufgefüllt“ sind entfernt.
+
 ## 1.37.1 – 02.12.2026
 - Saugroboter: Die Rückmeldung nach Start, Pause oder Station wechselt jetzt nach wenigen Sekunden auf grün statt erst nach bis zu einer Minute (zusammen mit dem Roidmi-Adapter 0.1.84).
 

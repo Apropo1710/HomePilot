@@ -1728,6 +1728,7 @@ private fun HomePilotApp() {
                                     }
                                 }
                             },
+                            onSetNumeric = { _, id, value -> ioClient.setNumericState(serverUrl, id, value) { _, message -> connectionStatus = message } },
                             onEdit = { item -> editDevice = item; editName = item.name; editRoom = item.room; editKind = deviceKinds[item.stateId] ?: item.kind })
                         Tab.ENERGY -> EnergyScreen(devices + lights, energyPrice, onPrice = { energyPrice = it; prefs.edit().putString("energyPrice", it).apply() }, panel, text)
                         Tab.DEVICE_HEALTH -> DeviceHealthScreen(devices + lights, connected, connectionStatus, floodBattery, floodBatteryKnown, panel, text)
@@ -2696,15 +2697,6 @@ private fun X20PlusWaterRow(percent: Double?, remainingArea: Double?, empty: Boo
     }
 }
 
-private fun x20PlusRefillText(iso: String?): String {
-    if (iso.isNullOrBlank()) return ""
-    return runCatching {
-        val instant = java.time.Instant.parse(iso)
-        val formatted = java.time.format.DateTimeFormatter.ofPattern("dd.MM. HH:mm").withZone(java.time.ZoneId.systemDefault()).format(instant)
-        " Zuletzt aufgefüllt: $formatted."
-    }.getOrDefault("")
-}
-
 @Composable
 private fun X20PlusMaintenanceRow(label: String, percent: Double?, hours: Double?, text: Color) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -2768,7 +2760,6 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
     var waterRemainingArea by remember { mutableStateOf(client.cachedNumber(prefix + "water.remainingArea")) }
     var waterLearned by remember { mutableStateOf(client.cachedText(prefix + "water.learned") == "true") }
     var waterEmpty by remember { mutableStateOf(client.cachedText(prefix + "water.empty") == "true") }
-    var waterLastRefill by remember { mutableStateOf(client.cachedText(prefix + "water.lastRefill")) }
     var pendingWaterRefill by remember { mutableStateOf(false) }
     var pendingReset by remember { mutableStateOf<Pair<String, String>?>(null) }
     var roomsRaw by remember { mutableStateOf(client.cachedText(prefix + "rooms.roomsJson")) }
@@ -2815,7 +2806,6 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
         client.getNumericState(serverUrl, prefix + "water.remainingArea") { waterRemainingArea = it ?: waterRemainingArea }
         client.getState(serverUrl, prefix + "water.learned") { value, _ -> if (value != null) waterLearned = value }
         client.getState(serverUrl, prefix + "water.empty") { value, _ -> if (value != null) waterEmpty = value }
-        client.getTextState(serverUrl, prefix + "water.lastRefill") { waterLastRefill = it ?: waterLastRefill }
     }
 
     LaunchedEffect(serverUrl, connected) {
@@ -3280,15 +3270,12 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
                 }
                 TextButton(enabled = connected && waterPercent != null, onClick = { pendingWaterRefill = true }) { Text("Aufgefüllt", fontSize = 10.sp) }
             }
-            Text(
-                when {
-                    waterPercent == null -> "Noch keine Schätzung vom Adapter (ab Roidmi-Adapter 0.1.80)."
-                    waterLearned -> "Verbrauch aus deinen bisherigen Tankfüllungen gelernt." + x20PlusRefillText(waterLastRefill)
-                    else -> "Schätzung mit Herstellerwert (4 l für etwa 280 m²), lernt beim ersten Leerlaufen dazu." + x20PlusRefillText(waterLastRefill)
-                },
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 10.sp
-            )
+            // Nur Hinweise, solange noch nichts gelernt ist; „gelernt“ und „zuletzt aufgefüllt“ entfallen (Nutzerwunsch 03.12.2026).
+            when {
+                waterPercent == null -> "Noch keine Schätzung vom Adapter (ab Roidmi-Adapter 0.1.80)."
+                !waterLearned -> "Schätzung mit Herstellerwert (4 l für etwa 280 m²), lernt beim ersten Leerlaufen dazu."
+                else -> null
+            }?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp) }
         }
         "maintenance" -> CardBlock(panel, text, "Wartung", "Verbleibende Lebensdauer der Verschleißteile", Icons.Default.Build) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { X20PlusMaintenanceRow("Hauptbürste", mainBrushPercent, mainBrushHours, text) }; TextButton(onClick = { pendingReset = "resetMainBrush" to "Hauptbürste" }) { Text("Reset", fontSize = 10.sp) } }
@@ -3918,6 +3905,45 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
         }
     }
 }
+/** Gerätekarte wie in der Raumansicht (Schalter, Leistung, bei Lampen Farbe und Helligkeit); auch für die Favoriten. */
+@Composable
+private fun DeviceItemCard(
+    item: DeviceItem, panel: Color, text: Color,
+    onToggle: (DeviceItem, Boolean) -> Unit, onSetNumeric: (DeviceItem, String, Double) -> Unit,
+    onEdit: () -> Unit, modifier: Modifier = Modifier, trailing: @Composable () -> Unit = {}
+) {
+    var expanded by remember(item.stateId) { mutableStateOf(false) }
+    var brightness by remember(item.stateId) { mutableFloatStateOf(item.currentBrightness?.toFloat() ?: 100f) }
+    LaunchedEffect(item.currentBrightness) { item.currentBrightness?.let { brightness = it.toFloat() } }
+    CardBlock(panel, text, item.name, item.room + " · " + if (item.initialOn) "Eingeschaltet" else "Ausgeschaltet",
+        if (item.kind == "light") Icons.Default.Lightbulb else Icons.Default.Power,
+        action = onEdit, actionIcon = Icons.Default.Edit, modifier = modifier) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (item.initialOn) "Eingeschaltet" else "Ausgeschaltet", color = if (item.initialOn) Green else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+            trailing()
+            Switch(checked = item.initialOn, enabled = item.writable && item.stateId != null, onCheckedChange = { onToggle(item, it) })
+        }
+        if (item.powerWatts != null) Text("Leistung: " + String.format(java.util.Locale.GERMANY, "%.1f W", item.powerWatts), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+        if (item.kind == "light" && (item.brightnessId != null || item.colorTempId != null || item.hueId != null)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = { expanded = !expanded }) {
+                    Text(if (expanded) "Einklappen" else "Erweitern")
+                    Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null)
+                }
+            }
+            if (expanded) {
+                LightColorPresetMenu(item, item.writable, onToggle, onSetNumeric)
+                item.brightnessId?.let { id ->
+                    Text("Helligkeit: ${brightness.toInt()}%", color = text, fontWeight = FontWeight.SemiBold)
+                    Slider(value = brightness.coerceIn(1f, 100f), onValueChange = { brightness = it },
+                        valueRange = 1f..100f, enabled = item.writable,
+                        onValueChangeFinished = { onSetNumeric(item, id, brightness.toDouble() * 2.54) })
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun HomeScreen(
     rooms: List<String>, lights: List<DeviceItem>, devices: List<DeviceItem>, floodAlarm: Boolean, floodBattery: Int, floodKnown: Boolean, floodBatteryKnown: Boolean,
@@ -3941,35 +3967,7 @@ private fun HomeScreen(
         val roomItemById = roomItems.associateBy { it.stateId ?: it.name }
         ReorderableCards("homeRoomCardOrder", roomItems.map { it.stateId ?: it.name }) { cardId ->
             val item = roomItemById[cardId] ?: return@ReorderableCards
-            var expanded by remember(item.stateId) { mutableStateOf(false) }
-            var brightness by remember(item.stateId) { mutableFloatStateOf(item.currentBrightness?.toFloat() ?: 100f) }
-            LaunchedEffect(item.currentBrightness) { item.currentBrightness?.let { brightness = it.toFloat() } }
-            CardBlock(panel, text, item.name, item.room + " · " + if (item.initialOn) "Eingeschaltet" else "Ausgeschaltet",
-                if (item.kind == "light") Icons.Default.Lightbulb else Icons.Default.Power,
-                action = { onEditDevice(item) }, actionIcon = Icons.Default.Edit) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (item.initialOn) "Eingeschaltet" else "Ausgeschaltet", color = if (item.initialOn) Green else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                    Switch(checked = item.initialOn, enabled = item.writable && item.stateId != null, onCheckedChange = { onToggle(item, it) })
-                }
-                if (item.powerWatts != null) Text("Leistung: " + String.format(java.util.Locale.GERMANY, "%.1f W", item.powerWatts), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                if (item.kind == "light" && (item.brightnessId != null || item.colorTempId != null || item.hueId != null)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = { expanded = !expanded }) {
-                            Text(if (expanded) "Einklappen" else "Erweitern")
-                            Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null)
-                        }
-                    }
-                    if (expanded) {
-                        LightColorPresetMenu(item, item.writable, onToggle, onSetNumeric)
-                        item.brightnessId?.let { id ->
-                            Text("Helligkeit: ${brightness.toInt()}%", color = text, fontWeight = FontWeight.SemiBold)
-                            Slider(value = brightness.coerceIn(1f, 100f), onValueChange = { brightness = it },
-                                valueRange = 1f..100f, enabled = item.writable,
-                                onValueChangeFinished = { onSetNumeric(item, id, brightness.toDouble() * 2.54) })
-                        }
-                    }
-                }
-            }
+            DeviceItemCard(item, panel, text, onToggle, onSetNumeric, onEdit = { onEditDevice(item) })
         }
         return
     }
@@ -4115,15 +4113,16 @@ internal fun ReorderableCards(orderKey: String, ids: List<String>, content: @Com
 
 @Composable
 private fun FavoritesScreen(items: List<DeviceItem>, favoriteIds: Set<String>, favoriteOrder: List<String>, panel: Color, text: Color,
-    onToggle: (DeviceItem) -> Unit, onMove: (String, Int) -> Unit, onSwitch: (DeviceItem, Boolean) -> Unit, onEdit: (DeviceItem) -> Unit) {
+    onToggle: (DeviceItem) -> Unit, onMove: (String, Int) -> Unit, onSwitch: (DeviceItem, Boolean) -> Unit, onSetNumeric: (DeviceItem, String, Double) -> Unit, onEdit: (DeviceItem) -> Unit) {
     Text("Favoriten", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = text)
     val byId = items.filter { it.stateId != null && it.stateId in favoriteIds }.associateBy { it.stateId!! }
     val ids = favoriteOrder.filter { it in byId.keys } + (byId.keys - favoriteOrder.toSet()).sorted()
     if (ids.isEmpty()) Text("Noch keine Favoriten. Öffne die Gerätebearbeitung und tippe auf den Stern.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    // Dieselbe Karte wie im Raum; sortiert wird per Gedrückthalten und Ziehen wie überall in der App.
     ids.forEachIndexed { index, id ->
         val item = byId[id] ?: return@forEachIndexed
         var dragOffset by remember(id) { mutableFloatStateOf(0f) }
-        CardBlock(panel, text, item.name, item.room + " · " + item.detail, Icons.Default.Star, action = { onEdit(item) }, actionIcon = Icons.Default.Edit, modifier = Modifier.pointerInput(id, ids.size) {
+        DeviceItemCard(item, panel, text, onSwitch, onSetNumeric, onEdit = { onEdit(item) }, modifier = Modifier.pointerInput(id, ids.size) {
             detectDragGesturesAfterLongPress(onDragStart = { dragOffset = 0f }, onDrag = { change, amount ->
                 change.consume()
                 dragOffset += amount.y
@@ -4134,15 +4133,9 @@ private fun FavoritesScreen(items: List<DeviceItem>, favoriteIds: Set<String>, f
                     dragOffset -= shift * threshold
                 }
             }, onDragEnd = { dragOffset = 0f }, onDragCancel = { dragOffset = 0f })
-        }) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (item.initialOn) "Eingeschaltet" else "Ausgeschaltet", color = if (item.initialOn) Green else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f), fontSize = 12.sp)
-                if (item.writable) Switch(checked = item.initialOn, onCheckedChange = { onSwitch(item, it) })
-                IconButton(onClick = { onMove(id, -1) }, enabled = index > 0) { Icon(Icons.Default.KeyboardArrowUp, "Nach oben") }
-                IconButton(onClick = { onMove(id, 1) }, enabled = index < ids.lastIndex) { Icon(Icons.Default.KeyboardArrowDown, "Nach unten") }
-                IconButton(onClick = { onToggle(item) }) { Icon(Icons.Default.Star, "Favorit entfernen", tint = Blue) }
-            }
-        }
+        }, trailing = {
+            IconButton(onClick = { onToggle(item) }) { Icon(Icons.Default.Star, "Favorit entfernen", tint = Blue) }
+        })
     }
 }
 
