@@ -37,14 +37,6 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 ## 3. Offene Punkte
 
-### Gesammelt für das nächste Update (noch nicht umgesetzt)
-
-Seit 03.12.2026 wird wieder gesammelt; umgesetzt wird erst, wenn der Nutzer die Sammlung freigibt.
-
-1. Stern direkt auf den Gerätekarten in der Raumansicht (Lampen, Steckdosen usw.): leer = kein Favorit, gefüllt = Favorit; Antippen nimmt das Gerät in die Favoriten auf bzw. heraus – ohne Umweg über die Gerätebearbeitung. Umsetzung über `DeviceItemCard(trailing = …)` und dieselbe Favoritenlogik wie im Tab Favoriten (`favoriteIds`/`favoriteOrder`, `saveUserProfile()`).
-
-### Am Gerät zu prüfen
-
 1. Kopplung zweier realer Smartphones und Abgleich von Raum, Gerät und Favorit zwischen ihnen; Einrichtung per QR-Code.
 2. Roidmi EVE Plus: gezielter Hardwaretest einer Zeitplan-Schreibänderung (Synchronisation in beide Richtungen ist bestätigt).
 3. Wartungs-Resets (X20+ und EVE Plus) am realen Gerät verifizieren.
@@ -55,7 +47,7 @@ Seit 03.12.2026 wird wieder gesammelt; umgesetzt wird erst, wenn der Nutzer die 
 8. 1.36.0 am Gerät prüfen (Changelog am 01.12.2026 bestätigt): Beenden-Frage (Zurück auf der Startseite), „Zu Einstellungen“ im Update-Hinweis springt zur Update-Kachel, scrollbarer Druckverlauf, Vorschaubilder und MakerWorld-Link/-Suche (Suchadresse `makerworld.com/de/search/models?keyword=` ungeprüft). Vorschaubilder brauchen BambuLab Connect ab PR #25 (seit 01.12.2026 auf `main`, am Drucker noch nicht getestet); ohne ihn zeigt die App Platzhalter.
 9. 1.36.2 am Gerät prüfen: Update 1.36.2 → nächste Version ohne GitHub-Anmeldung auf beiden Handys (Installationsdialog öffnet sich). 1.36.2 selbst kommt noch über den bisherigen, angemeldeten Updater.
 10. 1.37.0/1.37.1 am Gerät prüfen (mit Roidmi-Adapter 0.1.84): Rückmeldung bei Steuerungs-Knöpfen (X20+, Roidmi, MOVA) und Roidmi-Raumreinigung; ToDo-Zeile „Erneut: …“.
-11. 1.38.0 am Gerät prüfen: Favoriten mit vollständigen Gerätekarten (Helligkeit, Lichtfarbe, Leistung, Sortieren per Ziehen); Frischwasser-Kachel ohne „gelernt“/„zuletzt aufgefüllt“.
+11. 1.38.0/1.38.1 am Gerät prüfen: Favoriten-Stern auf den Gerätekarten im Raum; Favoriten mit vollständigen Gerätekarten (Helligkeit, Lichtfarbe, Leistung, Sortieren per Ziehen); Frischwasser-Kachel ohne „gelernt“/„zuletzt aufgefüllt“.
 
 ## 4. Funktionsumfang
 
@@ -144,6 +136,7 @@ Arbeitsweise:
 
 ## 8. Verlauf (kompakt)
 
+- **03.12.2026 – 1.38.1:** Stern auf jeder Gerätekarte der Raumansicht (`FavoriteStarButton`, leer/gefüllt) schaltet den Favoriten um; gemeinsame Logik `toggleFavorite` für Raumansicht und Tab Favoriten.
 - **03.12.2026 – 1.38.0:** Favoriten nutzen dieselbe Gerätekarte wie die Raumansicht (`DeviceItemCard`, Stern als Zusatzknopf), Pfeile zum Sortieren entfernt (Ziehen bleibt); Frischwasser-Kachel ohne „Verbrauch … gelernt“ und „Zuletzt aufgefüllt“ (`x20PlusRefillText` und Abfrage `water.lastRefill` entfernt).
 - **02.12.2026 – 1.37.1:** Rückmeldung nach Roboterbefehlen schneller: App liest den Status während der gelben Meldung alle 3 s aus ioBroker (statt einmal nach 8 s); Roidmi-Adapter 0.1.84 fragt den Roboter 5 s und 15 s nach dem Befehl ab. Anlass: X20+ zeigte „Befehl gesendet“ fast eine Minute lang, obwohl er schon reinigte (Nutzer 02.12.2026).
 - **02.12.2026 – 1.37.0:** `RobotCommandWatch`/`RobotCommandFeedback` für Steuerbefehle von X20+, Roidmi und MOVA (gelb gesendet → grün, sobald der ohnehin abgefragte Status passt, in 1.37.1: Status alle 3 s aus ioBroker lesen, solange gelb, höchstens 45 s, dann rot); Roidmi-Raumreinigung meldet „gestartet“ erst bei Status 4. ToDo: „Erneut:“ als eigene Zeile mit geschützten Leerzeichen, Datum ohne Jahr im laufenden Jahr.

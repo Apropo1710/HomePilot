@@ -2,6 +2,9 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.38.1 – 03.12.2026
+- Stern direkt auf jeder Gerätekarte im Raum: antippen, und das Gerät ist in den Favoriten (gefüllter Stern) oder wieder draußen (leerer Stern).
+
 ## 1.38.0 – 03.12.2026
 - Favoriten zeigen dieselben Karten wie im Raum: Lampen mit Helligkeit und Lichtfarbe, Steckdosen mit Leistung. Sortiert wird durch Gedrückthalten und Ziehen, die Pfeile sind weg.
 - X20+ Frischwasser: Die Hinweise „Verbrauch … gelernt“ und „Zuletzt aufgefüllt“ sind entfernt.

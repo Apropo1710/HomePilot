@@ -1049,6 +1049,15 @@ private fun HomePilotApp() {
         userProfileRevision = next.revision
         syncProfileWithIoBroker()
     }
+    // Favorit an/aus – gemeinsam für die Raumansicht (Stern auf der Karte) und den Tab Favoriten.
+    val toggleFavorite: (DeviceItem) -> Unit = { item ->
+        item.stateId?.let { id ->
+            val adding = id !in favoriteIds
+            favoriteIds = if (adding) favoriteIds + id else favoriteIds - id
+            favoriteOrder = if (adding) (favoriteOrder.filter { it != id } + id) else favoriteOrder.filter { it != id }
+            prefs.edit().putStringSet("favoriteDevices", favoriteIds).putString("favoriteOrder", favoriteOrder.joinToString("|")).apply(); saveUserProfile()
+        }
+    }
     DisposableEffect(userProfileLoaded, connected) {
         val orderListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             if (key in tileOrderPreferenceKeys) saveUserProfile()
@@ -1634,7 +1643,7 @@ private fun HomePilotApp() {
                     ) {
                     key(displayedTab, homePilotAccount?.username, userProfileSyncToken) {
                     when (displayedTab) {
-                        Tab.HOME -> HomeScreen(rooms, lights, devices, floodAlarm, floodBattery, floodKnown, floodBatteryKnown, panel, text, selectedRoom, searchQuery, weatherCity, serverUrl, connected, ioClient, onOpenMova = { selectedTab = Tab.MOVA }, onOpenRoidmi = { selectedTab = Tab.ROIDMI }, onOpenX20Plus = { selectedTab = Tab.X20PLUS }, onSearch = { searchQuery = it }, onSelectRoom = { selectedRoom = it.takeIf { room -> room.isNotBlank() } }, onOpenRoom = { room -> selectedRoom = room }, onTab = { navigateTo(it) }, onEditDevice = { item -> editDevice = item; editName = item.name; editRoom = item.room; editKind = deviceKinds[item.stateId] ?: item.kind }, onSetNumeric = { item, id, value -> ioClient.setNumericState(serverUrl, id, value) { ok, message -> connectionStatus = message } }, onToggle = { item, value ->
+                        Tab.HOME -> HomeScreen(rooms, lights, devices, floodAlarm, floodBattery, floodKnown, floodBatteryKnown, panel, text, selectedRoom, searchQuery, weatherCity, serverUrl, connected, ioClient, favoriteIds = favoriteIds, onToggleFavorite = toggleFavorite, onOpenMova = { selectedTab = Tab.MOVA }, onOpenRoidmi = { selectedTab = Tab.ROIDMI }, onOpenX20Plus = { selectedTab = Tab.X20PLUS }, onSearch = { searchQuery = it }, onSelectRoom = { selectedRoom = it.takeIf { room -> room.isNotBlank() } }, onOpenRoom = { room -> selectedRoom = room }, onTab = { navigateTo(it) }, onEditDevice = { item -> editDevice = item; editName = item.name; editRoom = item.room; editKind = deviceKinds[item.stateId] ?: item.kind }, onSetNumeric = { item, id, value -> ioClient.setNumericState(serverUrl, id, value) { ok, message -> connectionStatus = message } }, onToggle = { item, value ->
                             val id = item.stateId
                             if (id != null && item.writable) ioClient.setState(serverUrl, id, value) { ok, message ->
                                 connectionStatus = message
@@ -1700,14 +1709,7 @@ private fun HomePilotApp() {
                             })
                         Tab.SAFETY -> SafetyScreen(floodAlarm, floodBattery, floodBatteryKnown, panel, text, floodKnown, floodTemperature)
                         Tab.FAVORITES -> FavoritesScreen(devices + lights, favoriteIds, favoriteOrder, panel, text,
-                            onToggle = { item ->
-                                item.stateId?.let { id ->
-                                    val adding = id !in favoriteIds
-                                    favoriteIds = if (adding) favoriteIds + id else favoriteIds - id
-                                    favoriteOrder = if (adding) (favoriteOrder.filter { it != id } + id) else favoriteOrder.filter { it != id }
-                                    prefs.edit().putStringSet("favoriteDevices", favoriteIds).putString("favoriteOrder", favoriteOrder.joinToString("|")).apply(); saveUserProfile()
-                                }
-                            },
+                            onToggle = toggleFavorite,
                             onMove = { id, delta ->
                                 val current = favoriteOrder.filter { it in favoriteIds } + (favoriteIds - favoriteOrder.toSet()).sorted()
                                 val index = current.indexOf(id)
@@ -3905,6 +3907,16 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
         }
     }
 }
+/** Stern zum Merken als Favorit: gefüllt = Favorit, leer = kein Favorit. */
+@Composable
+private fun FavoriteStarButton(isFavorite: Boolean, onClick: () -> Unit) {
+    IconButton(onClick = onClick) {
+        Icon(if (isFavorite) Icons.Default.Star else Icons.Default.StarBorder,
+            contentDescription = if (isFavorite) "Aus Favoriten entfernen" else "Zu Favoriten hinzufügen",
+            tint = if (isFavorite) Blue else MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
 /** Gerätekarte wie in der Raumansicht (Schalter, Leistung, bei Lampen Farbe und Helligkeit); auch für die Favoriten. */
 @Composable
 private fun DeviceItemCard(
@@ -3949,7 +3961,8 @@ private fun HomeScreen(
     rooms: List<String>, lights: List<DeviceItem>, devices: List<DeviceItem>, floodAlarm: Boolean, floodBattery: Int, floodKnown: Boolean, floodBatteryKnown: Boolean,
     panel: Color, text: Color, selectedRoom: String?, searchQuery: String, weatherCity: String, serverUrl: String, connected: Boolean, ioClient: IoBrokerClient, onOpenMova: () -> Unit, onOpenRoidmi: () -> Unit, onOpenX20Plus: () -> Unit,
     onSearch: (String) -> Unit, onSelectRoom: (String) -> Unit, onOpenRoom: (String) -> Unit, onTab: (Tab) -> Unit, onToggle: (DeviceItem, Boolean) -> Unit, onSetNumeric: (DeviceItem, String, Double) -> Unit,
-    onEditDevice: (DeviceItem) -> Unit = {}
+    onEditDevice: (DeviceItem) -> Unit = {},
+    favoriteIds: Set<String> = emptySet(), onToggleFavorite: (DeviceItem) -> Unit = {}
 ) {
     if (selectedRoom != null) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -3967,7 +3980,9 @@ private fun HomeScreen(
         val roomItemById = roomItems.associateBy { it.stateId ?: it.name }
         ReorderableCards("homeRoomCardOrder", roomItems.map { it.stateId ?: it.name }) { cardId ->
             val item = roomItemById[cardId] ?: return@ReorderableCards
-            DeviceItemCard(item, panel, text, onToggle, onSetNumeric, onEdit = { onEditDevice(item) })
+            DeviceItemCard(item, panel, text, onToggle, onSetNumeric, onEdit = { onEditDevice(item) }, trailing = {
+                item.stateId?.let { id -> FavoriteStarButton(id in favoriteIds) { onToggleFavorite(item) } }
+            })
         }
         return
     }
@@ -4134,7 +4149,7 @@ private fun FavoritesScreen(items: List<DeviceItem>, favoriteIds: Set<String>, f
                 }
             }, onDragEnd = { dragOffset = 0f }, onDragCancel = { dragOffset = 0f })
         }, trailing = {
-            IconButton(onClick = { onToggle(item) }) { Icon(Icons.Default.Star, "Favorit entfernen", tint = Blue) }
+            FavoriteStarButton(true) { onToggle(item) }
         })
     }
 }
