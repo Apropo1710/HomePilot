@@ -37,14 +37,6 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 ## 3. Offene Punkte
 
-### Gesammelt für das nächste Update (noch nicht umgesetzt)
-
-Seit 04.12.2026 wird wieder gesammelt; umgesetzt wird erst, wenn der Nutzer die Sammlung freigibt.
-
-1. X20+, Wartungskachel: Knopf „Selbstreinigung der Station“ → `roidmi.0.x20Plus.control.stationSelfClean` (Roidmi-Adapter ab 0.1.85). Erst einbauen, wenn der Datenpunkt am Gerät bestätigt ist (Zuordnung MIoT 2/10 ist eine Hypothese). Nur aktiv, wenn der Roboter in der Station steht (Status 6, 8, 13); vorher Bestätigungsdialog mit den Schritten aus der Xiaomi-App (Roboter verlässt die Station, Schale und Pad-Reiniger säubern, nach 3 Minuten wird abgepumpt, Roboter erst danach zurückstellen); Rückmeldung mit `RobotCommandWatch`.
-
-### Am Gerät zu prüfen
-
 1. Kopplung zweier realer Smartphones und Abgleich von Raum, Gerät und Favorit zwischen ihnen; Einrichtung per QR-Code.
 2. Roidmi EVE Plus: gezielter Hardwaretest einer Zeitplan-Schreibänderung (Synchronisation in beide Richtungen ist bestätigt).
 3. Wartungs-Resets (X20+ und EVE Plus) am realen Gerät verifizieren.
