@@ -875,6 +875,8 @@ internal fun TodoScreen(panel: Color, text: Color) {
     var filter by remember { mutableStateOf(runCatching { TodoFilter.valueOf(todoPrefs.getString(TodoStore.KEY_FILTER, TodoFilter.ALL.name)!!) }.getOrDefault(TodoFilter.ALL)) }
     var sortMenu by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<TodoEntry?>(null) }
+    // Abhaken und Wiederöffnen erst nach Bestätigung (Nutzerwunsch 04.12.2026).
+    var confirmToggle by remember { mutableStateOf<TodoEntry?>(null) }
     var creating by remember { mutableStateOf(false) }
     var showDone by remember { mutableStateOf(false) }
     var confirmDeleteDone by remember { mutableStateOf(false) }
@@ -942,11 +944,11 @@ internal fun TodoScreen(panel: Color, text: Color) {
         val byId = sortedOpen.associateBy { it.id }
         if (sort == TodoSort.MANUAL) {
             ReorderableCards(TodoStore.MANUAL_ORDER_KEY, sortedOpen.map { it.id }) { id ->
-                byId[id]?.let { entry -> TodoCard(entry, reminderStates[id], ownName, panel, text, onEdit = { editing = entry }, onToggleDone = { TodoStore.setDone(context, id, true) }) }
+                byId[id]?.let { entry -> TodoCard(entry, reminderStates[id], ownName, panel, text, onEdit = { editing = entry }, onToggleDone = { confirmToggle = entry }) }
             }
         } else {
             sortedOpen.forEach { entry ->
-                key(entry.id) { TodoCard(entry, reminderStates[entry.id], ownName, panel, text, onEdit = { editing = entry }, onToggleDone = { TodoStore.setDone(context, entry.id, true) }) }
+                key(entry.id) { TodoCard(entry, reminderStates[entry.id], ownName, panel, text, onEdit = { editing = entry }, onToggleDone = { confirmToggle = entry }) }
             }
         }
 
@@ -958,13 +960,27 @@ internal fun TodoScreen(panel: Color, text: Color) {
                 if (showDone) TextButton(onClick = { confirmDeleteDone = true }) { Text("Alle löschen", color = TodoRed) }
             }
             if (showDone) done.forEach { entry ->
-                key(entry.id) { TodoCard(entry, null, ownName, panel, text, onEdit = { editing = entry }, onToggleDone = { TodoStore.setDone(context, entry.id, false) }) }
+                key(entry.id) { TodoCard(entry, null, ownName, panel, text, onEdit = { editing = entry }, onToggleDone = { confirmToggle = entry }) }
             }
         }
     }
 
     if (creating) TodoEditPage(null, if (filter == TodoFilter.SHARED) TodoScope.SHARED else TodoScope.PERSONAL, onDismiss = { creating = false }) { item, scope ->
         TodoStore.save(context, item.copy(createdBy = ownName), scope); creating = false
+    }
+    confirmToggle?.let { entry ->
+        val reopen = entry.item.done
+        HomePilotDialog(
+            onDismissRequest = { confirmToggle = null },
+            title = { Text(if (reopen) "ToDo wieder öffnen?" else "ToDo erledigt?") },
+            text = { Text(if (reopen) "„${entry.item.title}“ wieder als offen markieren?" else "„${entry.item.title}“ als erledigt markieren?") },
+            confirmButton = {
+                TextButton(onClick = { TodoStore.setDone(context, entry.id, !reopen); confirmToggle = null }) {
+                    Text(if (reopen) "Wieder öffnen" else "Erledigt")
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmToggle = null }) { Text("Abbrechen") } }
+        )
     }
     editing?.let { current ->
         TodoEditPage(current.item, current.scope, onDismiss = { editing = null }, onDelete = { TodoStore.delete(context, current.id); editing = null }) { item, scope ->
@@ -995,9 +1011,10 @@ private fun TodoCard(entry: TodoEntry, reminderState: TodoStore.ReminderState?, 
     ) {
         IconButton(onClick = onToggleDone) {
             Icon(
-                if (item.done) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                if (item.done) Icons.Default.CheckCircle else Icons.Default.Done,
                 if (item.done) "Wieder öffnen" else "Als erledigt markieren",
-                tint = if (item.done) TodoGreen else item.urgency.color
+                tint = if (item.done) TodoGreen else item.urgency.color,
+                modifier = Modifier.size(28.dp)
             )
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
