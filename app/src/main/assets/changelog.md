@@ -2,6 +2,9 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.39.1 – 05.12.2026
+- X20+: Nach einem Reset in der Wartungskachel steht kurz „wird zurückgesetzt …“, und nach wenigen Sekunden erscheinen die 100 %. Bisher dauerte das bis zu 10 Minuten. Dafür braucht es den Roidmi-Adapter ab 0.1.93.
+
 ## 1.39.0 – 05.12.2026
 - X20+: In der Wartungskachel kannst du jetzt die Selbstreinigung der Station starten. Vorher fragt die App nach und zeigt die Schritte. Das geht nur, wenn der Roboter in der Station steht.
 - X20+: Die Wartungskachel zeigt, wann die letzte Selbstreinigung war, auch wenn du sie in der Xiaomi-App gestartet hast. Dafür braucht es den Roidmi-Adapter ab 0.1.92.

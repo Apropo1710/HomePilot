@@ -49,7 +49,8 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 10. 1.37.0/1.37.1 am Gerät prüfen (mit Roidmi-Adapter 0.1.84): Rückmeldung bei Steuerungs-Knöpfen (X20+, Roidmi, MOVA) und Roidmi-Raumreinigung; ToDo-Zeile „Erneut: …“.
 11. 1.38.0/1.38.1 am Gerät prüfen: Favoriten-Stern auf den Gerätekarten im Raum; Favoriten mit vollständigen Gerätekarten (Helligkeit, Lichtfarbe, Leistung, Sortieren per Ziehen); Frischwasser-Kachel ohne „gelernt“/„zuletzt aufgefüllt“.
 12. 1.38.2 am Gerät prüfen: ToDo-Haken statt Kreis, Bestätigungsfrage beim Abhaken und Wiederöffnen.
-13. 1.39.0 am Gerät prüfen (mit Roidmi-Adapter 0.1.92): Knopf „Starten“ für die Selbstreinigung der Station in der X20+-Wartungskarte (Bestätigung mit Schritten, nur in der Station, Rückmeldung grün bei Status 30) und „Letzte: …“. Der Befehl selbst ist im Adapter am Gerät bestätigt (05.12.2026), der Weg über die App nicht.
+13. 1.39.1 am Gerät prüfen (mit Roidmi-Adapter 0.1.93): X20+-Wartungs-Reset zeigt „wird zurückgesetzt …“ und nach wenigen Sekunden den neuen Wert.
+14. 1.39.0 am Gerät prüfen (mit Roidmi-Adapter 0.1.92): Knopf „Starten“ für die Selbstreinigung der Station in der X20+-Wartungskarte (Bestätigung mit Schritten, nur in der Station, Rückmeldung grün bei Status 30) und „Letzte: …“. Der Befehl selbst ist im Adapter am Gerät bestätigt (05.12.2026), der Weg über die App nicht.
 
 ## 4. Funktionsumfang
 
@@ -138,6 +139,7 @@ Arbeitsweise:
 
 ## 8. Verlauf (kompakt)
 
+- **05.12.2026 – 1.39.1:** X20+-Wartungs-Reset: Zeile zeigt „wird zurückgesetzt …“, App liest die Verschleißwerte danach dreimal im Abstand von 3 s aus ioBroker (`loadMaintenance`, keine Roboterabfrage); der Adapter 0.1.93 liest das Teil direkt nach dem Reset einmal nach. Anlass: Filter-Reset zeigte die 100 % erst nach bis zu 10 Minuten (Nutzer 05.12.2026).
 - **05.12.2026 – 1.39.0:** X20+-Wartungskarte: Zeile „Selbstreinigung der Station“ mit „Letzte: heute/gestern/vor N Tagen“ (`x20PlusSelfCleanAgo`, aus `status.lastStationSelfClean`, im 30-s-Lesezyklus aus ioBroker, keine Roboterabfrage) und Knopf „Starten“ (nur in `X20_PLUS_DOCKED_STATES` 6/8/13, Bestätigungsdialog mit den Schritten aus der Xiaomi-App, Rückmeldung grün bei Status 30, Rückmeldung in der Wartungskarte statt in der Steuerung); Statustext 30 „Selbstreinigung der Station“. Benötigt Roidmi-Adapter 0.1.92.
 - **04.12.2026 – 1.38.2:** ToDo: Haken (`Icons.Default.Done`) statt Kreis zum Abhaken, Bestätigungsdialog beim Abhaken und Wiederöffnen (Nutzerwunsch).
 - **03.12.2026 – 1.38.1:** Stern auf jeder Gerätekarte der Raumansicht (`FavoriteStarButton`, leer/gefüllt) schaltet den Favoriten um; gemeinsame Logik `toggleFavorite` für Raumansicht und Tab Favoriten.

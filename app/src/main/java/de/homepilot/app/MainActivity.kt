@@ -2782,6 +2782,7 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
     var pendingReset by remember { mutableStateOf<Pair<String, String>?>(null) }
     var lastSelfClean by remember { mutableStateOf(client.cachedText(prefix + "status.lastStationSelfClean")) }
     var pendingSelfClean by remember { mutableStateOf(false) }
+    var resettingPart by remember { mutableStateOf<String?>(null) }
     var lastCommandId by remember { mutableStateOf<String?>(null) }
     var roomsRaw by remember { mutableStateOf(client.cachedText(prefix + "rooms.roomsJson")) }
     var mapStatus by remember { mutableStateOf(client.cachedText(prefix + "rooms.mapStatus")) }
@@ -2821,6 +2822,18 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
         client.getTextState(serverUrl, prefix + "timing.status") { scheduleStatus = it ?: scheduleStatus }
     }
 
+    // Reads only the adapter's values in ioBroker; no request reaches the robot.
+    fun loadMaintenance() {
+        client.getNumericState(serverUrl, prefix + "status.mainBrushLife") { mainBrushPercent = it ?: mainBrushPercent }
+        client.getNumericState(serverUrl, prefix + "status.mainBrushLeft") { mainBrushHours = it ?: mainBrushHours }
+        client.getNumericState(serverUrl, prefix + "status.sideBrushLife") { sideBrushPercent = it ?: sideBrushPercent }
+        client.getNumericState(serverUrl, prefix + "status.sideBrushLeft") { sideBrushHours = it ?: sideBrushHours }
+        client.getNumericState(serverUrl, prefix + "status.filterLife") { filterPercent = it ?: filterPercent }
+        client.getNumericState(serverUrl, prefix + "status.filterLeft") { filterHours = it ?: filterHours }
+        client.getNumericState(serverUrl, prefix + "status.mopLife") { mopPercent = it ?: mopPercent }
+        client.getNumericState(serverUrl, prefix + "status.mopLeft") { mopHours = it ?: mopHours }
+    }
+
     // Reads only the adapter's estimate in ioBroker; no request reaches the robot.
     fun loadWaterEstimate() {
         client.getNumericState(serverUrl, prefix + "water.percent") { waterPercent = it ?: waterPercent }
@@ -2851,14 +2864,7 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
                 loadWaterEstimate()
                 client.getTextState(serverUrl, prefix + "status.lastStationSelfClean") { lastSelfClean = it ?: lastSelfClean }
                 if (System.currentTimeMillis() - lastMaintenanceRefresh >= 300_000L) {
-                    client.getNumericState(serverUrl, prefix + "status.mainBrushLife") { mainBrushPercent = it ?: mainBrushPercent }
-                    client.getNumericState(serverUrl, prefix + "status.mainBrushLeft") { mainBrushHours = it ?: mainBrushHours }
-                    client.getNumericState(serverUrl, prefix + "status.sideBrushLife") { sideBrushPercent = it ?: sideBrushPercent }
-                    client.getNumericState(serverUrl, prefix + "status.sideBrushLeft") { sideBrushHours = it ?: sideBrushHours }
-                    client.getNumericState(serverUrl, prefix + "status.filterLife") { filterPercent = it ?: filterPercent }
-                    client.getNumericState(serverUrl, prefix + "status.filterLeft") { filterHours = it ?: filterHours }
-                    client.getNumericState(serverUrl, prefix + "status.mopLife") { mopPercent = it ?: mopPercent }
-                    client.getNumericState(serverUrl, prefix + "status.mopLeft") { mopHours = it ?: mopHours }
+                    loadMaintenance()
                     lastMaintenanceRefresh = System.currentTimeMillis()
                 }
                 delay(30_000)
@@ -2895,12 +2901,18 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
         busyLabel = label
         message = null
         lastCommandId = id
+        if (id.startsWith("reset")) resettingPart = id
         client.setState(serverUrl, prefix + "control." + id, true) { ok, result ->
             busy = false
             busyLabel = null
             message = if (ok) label + " an den X20+ übergeben." else result
-            if (!ok) x20Watch.failed(result)
+            if (!ok) { x20Watch.failed(result); if (id.startsWith("reset")) resettingPart = null }
             else {
+                if (id.startsWith("reset")) scope.launch {
+                    // Adapter 0.1.93 reads the reset part back right away; fetch it from ioBroker a few times.
+                    repeat(3) { delay(3_000); loadMaintenance() }
+                    if (resettingPart == id) resettingPart = null
+                }
                 val recheck: () -> Unit = { client.getNumericState(serverUrl, prefix + "status.vacuumState") { state = it ?: state } }
                 when (id) {
                     "start" -> x20Watch.sent("Startbefehl gesendet …", "Reinigung läuft", recheck) { it in listOf(1, 7, 9, 10, 12, 22) }
@@ -3304,13 +3316,13 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
             }?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp) }
         }
         "maintenance" -> CardBlock(panel, text, "Wartung", "Verbleibende Lebensdauer der Verschleißteile", Icons.Default.Build) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { X20PlusMaintenanceRow("Hauptbürste", mainBrushPercent, mainBrushHours, text) }; TextButton(onClick = { pendingReset = "resetMainBrush" to "Hauptbürste" }) { Text("Reset", fontSize = 10.sp) } }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { X20PlusMaintenanceRow(if (resettingPart == "resetMainBrush") "Hauptbürste – wird zurückgesetzt …" else "Hauptbürste", mainBrushPercent, mainBrushHours, text) }; TextButton(onClick = { pendingReset = "resetMainBrush" to "Hauptbürste" }) { Text("Reset", fontSize = 10.sp) } }
             Divider()
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { X20PlusMaintenanceRow("Seitenbürste", sideBrushPercent, sideBrushHours, text) }; TextButton(onClick = { pendingReset = "resetSideBrush" to "Seitenbürste" }) { Text("Reset", fontSize = 10.sp) } }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { X20PlusMaintenanceRow(if (resettingPart == "resetSideBrush") "Seitenbürste – wird zurückgesetzt …" else "Seitenbürste", sideBrushPercent, sideBrushHours, text) }; TextButton(onClick = { pendingReset = "resetSideBrush" to "Seitenbürste" }) { Text("Reset", fontSize = 10.sp) } }
             Divider()
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { X20PlusMaintenanceRow("Filter", filterPercent, filterHours, text) }; TextButton(onClick = { pendingReset = "resetFilter" to "Filter" }) { Text("Reset", fontSize = 10.sp) } }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { X20PlusMaintenanceRow(if (resettingPart == "resetFilter") "Filter – wird zurückgesetzt …" else "Filter", filterPercent, filterHours, text) }; TextButton(onClick = { pendingReset = "resetFilter" to "Filter" }) { Text("Reset", fontSize = 10.sp) } }
             Divider()
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { X20PlusMaintenanceRow("Wischmopps", mopPercent, mopHours, text) }; TextButton(onClick = { pendingReset = "resetMop" to "Wischmopps" }) { Text("Reset", fontSize = 10.sp) } }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { X20PlusMaintenanceRow(if (resettingPart == "resetMop") "Wischmopps – wird zurückgesetzt …" else "Wischmopps", mopPercent, mopHours, text) }; TextButton(onClick = { pendingReset = "resetMop" to "Wischmopps" }) { Text("Reset", fontSize = 10.sp) } }
             Divider()
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
