@@ -2596,8 +2596,24 @@ private fun x20PlusStatusLabel(value: Int?): String = when (value) {
     21 -> "Waschen pausiert"
     22 -> "Entleert Staubbehälter"
     23 -> "Fernsteuerung"
+    30 -> "Selbstreinigung der Station"
     null -> "Status wird geladen"
     else -> "Unbekannter Status (" + value + ")"
+}
+
+/** Statuses in which the X20+ sits in the station; the station self-cleaning only starts from there (adapter rule). */
+internal val X20_PLUS_DOCKED_STATES = setOf(6, 8, 13)
+
+/** "Letzte Selbstreinigung" from the adapter's ISO timestamp, counted in calendar days. */
+internal fun x20PlusSelfCleanAgo(iso: String?, today: java.time.LocalDate = java.time.LocalDate.now()): String {
+    val day = iso?.takeIf { it.isNotBlank() }?.let {
+        runCatching { java.time.Instant.parse(it).atZone(java.time.ZoneId.systemDefault()).toLocalDate() }.getOrNull()
+    } ?: return "noch keine erkannt"
+    return when (val days = java.time.temporal.ChronoUnit.DAYS.between(day, today)) {
+        0L -> "heute"
+        1L -> "gestern"
+        else -> if (days < 0) "heute" else "vor $days Tagen"
+    }
 }
 
 private fun x20PlusCleaningModeLabel(value: Int?): String = when (value) {
@@ -2764,6 +2780,9 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
     var waterEmpty by remember { mutableStateOf(client.cachedText(prefix + "water.empty") == "true") }
     var pendingWaterRefill by remember { mutableStateOf(false) }
     var pendingReset by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var lastSelfClean by remember { mutableStateOf(client.cachedText(prefix + "status.lastStationSelfClean")) }
+    var pendingSelfClean by remember { mutableStateOf(false) }
+    var lastCommandId by remember { mutableStateOf<String?>(null) }
     var roomsRaw by remember { mutableStateOf(client.cachedText(prefix + "rooms.roomsJson")) }
     var mapStatus by remember { mutableStateOf(client.cachedText(prefix + "rooms.mapStatus")) }
     var cleanStatus by remember { mutableStateOf(client.cachedText(prefix + "control.cleanRoomsStatus")) }
@@ -2830,6 +2849,7 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
                 client.getNumericState(serverUrl, prefix + "control.mopMode") { water = it ?: water }
                 client.getTextState(serverUrl, prefix + "control.carpetBoost") { carpetBoost = it == "true" }
                 loadWaterEstimate()
+                client.getTextState(serverUrl, prefix + "status.lastStationSelfClean") { lastSelfClean = it ?: lastSelfClean }
                 if (System.currentTimeMillis() - lastMaintenanceRefresh >= 300_000L) {
                     client.getNumericState(serverUrl, prefix + "status.mainBrushLife") { mainBrushPercent = it ?: mainBrushPercent }
                     client.getNumericState(serverUrl, prefix + "status.mainBrushLeft") { mainBrushHours = it ?: mainBrushHours }
@@ -2874,6 +2894,7 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
         busy = true
         busyLabel = label
         message = null
+        lastCommandId = id
         client.setState(serverUrl, prefix + "control." + id, true) { ok, result ->
             busy = false
             busyLabel = null
@@ -2885,6 +2906,7 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
                     "start" -> x20Watch.sent("Startbefehl gesendet …", "Reinigung läuft", recheck) { it in listOf(1, 7, 9, 10, 12, 22) }
                     "pause" -> x20Watch.sent("Pausebefehl gesendet …", "Pausiert", recheck) { it == 3 || it == 21 }
                     "returnToDock" -> x20Watch.sent("Rückkehrbefehl gesendet …", "Fährt zur Station", recheck) { it in listOf(5, 6, 13) }
+                    "stationSelfClean" -> x20Watch.sent("Selbstreinigung gesendet …", "Selbstreinigung läuft", recheck) { it == 30 }
                     else -> x20Watch.sent("$label gesendet.", "$label gesendet.", recheck) { true }
                 }
             }
@@ -3143,8 +3165,10 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 busyLabel?.let { Text(it + " …", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp) }
             }
-            RobotCommandFeedback(x20Watch)
-            DiagnosticText(message, fontSize = 11.sp)
+            if (lastCommandId != "stationSelfClean") {
+                RobotCommandFeedback(x20Watch)
+                DiagnosticText(message, fontSize = 11.sp)
+            }
         }
 
         "settings" -> CardBlock(panel, text, "Reinigungseinstellungen", "Reinigungsart, Saugleistung und Wasserfluss", Icons.Default.Settings) {
@@ -3287,6 +3311,24 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { X20PlusMaintenanceRow("Filter", filterPercent, filterHours, text) }; TextButton(onClick = { pendingReset = "resetFilter" to "Filter" }) { Text("Reset", fontSize = 10.sp) } }
             Divider()
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { X20PlusMaintenanceRow("Wischmopps", mopPercent, mopHours, text) }; TextButton(onClick = { pendingReset = "resetMop" to "Wischmopps" }) { Text("Reset", fontSize = 10.sp) } }
+            Divider()
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Selbstreinigung der Station", color = text, fontSize = 14.sp)
+                    Text("Letzte: " + x20PlusSelfCleanAgo(lastSelfClean), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                }
+                TextButton(
+                    enabled = connected && adapter && !busy && stateCode in X20_PLUS_DOCKED_STATES,
+                    onClick = { pendingSelfClean = true }
+                ) { Text("Starten", fontSize = 10.sp) }
+            }
+            if (stateCode != null && stateCode !in X20_PLUS_DOCKED_STATES && stateCode != 30) {
+                Text("Starten geht nur, wenn der Roboter in der Station steht.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+            }
+            if (lastCommandId == "stationSelfClean") {
+                RobotCommandFeedback(x20Watch)
+                DiagnosticText(message, fontSize = 11.sp)
+            }
             Text(
                 "Die Werte werden vom X20+-Adapter ungefähr alle fünf Minuten aktualisiert.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -3366,6 +3408,23 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
                     }) { Text("Aufgefüllt") }
                 },
                 dismissButton = { TextButton(onClick = { pendingWaterRefill = false }) { Text("Abbrechen") } }
+            )
+        }
+
+        if (pendingSelfClean) {
+            HomePilotDialog(
+                onDismissRequest = { pendingSelfClean = false },
+                title = { Text("Selbstreinigung der Station starten?") },
+                text = {
+                    Text(
+                        "1. Der Roboter fährt aus der Station, die Station füllt die Waschschale mit Wasser.\n" +
+                            "2. Waschschale und Pad-Reiniger säubern.\n" +
+                            "3. Nach etwa 3 Minuten pumpt die Station das Wasser ab.\n" +
+                            "4. Danach den Roboter zurück in die Station stellen."
+                    )
+                },
+                confirmButton = { TextButton(onClick = { pendingSelfClean = false; command("stationSelfClean", "Selbstreinigung der Station") }) { Text("Starten") } },
+                dismissButton = { TextButton(onClick = { pendingSelfClean = false }) { Text("Abbrechen") } }
             )
         }
 

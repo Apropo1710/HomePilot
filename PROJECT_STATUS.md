@@ -49,6 +49,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 10. 1.37.0/1.37.1 am Gerät prüfen (mit Roidmi-Adapter 0.1.84): Rückmeldung bei Steuerungs-Knöpfen (X20+, Roidmi, MOVA) und Roidmi-Raumreinigung; ToDo-Zeile „Erneut: …“.
 11. 1.38.0/1.38.1 am Gerät prüfen: Favoriten-Stern auf den Gerätekarten im Raum; Favoriten mit vollständigen Gerätekarten (Helligkeit, Lichtfarbe, Leistung, Sortieren per Ziehen); Frischwasser-Kachel ohne „gelernt“/„zuletzt aufgefüllt“.
 12. 1.38.2 am Gerät prüfen: ToDo-Haken statt Kreis, Bestätigungsfrage beim Abhaken und Wiederöffnen.
+13. 1.39.0 am Gerät prüfen (mit Roidmi-Adapter 0.1.92): Knopf „Starten“ für die Selbstreinigung der Station in der X20+-Wartungskarte (Bestätigung mit Schritten, nur in der Station, Rückmeldung grün bei Status 30) und „Letzte: …“. Der Befehl selbst ist im Adapter am Gerät bestätigt (05.12.2026), der Weg über die App nicht.
 
 ## 4. Funktionsumfang
 
@@ -70,7 +71,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 - Nicht umgesetzt aus dem früheren Entwurf: getrennte Sicherungsstände `backup.*` und ioBroker-ACL-Trennung pro Benutzer. Rollen werden in der App über die HomePilot-Konten abgebildet.
 
 ### Saugroboter und Mähroboter
-- **Xiaomi X20+** (`roidmi.0.x20Plus.*`): Detailseite mit Start/Fortsetzen, Pause, Station, Reinigungsart (Reihenfolge wie Xiaomi Home: Saugen, Saugen und Wischen, Wischen, Saugen vor Wischen), Saugleistung, Wasserstufe, Teppich-Boost, Raumreinigung, Frischwasserkarte (Schätzung des Roidmi-Adapters ab 0.1.80 aus `water.*`: Füllstand, noch wischbare Fläche, gelernt oder Herstellerwert, letztes Auffüllen; Knopf „Aufgefüllt“ mit Bestätigung setzt `water.refilled`, seit 1.31.9), Wartungskarte mit Reset (mit Bestätigung), Zeitpläne anzeigen, aktivieren und bearbeiten (Synchronisation in beide Richtungen bestätigt mit 1.29.120 und Adapter 0.1.63). Status kommt aus `status.statusText`; Faultcodes nur bei gemeldetem Fehler.
+- **Xiaomi X20+** (`roidmi.0.x20Plus.*`): Detailseite mit Start/Fortsetzen, Pause, Station, Reinigungsart (Reihenfolge wie Xiaomi Home: Saugen, Saugen und Wischen, Wischen, Saugen vor Wischen), Saugleistung, Wasserstufe, Teppich-Boost, Raumreinigung, Frischwasserkarte (Schätzung des Roidmi-Adapters ab 0.1.80 aus `water.*`: Füllstand, noch wischbare Fläche, gelernt oder Herstellerwert, letztes Auffüllen; Knopf „Aufgefüllt“ mit Bestätigung setzt `water.refilled`, seit 1.31.9), Wartungskarte mit Reset (mit Bestätigung) und Selbstreinigung der Station (Knopf `control.stationSelfClean` mit Bestätigung, nur im Status 6/8/13; „Letzte: …“ aus `status.lastStationSelfClean`, seit 1.39.0), Zeitpläne anzeigen, aktivieren und bearbeiten (Synchronisation in beide Richtungen bestätigt mit 1.29.120 und Adapter 0.1.63). Status kommt aus `status.statusText`; Faultcodes nur bei gemeldetem Fehler.
 - **Roidmi EVE Plus** (`roidmi.0.*`): Status, Start/Pause/Stop/Station, Saug- und Wasserstufe, Reinigungsoptionen (`individual`, `doubleClean`, `pathType`), Raumreinigung über `control.cleanRooms`, Wartungskarte mit Reset, Zeitplaneditor mit Konfliktprüfung und Readback (Hardwaretest der Schreibänderung offen).
 - Rückmeldung „Reinigung gestartet“ bei beiden Robotern direkt an den Reinigungsbereichen; bestätigte Meldung verschwindet nach 5 s, Fehler bleiben sichtbar. Standard-Kartenreihenfolge (umsortierbar): Status → Steuerung → Einstellungen → Reinigungsbereiche → (X20+: Zeitpläne → Frischwasser) → Wartung.
 - **MOVA**: Mäher-Kachel und Wartungsbereich (Messer- und Gerätewartung).
@@ -137,6 +138,7 @@ Arbeitsweise:
 
 ## 8. Verlauf (kompakt)
 
+- **05.12.2026 – 1.39.0:** X20+-Wartungskarte: Zeile „Selbstreinigung der Station“ mit „Letzte: heute/gestern/vor N Tagen“ (`x20PlusSelfCleanAgo`, aus `status.lastStationSelfClean`, im 30-s-Lesezyklus aus ioBroker, keine Roboterabfrage) und Knopf „Starten“ (nur in `X20_PLUS_DOCKED_STATES` 6/8/13, Bestätigungsdialog mit den Schritten aus der Xiaomi-App, Rückmeldung grün bei Status 30, Rückmeldung in der Wartungskarte statt in der Steuerung); Statustext 30 „Selbstreinigung der Station“. Benötigt Roidmi-Adapter 0.1.92.
 - **04.12.2026 – 1.38.2:** ToDo: Haken (`Icons.Default.Done`) statt Kreis zum Abhaken, Bestätigungsdialog beim Abhaken und Wiederöffnen (Nutzerwunsch).
 - **03.12.2026 – 1.38.1:** Stern auf jeder Gerätekarte der Raumansicht (`FavoriteStarButton`, leer/gefüllt) schaltet den Favoriten um; gemeinsame Logik `toggleFavorite` für Raumansicht und Tab Favoriten.
 - **03.12.2026 – 1.38.0:** Favoriten nutzen dieselbe Gerätekarte wie die Raumansicht (`DeviceItemCard`, Stern als Zusatzknopf), Pfeile zum Sortieren entfernt (Ziehen bleibt); Frischwasser-Kachel ohne „Verbrauch … gelernt“ und „Zuletzt aufgefüllt“ (`x20PlusRefillText` und Abfrage `water.lastRefill` entfernt).
