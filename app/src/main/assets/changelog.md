@@ -2,6 +2,11 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.40.0 – 06.12.2026
+- Einstellungen: Die Update-Kachel steht jetzt ganz unten in den Einstellungen und ist immer sichtbar, ohne erst „App-Einstellungen“ aufzuklappen.
+- 3D-Drucker: Vorschaubild antippen öffnet es groß. Dort kannst du mit zwei Fingern zoomen und das Bild verschieben, Doppeltippen setzt den Zoom zurück.
+- 3D-Drucker: Beim A1 Mini steht keine falsche „Kammer 5 °C“ mehr, der X1C zeigt seine echte Kammertemperatur. Bei eigenen Modellen erscheint kein „Auf MakerWorld suchen“ mehr. Dafür braucht es den aktuellen Adapter BambuLab Connect.
+
 ## 1.39.1 – 05.12.2026
 - X20+: Nach einem Reset in der Wartungskachel steht kurz „wird zurückgesetzt …“, und nach wenigen Sekunden erscheinen die 100 %. Bisher dauerte das bis zu 10 Minuten. Dafür braucht es den Roidmi-Adapter ab 0.1.93.
 

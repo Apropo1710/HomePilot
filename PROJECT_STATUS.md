@@ -51,13 +51,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 12. 1.38.2 am Gerät prüfen: ToDo-Haken statt Kreis, Bestätigungsfrage beim Abhaken und Wiederöffnen.
 13. 1.39.1 am Gerät prüfen (mit Roidmi-Adapter 0.1.93): X20+-Wartungs-Reset zeigt „wird zurückgesetzt …“ und nach wenigen Sekunden den neuen Wert.
 14. 1.39.0 am Gerät prüfen (mit Roidmi-Adapter 0.1.92): Knopf „Starten“ für die Selbstreinigung der Station in der X20+-Wartungskarte (Bestätigung mit Schritten, nur in der Station, Rückmeldung grün bei Status 30) und „Letzte: …“. Der Befehl selbst ist im Adapter am Gerät bestätigt (05.12.2026), der Weg über die App nicht.
-
-### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
-
-- Update-Kachel aus „App-Einstellungen“ heraus direkt ganz unten in die Einstellungen, damit ein anstehendes Update sofort sichtbar ist (Nutzerwunsch 05.12.2026; Updater-Logik selbst unverändert).
-- 3D-Drucker: Kammertemperatur beim A1 Mini (beide) ausblenden – das Modell hat keinen Kammersensor und meldet einen festen Wert (5 °C) (Nutzerwunsch 06.12.2026).
-- 3D-Drucker: Vorschaubild antippen öffnet es groß, dort mit zwei Fingern zoombar (Nutzerwunsch 06.12.2026).
-- 3D-Drucker: Bei eigenen Modellen (z. B. „Kopf“ vom PC) erscheint „Auf MakerWorld suchen“, obwohl es kein MakerWorld-Modell ist. Ursache vermutlich im Adapter (MakerWorld-Erkennung), dort korrigieren.
+15. 1.40.0 am Gerät prüfen: Update-Kachel ganz unten in den Einstellungen (auch „Zu Einstellungen“ im Update-Hinweis springt dorthin); Vorschaubild antippen → groß, Zoom mit zwei Fingern, Doppeltippen zurück, Tippen bzw. X schließt; mit BambuLab Connect (Adapter-PR #34): keine Kammertemperatur beim A1 Mini, kein „Auf MakerWorld suchen“ bei eigenen Modellen.
 
 ## 4. Funktionsumfang
 
@@ -68,7 +62,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 - Automatische Trennung im Hintergrund nach 15/30/60 Minuten oder nie; Wiederverbindung beim Zurückkehren in die App.
 - Kopfbereich (HomePilot-Titel, Verbindungsstatus, Zurück) bleibt auf allen Seiten beim Scrollen oben stehen (seit 1.31.1).
 - Appweiter Schalter „Diagnosetexte anzeigen“ (Standard aus) für technische Adapter-Rückmeldungen.
-- Startup-Updatehinweis mit „Zu Einstellungen“/„Später“; „Zu Einstellungen“ klappt seit 1.36.0 „App-Einstellungen“ auf und scrollt zur Update-Kachel (ausdrückliche Nutzerfreigabe 01.12.2026, nur Navigation). Download und Installation nur in den Einstellungen.
+- Startup-Updatehinweis mit „Zu Einstellungen“/„Später“; Die Update-Kachel steht seit 1.40.0 als feste Kachel ganz unten in den Einstellungen (nicht mehr in „App-Einstellungen“); „Zu Einstellungen“ scrollt dorthin (Nutzerfreigaben 01.12. und 05.12.2026, nur Navigation/Position). Download und Installation nur in den Einstellungen.
 - Zurück auf der Startseite (sonst würde die App schließen) fragt seit 1.36.0 „HomePilot beenden?“; die Home-Taste ist nicht betroffen.
 - Changelog (seit 1.36.0): App-Einstellungen → „Changelog“, aufklappbar, auf 60 % Bildschirmhöhe begrenzt und scrollbar. Quelle `app/src/main/assets/changelog.md` in Alltagssprache (Überschrift `## <Version> – <Datum>`, Punkte mit `- `), Einträge ab 1.30.0; am Gerät bestätigt 01.12.2026. Der Gradle-Task `checkChangelog` (vor `preBuild`) bricht den Build ab, wenn für `versionName` kein Eintrag existiert.
 
@@ -148,6 +142,7 @@ Arbeitsweise:
 
 - **05.12.2026 – 1.39.1:** X20+-Wartungs-Reset: Zeile zeigt „wird zurückgesetzt …“, App liest die Verschleißwerte danach dreimal im Abstand von 3 s aus ioBroker (`loadMaintenance`, keine Roboterabfrage); der Adapter 0.1.93 liest das Teil direkt nach dem Reset einmal nach. Anlass: Filter-Reset zeigte die 100 % erst nach bis zu 10 Minuten (Nutzer 05.12.2026).
 - **05.12.2026 – 1.39.0:** X20+-Wartungskarte: Zeile „Selbstreinigung der Station“ mit „Letzte: heute/gestern/vor N Tagen“ (`x20PlusSelfCleanAgo`, aus `status.lastStationSelfClean`, im 30-s-Lesezyklus aus ioBroker, keine Roboterabfrage) und Knopf „Starten“ (nur in `X20_PLUS_DOCKED_STATES` 6/8/13, Bestätigungsdialog mit den Schritten aus der Xiaomi-App, Rückmeldung grün bei Status 30, Rückmeldung in der Wartungskarte statt in der Steuerung); Statustext 30 „Selbstreinigung der Station“. Benötigt Roidmi-Adapter 0.1.92.
+- **06.12.2026 – 1.40.0:** Update-Kachel (`GithubUpdateCard`, unverändert) aus „App-Einstellungen“ heraus als feste Kachel ganz unten in den Einstellungen, Startup-Hinweis klappt nichts mehr auf, springt nur dorthin (ausdrücklicher Nutzerwunsch 05.12.2026, nur Position); `BambuPreviewZoomDialog` für Vorschaubilder (Zoom 1–6×). Kammertemperatur A1 Mini und MakerWorld-Erkennung im Adapter (PR #34).
 - **04.12.2026 – 1.38.2:** ToDo: Haken (`Icons.Default.Done`) statt Kreis zum Abhaken, Bestätigungsdialog beim Abhaken und Wiederöffnen (Nutzerwunsch).
 - **03.12.2026 – 1.38.1:** Stern auf jeder Gerätekarte der Raumansicht (`FavoriteStarButton`, leer/gefüllt) schaltet den Favoriten um; gemeinsame Logik `toggleFavorite` für Raumansicht und Tab Favoriten.
 - **03.12.2026 – 1.38.0:** Favoriten nutzen dieselbe Gerätekarte wie die Raumansicht (`DeviceItemCard`, Stern als Zusatzknopf), Pfeile zum Sortieren entfernt (Ziehen bleibt); Frischwasser-Kachel ohne „Verbrauch … gelernt“ und „Zuletzt aufgefüllt“ (`x20PlusRefillText` und Abfrage `water.lastRefill` entfernt).

@@ -721,8 +721,8 @@ private fun HomePilotApp() {
     var expandedSettingsSection by remember { mutableStateOf<String?>(null) }
     val context = androidx.compose.ui.platform.LocalContext.current
     var showUpdateCard by remember { mutableStateOf(false) }
-    // „Zu Einstellungen“ im Update-Hinweis: App-Einstellungen aufklappen und direkt zur Update-Kachel springen.
-    StartupUpdateCheck(appVersion = BuildConfig.VERSION_NAME, onOpenSettings = { expandedSettingsSection = "App-Einstellungen"; showUpdateCard = true; selectedTab = Tab.SETTINGS })
+    // „Zu Einstellungen“ im Update-Hinweis: direkt zur Update-Kachel ganz unten in den Einstellungen springen.
+    StartupUpdateCheck(appVersion = BuildConfig.VERSION_NAME, onOpenSettings = { showUpdateCard = true; selectedTab = Tab.SETTINGS })
     val prefs = remember { context.getSharedPreferences("homepilot", Context.MODE_PRIVATE) }
     var appFontScale by remember { mutableFloatStateOf(prefs.getFloat("appFontScale", 1.0f).coerceIn(0.85f, 1.5f)) }
     var showDiagnostics by remember { mutableStateOf(prefs.getBoolean("showDiagnostics", false)) }
@@ -5228,7 +5228,7 @@ private fun SettingsScreen(dark: Boolean, onDark: (Boolean) -> Unit, panel: Colo
             }
             "pairing" -> HomePilotPairingSection(panel, text)
             "app" -> {
-    SettingsMenuSection(panel,text,"App-Einstellungen","ioBroker-Verbindung, Hintergrund, Energiesparen und Version",Icons.Default.Settings,expandedSetting=="App-Einstellungen",{toggle("App-Einstellungen")}) {
+    SettingsMenuSection(panel,text,"App-Einstellungen","ioBroker-Verbindung, Hintergrund, Energiesparen und Changelog",Icons.Default.Settings,expandedSetting=="App-Einstellungen",{toggle("App-Einstellungen")}) {
         Text("Schriftgröße",color=text,fontWeight=FontWeight.Bold,fontSize=14.sp)
         Text("Passt die Schrift in der gesamten App an.",color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=12.sp)
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -5278,19 +5278,6 @@ private fun SettingsScreen(dark: Boolean, onDark: (Boolean) -> Unit, panel: Colo
         Text("Android darf HomePilot nicht pausieren, wenn du kurz zu einer anderen App wechselst.",color=Muted,fontSize=11.sp)
         Button(onClick=onBatterySettings,modifier=Modifier.fillMaxWidth(),contentPadding=PaddingValues(vertical=8.dp)) { Text("Android-App-Einstellungen öffnen") }
         Divider()
-        val updateCardRequester = remember { BringIntoViewRequester() }
-        LaunchedEffect(showUpdateCard) {
-            if (showUpdateCard) {
-                // Warten, bis Seitenwechsel und Aufklappen fertig sind.
-                delay(450)
-                updateCardRequester.bringIntoView()
-                onUpdateCardShown()
-            }
-        }
-        Column(Modifier.fillMaxWidth().bringIntoViewRequester(updateCardRequester),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            Text("App-Version",color=text,fontWeight=FontWeight.Bold,fontSize=14.sp)
-            GithubUpdateCard(appVersion=BuildConfig.VERSION_NAME)
-        }
         Divider()
         ChangelogSection(text)
     }
@@ -5358,6 +5345,26 @@ private fun SettingsScreen(dark: Boolean, onDark: (Boolean) -> Unit, panel: Colo
                 )
             }
         }
+    }
+    // Update-Kachel steht seit 1.40.0 außerhalb der aufklappbaren Bereiche ganz unten, damit ein
+    // anstehendes Update sofort sichtbar ist (Nutzerwunsch 05.12.2026). Nur die Position ist neu,
+    // GithubUpdateCard selbst ist unverändert.
+    val updateCardRequester = remember { BringIntoViewRequester() }
+    LaunchedEffect(showUpdateCard) {
+        if (showUpdateCard) {
+            // Warten, bis der Seitenwechsel fertig ist.
+            delay(450)
+            updateCardRequester.bringIntoView()
+            onUpdateCardShown()
+        }
+    }
+    Column(
+        Modifier.fillMaxWidth().bringIntoViewRequester(updateCardRequester).clip(RoundedCornerShape(18.dp))
+            .background(if (panel == Color.White) Color(0xFFF8FAFC) else panel.copy(alpha = 0.45f)).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text("App-Version",color=text,fontWeight=FontWeight.Bold,fontSize=14.sp)
+        GithubUpdateCard(appVersion=BuildConfig.VERSION_NAME)
     }
     if(showOwnPasswordDialog && homePilotAccount!=null) HomePilotDialog(onDismissRequest={showOwnPasswordDialog=false},title={Text("Eigenes HomePilot-Passwort ändern")},text={Column { Text("Neues Passwort (mindestens 8 Zeichen)"); OutlinedTextField(value=ownHomePilotPassword,onValueChange={ownHomePilotPassword=it},singleLine=true,visualTransformation=if(showOwnPassword) androidx.compose.ui.text.input.VisualTransformation.None else androidx.compose.ui.text.input.PasswordVisualTransformation(),trailingIcon={IconButton(onClick={showOwnPassword=!showOwnPassword}) { Icon(if(showOwnPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,contentDescription=if(showOwnPassword) "Passwort verbergen" else "Passwort anzeigen") }}) }},confirmButton={TextButton(onClick={onResetHomePilotPassword(homePilotAccount.username,ownHomePilotPassword);showOwnPasswordDialog=false}) { Text("Speichern") }},dismissButton={TextButton(onClick={showOwnPasswordDialog=false}) { Text("Abbrechen") }})
     if(showNewHomePilotUser) HomePilotDialog(onDismissRequest={showNewHomePilotUser=false},dismissOnClickOutside=false,title={Text("HomePilot-Benutzer anlegen")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -5662,9 +5669,54 @@ private fun BambuPreviewImage(client: IoBrokerClient, file: String?, cache: andr
         }
     }
     val bitmap = file?.let { cache[it] }
-    Box(Modifier.size(size).clip(shape).background(background), contentAlignment = Alignment.Center) {
-        if (bitmap != null) androidx.compose.foundation.Image(bitmap, contentDescription = "Vorschaubild", modifier = Modifier.fillMaxSize())
+    var enlarged by remember { mutableStateOf(false) }
+    Box(
+        Modifier.size(size).clip(shape).background(background).then(if (bitmap != null) Modifier.clickable { enlarged = true } else Modifier),
+        contentAlignment = Alignment.Center
+    ) {
+        if (bitmap != null) androidx.compose.foundation.Image(bitmap, contentDescription = "Vorschaubild, antippen zum Vergrößern", modifier = Modifier.fillMaxSize())
         else Icon(Icons.Default.Print, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f), modifier = Modifier.size(size / 2))
+    }
+    if (enlarged && bitmap != null) BambuPreviewZoomDialog(bitmap) { enlarged = false }
+}
+
+/** Vorschaubild bildschirmfüllend: mit zwei Fingern zoomen und verschieben, Doppeltippen setzt zurück. */
+@Composable
+private fun BambuPreviewZoomDialog(bitmap: androidx.compose.ui.graphics.ImageBitmap, onDismiss: () -> Unit) {
+    Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        var scale by remember { mutableFloatStateOf(1f) }
+        var offset by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.92f)).systemBarsPadding()) {
+            Box(
+                Modifier.fillMaxSize()
+                    .pointerInput(Unit) {
+                        androidx.compose.foundation.gestures.detectTransformGestures { _, pan, zoom, _ ->
+                            scale = (scale * zoom).coerceIn(1f, 6f)
+                            // Verschieben nur im vergrößerten Zustand, höchstens bis zum Bildrand.
+                            val maxX = (scale - 1f) * size.width / 2f
+                            val maxY = (scale - 1f) * size.height / 2f
+                            offset = if (scale == 1f) androidx.compose.ui.geometry.Offset.Zero
+                            else androidx.compose.ui.geometry.Offset((offset.x + pan.x).coerceIn(-maxX, maxX), (offset.y + pan.y).coerceIn(-maxY, maxY))
+                        }
+                    }
+                    .pointerInput(Unit) {
+                        androidx.compose.foundation.gestures.detectTapGestures(
+                            onDoubleTap = { scale = 1f; offset = androidx.compose.ui.geometry.Offset.Zero },
+                            onTap = { if (scale == 1f) onDismiss() }
+                        )
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                androidx.compose.foundation.Image(
+                    bitmap, contentDescription = "Vorschaubild vergrößert",
+                    contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize().padding(16.dp).graphicsLayer { scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y }
+                )
+            }
+            IconButton(onClick = onDismiss, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)) {
+                Icon(Icons.Default.Close, contentDescription = "Schließen", tint = Color.White)
+            }
+        }
     }
 }
 
