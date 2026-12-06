@@ -53,6 +53,10 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 14. 1.39.0 am Gerät prüfen (mit Roidmi-Adapter 0.1.92): Knopf „Starten“ für die Selbstreinigung der Station in der X20+-Wartungskarte (Bestätigung mit Schritten, nur in der Station, Rückmeldung grün bei Status 30) und „Letzte: …“. Der Befehl selbst ist im Adapter am Gerät bestätigt (05.12.2026), der Weg über die App nicht.
 15. 1.40.0: Update-Kachel unten, Sprung aus dem Update-Hinweis und Vorschaubild-Zoom am 06.12.2026 am Gerät bestätigt. Kammertemperatur beim A1 Mini ausgeblendet am 06.12.2026 bestätigt (Adapter-PR #34). Offen: kein „Auf MakerWorld suchen“ bei eigenen Modellen. Vorschaubild am H2C am 06.12.2026 bestätigt (Adapter-PR #36).
 
+### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
+
+- 3D-Drucker: In der Fortschrittszeile wird bei vierstelligen Schichten („Schicht 1031/1262“) die Fertig-Uhrzeit abgeschnitten („fertig“ ohne Zeit, A1 Mini 2, 06.12.2026). Schichtangabe bei Platzmangel in die nächste Zeile umbrechen statt Text abzuschneiden.
+
 ## 4. Funktionsumfang
 
 ### Grundfunktionen
