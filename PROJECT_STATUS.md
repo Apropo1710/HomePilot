@@ -51,7 +51,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 12. 1.38.2 am Gerät prüfen: ToDo-Haken statt Kreis, Bestätigungsfrage beim Abhaken und Wiederöffnen.
 13. 1.39.1 am Gerät prüfen (mit Roidmi-Adapter 0.1.93): X20+-Wartungs-Reset zeigt „wird zurückgesetzt …“ und nach wenigen Sekunden den neuen Wert.
 14. 1.39.0 am Gerät prüfen (mit Roidmi-Adapter 0.1.92): Knopf „Starten“ für die Selbstreinigung der Station in der X20+-Wartungskarte (Bestätigung mit Schritten, nur in der Station, Rückmeldung grün bei Status 30) und „Letzte: …“. Der Befehl selbst ist im Adapter am Gerät bestätigt (05.12.2026), der Weg über die App nicht.
-15. 1.40.0 am Gerät prüfen: Update-Kachel ganz unten in den Einstellungen (auch „Zu Einstellungen“ im Update-Hinweis springt dorthin); Vorschaubild antippen → groß, Zoom mit zwei Fingern, Doppeltippen zurück, Tippen bzw. X schließt; mit BambuLab Connect (Adapter-PR #34): keine Kammertemperatur beim A1 Mini, kein „Auf MakerWorld suchen“ bei eigenen Modellen.
+15. 1.40.0: Update-Kachel unten, Sprung aus dem Update-Hinweis und Vorschaubild-Zoom am 06.12.2026 am Gerät bestätigt. Offen: mit BambuLab Connect (Adapter-PR #34) keine Kammertemperatur beim A1 Mini, kein „Auf MakerWorld suchen“ bei eigenen Modellen (ab dem nächsten Druck).
 
 ## 4. Funktionsumfang
 
