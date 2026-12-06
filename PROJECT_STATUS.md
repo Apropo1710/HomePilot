@@ -44,7 +44,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 5. Hue-Lampen (1.31.3/1.31.4): Schalten, Helligkeit, Farbtemperatur, Farbe und Farbauswahl am Gerät prüfen (Fall „Schrank“/`hue.0.Anrichte`).
 6. BambuLab-Drucker: Statusseite und Druckverlauf am Gerät prüfen; der Druckverlauf im Adapter BambuLab Connect (auf `main`, PR #23) ist noch nicht am Drucker getestet.
 7. ToDo-Liste (1.33.0): am Gerät prüfen – Anlegen/Sortieren, Erinnerung in der App und als Push (auch bei geschlossener App und nach Neustart), „Erneut erinnern“, „Fälligkeit verschieben“, „Erledigt“ aus der Benachrichtigung; Abgleich persönlicher und gemeinsamer ToDos zwischen zwei Konten/Smartphones über ioBroker.
-8. 1.36.0 am Gerät prüfen (Changelog am 01.12.2026 bestätigt): Beenden-Frage (Zurück auf der Startseite), „Zu Einstellungen“ im Update-Hinweis springt zur Update-Kachel, scrollbarer Druckverlauf, Vorschaubilder und MakerWorld-Link/-Suche (Suchadresse `makerworld.com/de/search/models?keyword=` ungeprüft). Vorschaubilder brauchen BambuLab Connect ab PR #25 (seit 01.12.2026 auf `main`, am Drucker noch nicht getestet); ohne ihn zeigt die App Platzhalter.
+8. 1.36.0 am Gerät prüfen (Changelog am 01.12.2026 bestätigt): Beenden-Frage (Zurück auf der Startseite), „Zu Einstellungen“ im Update-Hinweis springt zur Update-Kachel, scrollbarer Druckverlauf, Vorschaubilder und MakerWorld-Link/-Suche (Suchadresse `makerworld.com/de/search/models?keyword=` ungeprüft). Vorschaubilder brauchen BambuLab Connect ab PR #25; am 06.12.2026 am Gerät bestätigt (A1 Mini 2 aus der Handy-App, X1CC vom PC nach Adapter-PR #32), ebenso die Kammertemperatur des X1CC (Adapter-PR #31).
 9. 1.36.2 am Gerät prüfen: Update 1.36.2 → nächste Version ohne GitHub-Anmeldung auf beiden Handys (Installationsdialog öffnet sich). 1.36.2 selbst kommt noch über den bisherigen, angemeldeten Updater.
 10. 1.37.0/1.37.1 am Gerät prüfen (mit Roidmi-Adapter 0.1.84): Rückmeldung bei Steuerungs-Knöpfen (X20+, Roidmi, MOVA) und Roidmi-Raumreinigung; ToDo-Zeile „Erneut: …“.
 11. 1.38.0/1.38.1 am Gerät prüfen: Favoriten-Stern auf den Gerätekarten im Raum; Favoriten mit vollständigen Gerätekarten (Helligkeit, Lichtfarbe, Leistung, Sortieren per Ziehen); Frischwasser-Kachel ohne „gelernt“/„zuletzt aufgefüllt“.
@@ -56,8 +56,8 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 - Update-Kachel aus „App-Einstellungen“ heraus direkt ganz unten in die Einstellungen, damit ein anstehendes Update sofort sichtbar ist (Nutzerwunsch 05.12.2026; Updater-Logik selbst unverändert).
 - 3D-Drucker: Kammertemperatur beim A1 Mini (beide) ausblenden – das Modell hat keinen Kammersensor und meldet einen festen Wert (5 °C) (Nutzerwunsch 06.12.2026).
-- 3D-Drucker: Kammertemperatur X1C – der X1CC meldet `chamber_temper` nicht mehr, nur `device.ctc.info.temp`; BambuLab Connect übernimmt den Wert seit PR #31 (06.12.2026) nach `temperature.chamber_temper`, in HomePilot ist nichts zu ändern (am Gerät noch zu prüfen).
-- 3D-Drucker: Kein Vorschaubild beim X1C – Ursache liegt im Adapter (FTP-Verbindung zum X1C bricht ab; Speicheroption am Drucker ist an). Korrektur in BambuLab Connect PR #29 (06.12.2026), am X1C noch nicht getestet; in HomePilot ist dafür nichts zu ändern.
+- 3D-Drucker: Vorschaubild antippen öffnet es groß, dort mit zwei Fingern zoombar (Nutzerwunsch 06.12.2026).
+- 3D-Drucker: Bei eigenen Modellen (z. B. „Kopf“ vom PC) erscheint „Auf MakerWorld suchen“, obwohl es kein MakerWorld-Modell ist. Ursache vermutlich im Adapter (MakerWorld-Erkennung), dort korrigieren.
 
 ## 4. Funktionsumfang
 
