@@ -52,6 +52,13 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 13. 1.39.1 am Gerät prüfen (mit Roidmi-Adapter 0.1.93): X20+-Wartungs-Reset zeigt „wird zurückgesetzt …“ und nach wenigen Sekunden den neuen Wert.
 14. 1.39.0 am Gerät prüfen (mit Roidmi-Adapter 0.1.92): Knopf „Starten“ für die Selbstreinigung der Station in der X20+-Wartungskarte (Bestätigung mit Schritten, nur in der Station, Rückmeldung grün bei Status 30) und „Letzte: …“. Der Befehl selbst ist im Adapter am Gerät bestätigt (05.12.2026), der Weg über die App nicht.
 
+### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
+
+- Update-Kachel aus „App-Einstellungen“ heraus direkt ganz unten in die Einstellungen, damit ein anstehendes Update sofort sichtbar ist (Nutzerwunsch 05.12.2026; Updater-Logik selbst unverändert).
+- 3D-Drucker: Kammertemperatur beim A1 Mini (beide) ausblenden – das Modell hat keinen Kammersensor und meldet einen festen Wert (5 °C) (Nutzerwunsch 06.12.2026).
+- 3D-Drucker: Beim X1C fehlt die Kammertemperatur, obwohl er einen Sensor hat; vermutlich meldet die Firmware sie nicht mehr unter `temperature.chamber_temper`. Datenpunkt im Adapter BambuLab Connect suchen und in App bzw. Adapter übernehmen (06.12.2026).
+- 3D-Drucker: Kein Vorschaubild beim X1C für einen aus Bambu Studio (PC) gestarteten eigenen Druck („Kopf“); beim A1 Mini 2 aus der Handy-App klappt es. Verdacht: Datei liegt nicht per FTPS erreichbar (Druckeroption „Gesendete Dateien auf externem Speicher speichern“). Klärung über die Log-Zeile „Could not load print preview“ des Adapters (06.12.2026).
+
 ## 4. Funktionsumfang
 
 ### Grundfunktionen
