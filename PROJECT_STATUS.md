@@ -57,7 +57,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 - Update-Kachel aus „App-Einstellungen“ heraus direkt ganz unten in die Einstellungen, damit ein anstehendes Update sofort sichtbar ist (Nutzerwunsch 05.12.2026; Updater-Logik selbst unverändert).
 - 3D-Drucker: Kammertemperatur beim A1 Mini (beide) ausblenden – das Modell hat keinen Kammersensor und meldet einen festen Wert (5 °C) (Nutzerwunsch 06.12.2026).
 - 3D-Drucker: Beim X1C fehlt die Kammertemperatur, obwohl er einen Sensor hat; vermutlich meldet die Firmware sie nicht mehr unter `temperature.chamber_temper`. Datenpunkt im Adapter BambuLab Connect suchen und in App bzw. Adapter übernehmen (06.12.2026).
-- 3D-Drucker: Kein Vorschaubild beim X1C für einen aus Bambu Studio (PC) gestarteten eigenen Druck („Kopf“); beim A1 Mini 2 aus der Handy-App klappt es. Verdacht: Datei liegt nicht per FTPS erreichbar (Druckeroption „Gesendete Dateien auf externem Speicher speichern“). Klärung über die Log-Zeile „Could not load print preview“ des Adapters (06.12.2026).
+- 3D-Drucker: Kein Vorschaubild beim X1C – Ursache liegt im Adapter (FTP-Verbindung zum X1C bricht ab; Speicheroption am Drucker ist an). Korrektur in BambuLab Connect PR #29 (06.12.2026), am X1C noch nicht getestet; in HomePilot ist dafür nichts zu ändern.
 
 ## 4. Funktionsumfang
 
