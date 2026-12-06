@@ -37,6 +37,8 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.border
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material.icons.Icons
@@ -5690,7 +5692,7 @@ private fun BambuPreviewZoomDialog(bitmap: androidx.compose.ui.graphics.ImageBit
             Box(
                 Modifier.fillMaxSize()
                     .pointerInput(Unit) {
-                        androidx.compose.foundation.gestures.detectTransformGestures { _, pan, zoom, _ ->
+                        detectTransformGestures { _, pan, zoom, _ ->
                             scale = (scale * zoom).coerceIn(1f, 6f)
                             // Verschieben nur im vergrößerten Zustand, höchstens bis zum Bildrand.
                             val maxX = (scale - 1f) * size.width / 2f
@@ -5700,7 +5702,7 @@ private fun BambuPreviewZoomDialog(bitmap: androidx.compose.ui.graphics.ImageBit
                         }
                     }
                     .pointerInput(Unit) {
-                        androidx.compose.foundation.gestures.detectTapGestures(
+                        detectTapGestures(
                             onDoubleTap = { scale = 1f; offset = androidx.compose.ui.geometry.Offset.Zero },
                             onTap = { if (scale == 1f) onDismiss() }
                         )
