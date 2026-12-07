@@ -55,6 +55,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 ### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
 
+- Updateprüfung beim App-Start abschaltbar (Nutzerwunsch 07.12.2026, gilt ausdrücklich als freigegebene Updater-Änderung, nur dieser Punkt): In den App-Einstellungen ein Schalter „Beim App-Start nach Updates suchen“, Standard an, je Handy gespeichert und nicht mit anderen Geräten oder Profilen synchronisiert. Aus heißt: keine Prüfung und kein Hinweis beim Start (`StartupUpdateCheck` in `MainActivity.kt`). „Nach Updates suchen“, die Prüfung beim Öffnen der Update-Kachel, Download und Installationsablauf bleiben unverändert. Zweck: Der Nutzer schaltet es bei seiner Frau aus, solange er häufig Updates macht, und sagt ihr Bescheid, wenn sie updaten soll.
 - 3D-Drucker: In der Fortschrittszeile wird bei vierstelligen Schichten („Schicht 1031/1262“) die Fertig-Uhrzeit abgeschnitten („fertig“ ohne Zeit, A1 Mini 2, 06.12.2026). Schichtangabe bei Platzmangel in die nächste Zeile umbrechen statt Text abzuschneiden.
 
 ## 4. Funktionsumfang
