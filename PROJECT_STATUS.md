@@ -55,7 +55,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 ### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
 
-- (leer)
+- Schalter „Beim App-Start nach Updates suchen“ (seit 1.41.0 in „App-Einstellungen“) in die Update-Kachel (`GithubUpdateCard`) verschieben, unten in der Kachel wie bei KlimaPilot (Nutzerwunsch 07.12.2026, passt dort besser). Ausdrücklich freigegeben ist dafür nur das Hinzufügen dieser Schalterzeile zur Update-Kachel; Prüfung beim Anzeigen, Download und Installationsablauf bleiben unverändert. In „App-Einstellungen“ entfällt der Schalter dann.
 
 ## 4. Funktionsumfang
 
