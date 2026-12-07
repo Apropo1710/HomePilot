@@ -5085,6 +5085,8 @@ private fun StartupUpdateCheck(appVersion: String, onOpenSettings: () -> Unit) {
     val context = LocalContext.current
     var availableVersion by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
+        // Seit 1.41.0: in den App-Einstellungen abschaltbar (je Handy).
+        if (!StartupUpdateSetting.enabled(context)) return@LaunchedEffect
         try {
             val release = GithubUpdates.latestRelease(context)
             val installed = appVersion.split(".").map { it.toIntOrNull() ?: 0 }
@@ -5280,6 +5282,16 @@ private fun SettingsScreen(dark: Boolean, onDark: (Boolean) -> Unit, panel: Colo
         Text("Android darf HomePilot nicht pausieren, wenn du kurz zu einer anderen App wechselst.",color=Muted,fontSize=11.sp)
         Button(onClick=onBatterySettings,modifier=Modifier.fillMaxWidth(),contentPadding=PaddingValues(vertical=8.dp)) { Text("Android-App-Einstellungen öffnen") }
         Divider()
+        // Seit 1.41.0 (Nutzerwunsch 07.12.2026): Updatehinweis beim App-Start abschaltbar, je Handy.
+        val updateContext = LocalContext.current
+        var checkUpdatesOnStart by remember { mutableStateOf(StartupUpdateSetting.enabled(updateContext)) }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Beim App-Start nach Updates suchen", color = text, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text("Nur dieses Handy. Die Update-Kachel unten zeigt neue Versionen trotzdem immer an.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+            }
+            Switch(checked = checkUpdatesOnStart, onCheckedChange = { value -> StartupUpdateSetting.set(updateContext, value); checkUpdatesOnStart = value })
+        }
         Divider()
         ChangelogSection(text)
     }
@@ -5750,6 +5762,7 @@ private fun BambuProgressBar(fraction: Float, paused: Boolean, track: Color) {
 }
 
 @Composable
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 private fun BambuScreen(serverUrl: String, connected: Boolean, client: IoBrokerClient, panel: Color, text: Color, showDiagnostics: Boolean) {
     val printers = remember { mutableStateMapOf<String, BambuPrinterUi>() }
     val histories = remember { mutableStateMapOf<String, List<BambuHistoryEntry>>() }
@@ -5819,8 +5832,10 @@ private fun BambuScreen(serverUrl: String, connected: Boolean, client: IoBrokerC
                         printer.remaining?.takeIf { it != "00:00" }?.let { "noch $it h" },
                         finish?.let { "fertig ${bambuLocalTime(it, "HH:mm")}" }
                     )
-                    Row(Modifier.fillMaxWidth()) {
-                        Text(left.joinToString(" · "), color = muted, fontSize = 12.sp, modifier = Modifier.weight(1f), maxLines = 1)
+                    // Seit 1.41.0: Reicht der Platz nicht (z. B. „Schicht 1031/1262“), rutscht die Schichtangabe
+                    // in die nächste Zeile, statt die Fertig-Uhrzeit abzuschneiden.
+                    androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(left.joinToString(" · "), color = muted, fontSize = 12.sp, maxLines = 1)
                         if (printer.layer != null && printer.totalLayers != null && printer.totalLayers > 0) Text("Schicht ${printer.layer.toInt()}/${printer.totalLayers.toInt()}", color = muted, fontSize = 12.sp, maxLines = 1)
                     }
                 }
@@ -5869,5 +5884,20 @@ private fun BambuScreen(serverUrl: String, connected: Boolean, client: IoBrokerC
                 }
             }
         }
+    }
+}
+
+/**
+ * Updateprüfung und Hinweis beim App-Start ein/aus – je Handy, Standard an, wird nicht synchronisiert
+ * (seit 1.41.0, Nutzerwunsch 07.12.2026). Betrifft nur [StartupUpdateCheck]; die Update-Kachel in den
+ * Einstellungen prüft beim Anzeigen immer.
+ */
+internal object StartupUpdateSetting {
+    private const val PREFS = "homepilot_update_settings"
+    private const val KEY = "check_on_start"
+    fun enabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY, true)
+    fun set(context: Context, value: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY, value).apply()
     }
 }

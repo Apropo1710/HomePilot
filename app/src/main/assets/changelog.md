@@ -2,6 +2,10 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.41.0 – 07.12.2026
+- Einstellungen → App-Einstellungen: neuer Schalter „Beim App-Start nach Updates suchen“. Ist er aus, erscheint beim Start kein Update-Hinweis mehr. Die Update-Kachel unten in den Einstellungen zeigt ein neues Update trotzdem sofort an. Der Schalter gilt nur für dieses Handy.
+- 3D-Drucker: Bei vielen Schichten („Schicht 1031/1262“) rutscht die Schichtangabe in die nächste Zeile, die Fertig-Uhrzeit wird nicht mehr abgeschnitten.
+
 ## 1.40.0 – 06.12.2026
 - Einstellungen: Die Update-Kachel steht jetzt ganz unten in den Einstellungen und ist immer sichtbar, ohne erst „App-Einstellungen“ aufzuklappen.
 - 3D-Drucker: Vorschaubild antippen öffnet es groß. Dort kannst du mit zwei Fingern zoomen und das Bild verschieben, Doppeltippen setzt den Zoom zurück.
