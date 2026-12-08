@@ -83,7 +83,7 @@ internal object HomePilotNotify {
         LAUNDRY(R.drawable.ic_badge_laundry)
     }
 
-    const val SMALL_ICON = R.drawable.ic_stat_homepilot
+    val SMALL_ICON = R.drawable.ic_stat_homepilot
     const val CHANNEL_WATER = "homepilot_water_alarm"
     const val CHANNEL_APPLIANCE = "homepilot_appliance"
     const val CHANNEL_BACKGROUND = "homepilot_background"
@@ -283,7 +283,7 @@ class HomePilotPushService : Service() {
             main.post { if (socket === client) onState(FLOOD_STATE_ID, state, live = false) }
         })
         client.emit("getObjectView", "system", "state",
-            JSONObject().put("startkey", APPLIANCE_PREFIX).put("endkey", "$APPLIANCE_PREFIX香"),
+            JSONObject().put("startkey", APPLIANCE_PREFIX).put("endkey", APPLIANCE_PREFIX + "\u9999"),
             IoBrokerAck { args ->
                 val rows = (args.getOrNull(1) as? JSONObject)?.optJSONArray("rows") ?: return@IoBrokerAck
                 val ids = (0 until rows.length()).mapNotNull { rows.optJSONObject(it)?.optString("id") }
