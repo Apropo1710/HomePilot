@@ -665,7 +665,8 @@ private enum class Tab(val label: String, val icon: ImageVector) {
     ROIDMI("Roidmi EVE Plus", Icons.Default.CleaningServices),
     X20PLUS("Xiaomi X20+", Icons.Default.CleaningServices),
     BAMBU("3D-Drucker", Icons.Default.Print),
-    TODO("ToDo", Icons.Default.Checklist)
+    TODO("ToDo", Icons.Default.Checklist),
+    FRITZBOX("FRITZ!Box", Icons.Default.Router)
 }
 
 private data class DeviceItem(
@@ -1660,6 +1661,7 @@ private fun HomePilotApp() {
                         Tab.X20PLUS -> X20PlusDetailScreen(serverUrl, connected, ioClient, panel, text) { selectedTab = Tab.HOME }
                         Tab.BAMBU -> BambuScreen(serverUrl, connected, ioClient, panel, text, showDiagnostics)
                         Tab.TODO -> TodoScreen(panel, text)
+                        Tab.FRITZBOX -> FritzBoxScreen(serverUrl, connected, ioClient, panel, text) { selectedTab = Tab.HOME }
                         Tab.LIGHTS -> LightsScreen(lights, rooms, panel, text, connected, selectedRoom, onSelectRoom = { selectedRoom = it },
                             onEditDevice = { item -> editDevice = item; editName = item.name; editRoom = item.room; editKind = deviceKinds[item.stateId] ?: item.kind },
                             onSetNumeric = { item, id, value -> ioClient.setNumericState(serverUrl, id, value) { ok, message -> connectionStatus = message } },
@@ -4080,7 +4082,7 @@ private fun HomeScreen(
     }
     RoomMenu(rooms, selectedRoom, panel, text, { room -> onOpenRoom(room) }, listOf("Ohne Raum" to { onOpenRoom("Nicht zugeordnet") }))
     val context = LocalContext.current
-    val homeCardIds = listOf("weather", "mova", "roidmi", "x20plus", "safety", "energy")
+    val homeCardIds = listOf("weather", "mova", "roidmi", "x20plus", "safety", "energy", "fritzbox")
     val homeCardOrder = remember { mutableStateListOf<String>().apply {
         val saved = context.getSharedPreferences("homepilot", Context.MODE_PRIVATE).getString("homeCardOrder", null)
         val stored = saved?.split("|")?.filter { it in homeCardIds }.orEmpty()
@@ -4134,6 +4136,7 @@ private fun HomeScreen(
                         else Text(String.format(java.util.Locale.GERMANY, "Aktuell %.1f W · %d Geräte", measured.sumOf { it.powerWatts ?: 0.0 }, measured.size), color = text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
+                "fritzbox" -> FritzBoxHomeTile(serverUrl, connected, ioClient, panel, text) { onTab(Tab.FRITZBOX) }
                 "safety" -> CardBlock(panel, text, "Sicherheit", "Wassermelder Küche", Icons.Default.WaterDrop, action = { onTab(Tab.SAFETY) }) {
                     if (floodAlarm) Text("WASSERALARM – Wasser erkannt!", color = Color(0xFFD62828), fontWeight = FontWeight.Bold)
                     else if (floodKnown) Text("Letzter gemeldeter Zustand: kein Wasser erkannt.", color = Green, fontSize = 12.sp)
@@ -4232,10 +4235,14 @@ private fun EnergyScreen(items: List<DeviceItem>, price: String, onPrice: (Strin
     Text("Energie", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = text)
     val measured = items.filter { it.powerId != null && it.powerWatts != null }
     val watts = measured.sumOf { it.powerWatts ?: 0.0 }
-    CardBlock(panel, text, "Aktuelle Gesamtleistung", "Verfügbare Messwerte", Icons.Default.Bolt) {
+    var showActive by remember { mutableStateOf(false) }
+    val activeCount = measured.count { (it.powerWatts ?: 0.0) >= ACTIVE_POWER_THRESHOLD_W }
+    CardBlock(panel, text, "Aktuelle Gesamtleistung", "Antippen: Geräte, die gerade Strom verbrauchen", Icons.Default.Bolt,
+        action = { showActive = true }, modifier = Modifier.clickable { showActive = true }) {
         Text(String.format(java.util.Locale.GERMANY, "%.1f W", watts), fontSize = 25.sp, fontWeight = FontWeight.Bold, color = Blue)
-        Text("${measured.size} Geräte mit aktuellem Leistungswert", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+        Text("${measured.size} Geräte mit aktuellem Leistungswert · $activeCount verbrauchen gerade Strom", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
     }
+    if (showActive) ActivePowerPage(measured, text) { showActive = false }
     if (measured.isEmpty()) Text("Aktuell sind keine echten Leistungswerte verfügbar.", color = MaterialTheme.colorScheme.onSurfaceVariant)
     val energyItems = items.filter { it.powerId != null }
     val energyItemById = energyItems.associateBy { it.stateId ?: it.name }
@@ -4251,6 +4258,49 @@ private fun EnergyScreen(items: List<DeviceItem>, price: String, onPrice: (Strin
                 Text("Gesamtverbrauch: " + energyText, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             } else Text("Gesamtverbrauch: kein Energiedatenpunkt verfügbar", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
         }
+    }
+}
+
+/** Ab dieser Leistung gilt ein Gerät als „verbraucht gerade Strom“; darunter Standby (Nutzerentscheidung 08.12.2026). */
+private const val ACTIVE_POWER_THRESHOLD_W = 2.0
+
+/**
+ * Seit 1.42.0: Klick auf „Aktuelle Gesamtleistung“ zeigt nur Geräte ab [ACTIVE_POWER_THRESHOLD_W],
+ * sortierbar nach Verbrauch oder Name. Die Standby-Zeile unten sorgt dafür, dass die Summe zur
+ * Gesamtleistung passt. Geräte ohne eigene Messung können hier nicht erscheinen.
+ */
+@Composable
+private fun ActivePowerPage(measured: List<DeviceItem>, text: Color, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("homepilot", Context.MODE_PRIVATE) }
+    var byName by remember { mutableStateOf(prefs.getString("activePowerSort", "power") == "name") }
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val active = measured.filter { (it.powerWatts ?: 0.0) >= ACTIVE_POWER_THRESHOLD_W }
+    val sorted = if (byName) active.sortedBy { it.name.lowercase(java.util.Locale.GERMANY) } else active.sortedByDescending { it.powerWatts ?: 0.0 }
+    val standby = measured.filter { (it.powerWatts ?: 0.0) < ACTIVE_POWER_THRESHOLD_W }
+    fun w(value: Double) = String.format(java.util.Locale.GERMANY, "%.1f W", value)
+    HomePilotFullScreenPage(title = "Verbraucht gerade Strom", onClose = onClose) {
+        Text("Gesamt: " + w(measured.sumOf { it.powerWatts ?: 0.0 }), color = Blue, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Sortieren:", color = muted, fontSize = 13.sp)
+            TodoChoice("Verbrauch", !byName, Blue, Modifier.weight(1f)) { byName = false; prefs.edit().putString("activePowerSort", "power").apply() }
+            TodoChoice("Name", byName, Blue, Modifier.weight(1f)) { byName = true; prefs.edit().putString("activePowerSort", "name").apply() }
+        }
+        if (sorted.isEmpty()) Text("Gerade verbraucht kein gemessenes Gerät mehr als 2 W.", color = muted)
+        sorted.forEach { item ->
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Blue.copy(alpha = 0.08f)).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(item.name, color = text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                    if (item.room.isNotBlank() && item.room != "Nicht zugeordnet") Text(item.room, color = muted, fontSize = 11.sp)
+                }
+                Text(w(item.powerWatts ?: 0.0), color = text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            }
+        }
+        if (standby.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+            Text("Standby unter 2 W (${standby.size} Geräte)", color = muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+            Text(w(standby.sumOf { it.powerWatts ?: 0.0 }), color = muted, fontSize = 12.sp)
+        }
+        Text("Geräte ohne eigene Leistungsmessung fehlen hier.", color = muted, fontSize = 11.sp)
     }
 }
 
@@ -5282,17 +5332,6 @@ private fun SettingsScreen(dark: Boolean, onDark: (Boolean) -> Unit, panel: Colo
         Text("Android darf HomePilot nicht pausieren, wenn du kurz zu einer anderen App wechselst.",color=Muted,fontSize=11.sp)
         Button(onClick=onBatterySettings,modifier=Modifier.fillMaxWidth(),contentPadding=PaddingValues(vertical=8.dp)) { Text("Android-App-Einstellungen öffnen") }
         Divider()
-        // Seit 1.41.0 (Nutzerwunsch 07.12.2026): Updatehinweis beim App-Start abschaltbar, je Handy.
-        val updateContext = LocalContext.current
-        var checkUpdatesOnStart by remember { mutableStateOf(StartupUpdateSetting.enabled(updateContext)) }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Beim App-Start nach Updates suchen", color = text, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                Text("Nur dieses Handy. Die Update-Kachel unten zeigt neue Versionen trotzdem immer an.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
-            }
-            Switch(checked = checkUpdatesOnStart, onCheckedChange = { value -> StartupUpdateSetting.set(updateContext, value); checkUpdatesOnStart = value })
-        }
-        Divider()
         ChangelogSection(text)
     }
             }
@@ -5900,4 +5939,182 @@ internal object StartupUpdateSetting {
     fun set(context: Context, value: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY, value).apply()
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// FRITZ!Box (seit 1.42.0) über den ioBroker-Adapter tr-064: Anrufliste und Neustart.
+// Gelesen werden nur ioBroker-Zustände; die Anrufliste schreibt der Adapter nach
+// tr-064.0.calllists.all.json (Adapter 4.x aktualisiert sie nach jedem Anruf über den Anrufmonitor).
+// ---------------------------------------------------------------------------------------------
+
+private const val FRITZ_PREFIX = "tr-064.0."
+private const val FRITZ_CALLS_ID = FRITZ_PREFIX + "calllists.all.json"
+private const val FRITZ_REBOOT_ID = FRITZ_PREFIX + "states.reboot"
+/** Höchste Anruf-ID eines verpassten Anrufs, die auf diesem Handy schon angesehen wurde. */
+private const val FRITZ_SEEN_KEY = "fritzLastSeenMissedId"
+
+private data class FritzCall(val id: Long, val type: Int, val name: String, val number: String, val date: String, val duration: String, val device: String) {
+    val missed: Boolean get() = type == 2 || type == 10
+    val outgoing: Boolean get() = type == 3
+}
+
+/** Liest das JSON-Array der Anrufliste; null, wenn der Datenpunkt fehlt oder kein Array enthält. */
+private fun parseFritzCalls(raw: String?): List<FritzCall>? {
+    if (raw.isNullOrBlank()) return null
+    val array = runCatching { org.json.JSONArray(raw) }.getOrNull() ?: return null
+    return (0 until array.length()).mapNotNull { index ->
+        val o = array.optJSONObject(index) ?: return@mapNotNull null
+        val type = o.opt("type").toString().toIntOrNull() ?: return@mapNotNull null
+        fun str(key: String) = o.optString(key).takeIf { it.isNotBlank() && it != "null" }.orEmpty()
+        val number = str("external").ifBlank { if (type == 3) str("called") else str("caller") }
+        FritzCall(o.opt("id").toString().toLongOrNull() ?: 0L, type, str("name"), number, str("date"), str("duration"), str("device"))
+    }
+}
+
+/** Datum der FRITZ!Box „08.12.26 04:49“ lesbar: heute/gestern mit Uhrzeit, sonst Tag und Monat. */
+private fun fritzDateLabel(date: String): String {
+    val m = Regex("""^(\d\d)\.(\d\d)\.(\d\d) (\d\d:\d\d)""").find(date) ?: return date
+    val (d, mo, y, time) = m.destructured
+    val day = runCatching { java.time.LocalDate.of(2000 + y.toInt(), mo.toInt(), d.toInt()) }.getOrNull() ?: return date
+    val today = java.time.LocalDate.now()
+    return when (day) {
+        today -> "heute $time"
+        today.minusDays(1) -> "gestern $time"
+        else -> if (day.year == today.year) "$d.$mo. $time" else "$d.$mo.$y $time"
+    }
+}
+
+/** Anzahl der verpassten Anrufe, die auf diesem Handy noch nicht angesehen wurden. */
+private fun fritzNewMissed(calls: List<FritzCall>, seen: Long): Int = calls.count { it.missed && it.id > seen }
+
+private fun fritzSeen(context: Context, calls: List<FritzCall>?): Long {
+    val prefs = context.getSharedPreferences("homepilot", Context.MODE_PRIVATE)
+    if (!prefs.contains(FRITZ_SEEN_KEY) && calls != null) {
+        // Beim ersten Mal gelten die bisherigen Anrufe als gesehen, sonst wäre alles „neu“.
+        val max = calls.filter { it.missed }.maxOfOrNull { it.id } ?: 0L
+        prefs.edit().putLong(FRITZ_SEEN_KEY, max).apply()
+        return max
+    }
+    return prefs.getLong(FRITZ_SEEN_KEY, 0L)
+}
+
+@Composable
+private fun FritzBoxHomeTile(serverUrl: String, connected: Boolean, client: IoBrokerClient, panel: Color, text: Color, onOpen: () -> Unit) {
+    val context = LocalContext.current
+    var calls by remember { mutableStateOf(parseFritzCalls(client.cachedText(FRITZ_CALLS_ID))) }
+    LaunchedEffect(serverUrl, connected) {
+        if (connected) while (true) {
+            client.getTextState(serverUrl, FRITZ_CALLS_ID) { calls = parseFritzCalls(it) }
+            delay(60_000)
+        }
+    }
+    val list = calls
+    val newMissed = if (list == null) 0 else fritzNewMissed(list, fritzSeen(context, list))
+    CardBlock(panel, text, "FRITZ!Box", "Anrufliste und Neustart", Icons.Default.Router, action = onOpen, modifier = Modifier.clickable(onClick = onOpen)) {
+        when {
+            !connected -> Text("Verbindung fehlt", color = Color(0xFFD62828), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            list == null -> Text("Keine Anrufliste vom tr-064-Adapter", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+            newMissed > 0 -> Text(if (newMissed == 1) "1 neuer verpasster Anruf" else "$newMissed neue verpasste Anrufe", color = Color(0xFFD62828), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            else -> {
+                val last = list.firstOrNull()
+                Text(if (last == null) "Noch keine Anrufe" else "Letzter Anruf: " + (last.name.ifBlank { last.number.ifBlank { "Unbekannt" } }) + " · " + fritzDateLabel(last.date),
+                    color = text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+@Composable
+private fun FritzBoxScreen(serverUrl: String, connected: Boolean, client: IoBrokerClient, panel: Color, text: Color, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val red = Color(0xFFD62828)
+    var calls by remember { mutableStateOf(parseFritzCalls(client.cachedText(FRITZ_CALLS_ID))) }
+    var loaded by remember { mutableStateOf(calls != null) }
+    // Was beim Öffnen noch neu war, bleibt während dieses Besuchs hervorgehoben.
+    var seenAtOpen by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(serverUrl, connected) {
+        if (connected) while (true) {
+            client.getTextState(serverUrl, FRITZ_CALLS_ID) { raw -> calls = parseFritzCalls(raw); loaded = true }
+            delay(30_000)
+        }
+    }
+    LaunchedEffect(calls) {
+        val list = calls ?: return@LaunchedEffect
+        if (seenAtOpen == null) seenAtOpen = fritzSeen(context, list)
+        val max = list.filter { it.missed }.maxOfOrNull { it.id } ?: return@LaunchedEffect
+        val prefs = context.getSharedPreferences("homepilot", Context.MODE_PRIVATE)
+        if (max > prefs.getLong(FRITZ_SEEN_KEY, 0L)) prefs.edit().putLong(FRITZ_SEEN_KEY, max).apply()
+    }
+    var confirmReboot by remember { mutableStateOf(false) }
+    var rebootStatus by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Zurück", tint = Blue) }
+        Text("FRITZ!Box", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = text)
+    }
+    if (!connected) Text("Keine Verbindung zu ioBroker.", color = red, fontWeight = FontWeight.SemiBold)
+
+    CardBlock(panel, text, "Anrufliste", "Neueste oben", Icons.Default.Call) {
+        val list = calls
+        when {
+            list == null && !loaded -> Text("Anrufliste wird geladen …", color = muted, fontSize = 12.sp)
+            list == null -> Text("Keine Anrufliste gefunden. Im tr-064-Adapter unter „Anruflisten“ die Liste „Alle“ mit JSON aktivieren.", color = muted, fontSize = 12.sp)
+            list.isEmpty() -> Text("Noch keine Anrufe.", color = muted, fontSize = 12.sp)
+            else -> {
+                // Fenster für etwa 10 Anrufe, ältere per Scrollen.
+                val maxHeight = minOf(10 * 54, (LocalConfiguration.current.screenHeightDp * 0.6f).toInt()).dp
+                Column(Modifier.fillMaxWidth().heightIn(max = maxHeight).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    list.forEach { call ->
+                        val isNew = call.missed && call.id > (seenAtOpen ?: Long.MAX_VALUE)
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                .background(if (isNew) red.copy(alpha = 0.14f) else Color.Transparent)
+                                .then(if (isNew) Modifier.border(1.5.dp, red, RoundedCornerShape(12.dp)) else Modifier)
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                when { call.missed -> Icons.Default.CallMissed; call.outgoing -> Icons.Default.CallMade; else -> Icons.Default.CallReceived },
+                                contentDescription = when { call.missed -> "Verpasst"; call.outgoing -> "Ausgehend"; else -> "Angenommen" },
+                                tint = when { call.missed -> red; call.outgoing -> Blue; else -> Green }, modifier = Modifier.size(20.dp)
+                            )
+                            Column(Modifier.weight(1f)) {
+                                Text(call.name.ifBlank { call.number.ifBlank { "Unbekannt" } }, color = if (call.missed) red else text,
+                                    fontWeight = if (isNew) FontWeight.Bold else FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                val detail = listOfNotNull(
+                                    call.number.takeIf { call.name.isNotBlank() && it.isNotBlank() },
+                                    when { call.missed -> "verpasst"; call.outgoing -> "ausgehend"; else -> "angenommen" },
+                                    call.duration.takeIf { !call.missed && it.isNotBlank() && it != "0:00" }?.let { "Dauer $it" }
+                                ).joinToString(" · ")
+                                Text(detail, color = muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(fritzDateLabel(call.date), color = muted, fontSize = 11.sp)
+                                if (isNew) Text("NEU", color = red, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    CardBlock(panel, text, "FRITZ!Box neu starten", "Internet, WLAN und Telefon sind dabei einige Minuten weg", Icons.Default.RestartAlt) {
+        Button(enabled = connected, onClick = { confirmReboot = true }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 8.dp)) { Text("Neu starten") }
+        rebootStatus?.let { (ok, message) -> Text(message, color = if (ok) Green else red, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
+    }
+
+    if (confirmReboot) HomePilotDialog(
+        onDismissRequest = { confirmReboot = false },
+        title = { Text("FRITZ!Box neu starten?") },
+        text = { Text("Für einige Minuten sind Internet, WLAN und Telefon weg. Alexa, Kameras und auch HomePilot verlieren in der Zeit die Verbindung und verbinden sich danach selbst wieder.") },
+        confirmButton = { TextButton(onClick = {
+            confirmReboot = false
+            client.setState(serverUrl, FRITZ_REBOOT_ID, true) { ok, message ->
+                rebootStatus = ok to (if (ok) "Neustart ausgelöst. Die FRITZ!Box ist in ein paar Minuten wieder da." else message)
+            }
+        }) { Text("Neu starten", color = red) } },
+        dismissButton = { TextButton(onClick = { confirmReboot = false }) { Text("Abbrechen") } }
+    )
 }

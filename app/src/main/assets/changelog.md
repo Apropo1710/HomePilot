@@ -2,6 +2,12 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.42.0 – 08.12.2026
+- Neue Kachel „FRITZ!Box“ auf der Startseite. Dahinter die Anrufliste: neueste Anrufe oben, im Fenster etwa die letzten 10, ältere per Scrollen. Neue verpasste Anrufe sind rot umrandet und mit „NEU“ markiert, die Kachel zählt sie. „Neu“ gilt pro Handy: Sobald du die Anrufliste geöffnet hast, sind sie gesehen.
+- FRITZ!Box neu starten: Knopf auf der FRITZ!Box-Seite, mit Sicherheitsfrage vorher.
+- Energie: „Aktuelle Gesamtleistung“ antippen zeigt nur die Geräte, die gerade Strom verbrauchen (ab 2 W), sortierbar nach Verbrauch oder Name. Unten steht, wie viel die Geräte im Standby zusammen ziehen.
+- Der Schalter „Beim App-Start nach Updates suchen“ steht jetzt direkt in der Update-Kachel unten in den Einstellungen.
+
 ## 1.41.0 – 07.12.2026
 - Einstellungen → App-Einstellungen: neuer Schalter „Beim App-Start nach Updates suchen“. Ist er aus, erscheint beim Start kein Update-Hinweis mehr. Die Update-Kachel unten in den Einstellungen zeigt ein neues Update trotzdem sofort an. Der Schalter gilt nur für dieses Handy.
 - 3D-Drucker: Bei vielen Schichten („Schicht 1031/1262“) rutscht die Schichtangabe in die nächste Zeile, die Fertig-Uhrzeit wird nicht mehr abgeschnitten.

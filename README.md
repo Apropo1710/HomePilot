@@ -27,7 +27,8 @@ HomePilot kommuniziert mit ioBroker ausschließlich über den WebSocket-Adapter 
 - Die Waschmaschine kann als Gerät verwaltet werden, wird aber nicht als Testgerät verwendet.
 - BambuLab-3D-Drucker (Adapter `bambulab-connect.0`) als reine Statusanzeige ohne Steuerung: eigene Seite „3D-Drucker“ in der unteren Menüleiste mit Status, Fortschritt, Restzeit, Schicht, Temperaturen, HMS-Fehlern und Druckverlauf (`<Drucker>.history.jobs`, benötigt BambuLab Connect mit Druckverlauf).
 - ToDo-Liste (eigener Menüpunkt unten): Name, Dringlichkeit, optionale Beschreibung und Fälligkeit; sortierbar nach Fälligkeit, Dringlichkeit, Name, Erstelldatum oder eigener Reihenfolge. Jedes Konto hat eine eigene Liste, zusätzlich gibt es gemeinsame ToDos für alle; beides wird mit ioBroker und gekoppelten Smartphones abgeglichen. Einstellbare Erinnerung vor der Fälligkeit, in der App und als Push-Benachrichtigung, mit „Erneut erinnern“ und „Fälligkeit verschieben“. Einstellungen → „Erinnerungen“ prüft die nötigen Systemeinstellungen und sendet eine Test-Erinnerung.
-- Energieübersicht über die Startseiten-Kachel „Energie“ oder Einstellungen → Geräte-Einstellungen → „Energieseite“.
+- Energieübersicht über die Startseiten-Kachel „Energie“ oder Einstellungen → Geräte-Einstellungen → „Energieseite“; „Aktuelle Gesamtleistung“ antippen zeigt die Geräte, die gerade Strom verbrauchen.
+- FRITZ!Box (Adapter tr-064): Anrufliste mit Hervorhebung neuer verpasster Anrufe und Neustart, über die Startseiten-Kachel „FRITZ!Box“.
 
 ## Smartphone-Kopplung und Abgleich
 

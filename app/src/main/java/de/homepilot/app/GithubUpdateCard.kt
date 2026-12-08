@@ -123,6 +123,17 @@ internal fun GithubUpdateCard(appVersion: String) {
                 Spacer(Modifier.height(2.dp))
                 Text("Bitte einen Moment warten …", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
             }
+            // Seit 1.42.0 (Nutzerwunsch 07.12.2026, ausdrücklich nur diese Zeile): Schalter aus den
+            // App-Einstellungen hierher verschoben. Prüfung, Download und Installation bleiben unverändert.
+            var checkUpdatesOnStart by remember { mutableStateOf(StartupUpdateSetting.enabled(context)) }
+            androidx.compose.material3.HorizontalDivider()
+            Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Beim App-Start nach Updates suchen", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Text("Nur dieses Handy. Diese Kachel zeigt neue Versionen trotzdem immer an.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                }
+                androidx.compose.material3.Switch(checked = checkUpdatesOnStart, onCheckedChange = { value -> StartupUpdateSetting.set(context, value); checkUpdatesOnStart = value })
+            }
         }
     }
 }

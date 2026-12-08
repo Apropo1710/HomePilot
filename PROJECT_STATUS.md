@@ -17,7 +17,7 @@
 
 # HomePilot – verbindlicher Projektstatus
 
-**Letzter Abgleich:** 01.12.2026 (Version 1.36.0)
+**Letzter Abgleich:** 08.12.2026 (Version 1.42.0)
 **Repository:** https://github.com/Apropo1710/HomePilot
 
 Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches, Builds, Tests, Regeln, offene Punkte); es gibt keine weitere Statusdatei. Die README dient als Einstieg. Der aktuelle Code auf GitHub bleibt maßgeblich; diese Datei ersetzt nicht das Lesen des Codes.
@@ -52,10 +52,11 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 13. 1.39.1 am Gerät prüfen (mit Roidmi-Adapter 0.1.93): X20+-Wartungs-Reset zeigt „wird zurückgesetzt …“ und nach wenigen Sekunden den neuen Wert.
 14. 1.39.0 am Gerät prüfen (mit Roidmi-Adapter 0.1.92): Knopf „Starten“ für die Selbstreinigung der Station in der X20+-Wartungskarte (Bestätigung mit Schritten, nur in der Station, Rückmeldung grün bei Status 30) und „Letzte: …“. Der Befehl selbst ist im Adapter am Gerät bestätigt (05.12.2026), der Weg über die App nicht.
 15. 1.40.0: Update-Kachel unten, Sprung aus dem Update-Hinweis und Vorschaubild-Zoom am 06.12.2026 am Gerät bestätigt. Kammertemperatur beim A1 Mini ausgeblendet am 06.12.2026 bestätigt (Adapter-PR #34). Offen: kein „Auf MakerWorld suchen“ bei eigenen Modellen. Vorschaubild am H2C am 06.12.2026 bestätigt (Adapter-PR #36).
+16. 1.42.0 am Gerät prüfen: FRITZ!Box-Kachel und -Seite (Anrufliste, Hervorhebung neuer verpasster Anrufe, Neustart), Energie-Ansicht „Verbraucht gerade Strom“, Update-Schalter in der Update-Kachel.
 
 ### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
 
-- Schalter „Beim App-Start nach Updates suchen“ (seit 1.41.0 in „App-Einstellungen“) in die Update-Kachel (`GithubUpdateCard`) verschieben, unten in der Kachel wie bei KlimaPilot (Nutzerwunsch 07.12.2026, passt dort besser). Ausdrücklich freigegeben ist dafür nur das Hinzufügen dieser Schalterzeile zur Update-Kachel; Prüfung beim Anzeigen, Download und Installationsablauf bleiben unverändert. In „App-Einstellungen“ entfällt der Schalter dann.
+- (leer – mit 1.42.0 umgesetzt)
 
 ## 4. Funktionsumfang
 
@@ -66,7 +67,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 - Automatische Trennung im Hintergrund nach 15/30/60 Minuten oder nie; Wiederverbindung beim Zurückkehren in die App.
 - Kopfbereich (HomePilot-Titel, Verbindungsstatus, Zurück) bleibt auf allen Seiten beim Scrollen oben stehen (seit 1.31.1).
 - Appweiter Schalter „Diagnosetexte anzeigen“ (Standard aus) für technische Adapter-Rückmeldungen.
-- Startup-Updatehinweis mit „Zu Einstellungen“/„Später“, seit 1.41.0 je Handy in den App-Einstellungen abschaltbar; Die Update-Kachel steht seit 1.40.0 als feste Kachel ganz unten in den Einstellungen (nicht mehr in „App-Einstellungen“); „Zu Einstellungen“ scrollt dorthin (Nutzerfreigaben 01.12. und 05.12.2026, nur Navigation/Position). Download und Installation nur in den Einstellungen.
+- Startup-Updatehinweis mit „Zu Einstellungen“/„Später“, seit 1.41.0 je Handy abschaltbar (Schalter seit 1.42.0 unten in der Update-Kachel); Die Update-Kachel steht seit 1.40.0 als feste Kachel ganz unten in den Einstellungen (nicht mehr in „App-Einstellungen“); „Zu Einstellungen“ scrollt dorthin (Nutzerfreigaben 01.12. und 05.12.2026, nur Navigation/Position). Download und Installation nur in den Einstellungen.
 - Zurück auf der Startseite (sonst würde die App schließen) fragt seit 1.36.0 „HomePilot beenden?“; die Home-Taste ist nicht betroffen.
 - Changelog (seit 1.36.0): App-Einstellungen → „Changelog“, aufklappbar, auf 60 % Bildschirmhöhe begrenzt und scrollbar. Quelle `app/src/main/assets/changelog.md` in Alltagssprache (Überschrift `## <Version> – <Datum>`, Punkte mit `- `), Einträge ab 1.30.0; am Gerät bestätigt 01.12.2026. Der Gradle-Task `checkChangelog` (vor `preBuild`) bricht den Build ab, wenn für `versionName` kein Eintrag existiert.
 
@@ -97,6 +98,16 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 - Push-Benachrichtigung (Kanal `homepilot_todo`) mit „Erledigt“ und „Später / Verschieben“ (öffnet die App). In der App erscheint die Erinnerung als Dialog auf jeder Seite: „Erneut erinnern“ (wählbarer Zeitraum), „Fälligkeit verschieben“ (um Zeitraum oder neues Datum/Uhrzeit), „Erledigt“, „Schließen“.
 - Einstellungen → „Erinnerungen“ (seit 1.34.0): prüft Benachrichtigungen, ToDo-Kanal, pünktliche Alarme und Akku-Einschränkung und öffnet jeweils die Systemeinstellung; bei Xiaomi/Redmi/Poco, Huawei/Honor, Oppo/Realme, OnePlus und Vivo Hinweis und Knopf für „Autostart“ (nicht prüfbar). Test-Erinnerung sofort oder per Wecker in 1 Minute (bei geschlossener App).
 - Lokale Kopie in `SharedPreferences` `homepilot_todos`; die Liste aus 1.32.0 wird beim ersten Anmelden in die persönliche Liste übernommen. Code in `Todo.kt`.
+
+### FRITZ!Box (seit 1.42.0)
+- Über den ioBroker-Adapter `tr-064` (Instanz `tr-064.0`, beim Nutzer 4.3.0). Startseiten-Kachel „FRITZ!Box“ (umsortierbar, zählt neue verpasste Anrufe) öffnet die Seite `Tab.FRITZBOX`.
+- Anrufliste aus `tr-064.0.calllists.all.json` (Adapter-Einstellung „Anruflisten“ → Alle → JSON; Anzahl dort einstellen). Fenster für etwa 10 Anrufe (höchstens 60 % Bildschirmhöhe), ältere per Scrollen. Lesen aus ioBroker alle 30 s bei offener Seite, alle 60 s auf der Startseite. Verpasst = `type` 2/10.
+- „Neu“ gilt je Handy (nicht synchronisiert): höchste angesehene ID verpasster Anrufe in `fritzLastSeenMissedId`; beim ersten Start gelten vorhandene Anrufe als gesehen. Öffnen der Seite markiert als gesehen, die Hervorhebung bleibt bis zum Verlassen.
+- **Adapter 4.x liest die Anrufliste nur beim Start und nach einem Anruf, den der Anrufmonitor meldet** (`callmonitor.lastCall.timestamp`). Damit sie aktuell bleibt, müssen „Anrufmonitor aktivieren“ im Adapter und der Anrufmonitor der FRITZ!Box (`#96*5*`) an sein.
+- Neustart: `tr-064.0.states.reboot` = true nach Bestätigungsdialog.
+
+### Energie – „Verbraucht gerade Strom“ (seit 1.42.0)
+- Tippen auf „Aktuelle Gesamtleistung“ öffnet `ActivePowerPage` (`HomePilotFullScreenPage`): Geräte ab 2 W (`ACTIVE_POWER_THRESHOLD_W`), sortierbar nach Verbrauch oder Name (je Handy, `activePowerSort`), Zeile „Standby unter 2 W“, damit die Summe zur Gesamtleistung passt. Die Gesamtleistung ist die Summe der gemessenen Geräte (kein Hauszähler), eine Zeile „Nicht zugeordnet“ entfällt deshalb.
 
 ## 5. Updater – absolute Sperre
 
@@ -146,6 +157,7 @@ Arbeitsweise:
 
 - **05.12.2026 – 1.39.1:** X20+-Wartungs-Reset: Zeile zeigt „wird zurückgesetzt …“, App liest die Verschleißwerte danach dreimal im Abstand von 3 s aus ioBroker (`loadMaintenance`, keine Roboterabfrage); der Adapter 0.1.93 liest das Teil direkt nach dem Reset einmal nach. Anlass: Filter-Reset zeigte die 100 % erst nach bis zu 10 Minuten (Nutzer 05.12.2026).
 - **05.12.2026 – 1.39.0:** X20+-Wartungskarte: Zeile „Selbstreinigung der Station“ mit „Letzte: heute/gestern/vor N Tagen“ (`x20PlusSelfCleanAgo`, aus `status.lastStationSelfClean`, im 30-s-Lesezyklus aus ioBroker, keine Roboterabfrage) und Knopf „Starten“ (nur in `X20_PLUS_DOCKED_STATES` 6/8/13, Bestätigungsdialog mit den Schritten aus der Xiaomi-App, Rückmeldung grün bei Status 30, Rückmeldung in der Wartungskarte statt in der Steuerung); Statustext 30 „Selbstreinigung der Station“. Benötigt Roidmi-Adapter 0.1.92.
+- **08.12.2026 – 1.42.0:** (1) **Ausdrücklich freigegebene Updater-Änderung (Nutzer 07.12.2026, nur diese Zeile):** Schalter „Beim App-Start nach Updates suchen“ aus „App-Einstellungen“ unten in `GithubUpdateCard` verschoben; Prüfung, Download und Installationsablauf unverändert. (2) FRITZ!Box-Kachel und -Seite (Anrufliste, Neustart) über `tr-064`. (3) Energie: Ansicht „Verbraucht gerade Strom“. `TodoChoice` ist jetzt `internal` und wird auch dort genutzt. Nur CI, nicht am Gerät bestätigt.
 - **07.12.2026 – 1.41.0:** (1) **Ausdrücklich freigegebene Updater-Änderung (Nutzer 07.12.2026, nur dieser Punkt):** Schalter „Beim App-Start nach Updates suchen“ in „App-Einstellungen“, Standard an, je Handy in `homepilot_update_settings` gespeichert, nicht synchronisiert (`StartupUpdateSetting`). Aus → `StartupUpdateCheck` fragt GitHub beim Start nicht ab und zeigt keinen Hinweis. Die Update-Kachel (`GithubUpdateCard`, unverändert) prüft beim Anzeigen weiterhin automatisch (Nutzervorgabe), Download und Installationsablauf unverändert. Zweck: bei der Frau ausschalten, solange häufig Updates kommen. (2) 3D-Drucker: Fortschrittszeile als `FlowRow` – die Schichtangabe rutscht bei Platzmangel in die nächste Zeile statt die Fertig-Uhrzeit abzuschneiden (Befund A1 Mini 2, 06.12.2026). Doppelte `Divider()` am Ende der App-Einstellungen entfernt. Nur CI, nicht am Gerät bestätigt.
 - **06.12.2026 – 1.40.0:** Update-Kachel (`GithubUpdateCard`, unverändert) aus „App-Einstellungen“ heraus als feste Kachel ganz unten in den Einstellungen, Startup-Hinweis klappt nichts mehr auf, springt nur dorthin (ausdrücklicher Nutzerwunsch 05.12.2026, nur Position); `BambuPreviewZoomDialog` für Vorschaubilder (Zoom 1–6×). Kammertemperatur A1 Mini und MakerWorld-Erkennung im Adapter (PR #34).
 - **04.12.2026 – 1.38.2:** ToDo: Haken (`Icons.Default.Done`) statt Kreis zum Abhaken, Bestätigungsdialog beim Abhaken und Wiederöffnen (Nutzerwunsch).

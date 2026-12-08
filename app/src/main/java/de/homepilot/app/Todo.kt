@@ -817,7 +817,7 @@ private enum class TodoFilter(val label: String) { ALL("Alle"), PERSONAL("Meine"
 // ---------- Oberfläche ----------
 
 @Composable
-private fun TodoChoice(label: String, selected: Boolean, color: Color = TodoBlue, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun TodoChoice(label: String, selected: Boolean, color: Color = TodoBlue, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
         modifier.clip(RoundedCornerShape(12.dp))
             .background(if (selected) color else color.copy(alpha = 0.12f))
