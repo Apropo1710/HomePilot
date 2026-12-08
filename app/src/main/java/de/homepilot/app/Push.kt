@@ -274,7 +274,7 @@ class HomePilotPushService : Service() {
     private fun openSocket() {
         if (socket != null) return
         val url = serverUrl() ?: return
-        val client = IoBrokerSocket(url, "name=homepilot.android.push", maxReconnectDelayMs = 120_000L)
+        val client = IoBrokerSocket(url, "name=homepilot.android.push", maxReconnectDelayMs = 120_000L, pingIntervalMs = 60_000L)
         socket = client
         client.on("connect") {
             client.emit("authenticate", IoBrokerAck { args ->

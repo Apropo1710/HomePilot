@@ -132,7 +132,7 @@ internal fun GithubUpdateCard(appVersion: String) {
                     Text("Beim App-Start nach Updates suchen", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                     Text("Nur dieses Handy. Diese Kachel zeigt neue Versionen trotzdem immer an.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                 }
-                androidx.compose.material3.Switch(checked = checkUpdatesOnStart, onCheckedChange = { value -> StartupUpdateSetting.set(context, value); checkUpdatesOnStart = value })
+                Switch(checked = checkUpdatesOnStart, onCheckedChange = { value -> StartupUpdateSetting.set(context, value); checkUpdatesOnStart = value })
             }
         }
     }

@@ -21,8 +21,12 @@ internal class IoBrokerSocket(
     private val username: String = "",
     private val password: String = "",
     /** Längste Wartezeit zwischen Wiederverbindungsversuchen (Hintergrunddienst: länger, spart Akku). */
-    private val maxReconnectDelayMs: Long = 10_000L
+    private val maxReconnectDelayMs: Long = 10_000L,
+    /** Abstand der Lebenszeichen (Hintergrunddienst: 60 s statt 5 s, spart Akku). */
+    private val pingIntervalMs: Long = 5_000L
 ) {
+    /** Ohne Antwort so lange gilt die Verbindung als verloren; immer länger als zwei Lebenszeichen. */
+    private val pongTimeoutMs = maxOf(60_000L, pingIntervalMs * 2 + 10_000L)
     private val main = Handler(Looper.getMainLooper())
     private val client = OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
@@ -45,14 +49,14 @@ internal class IoBrokerSocket(
             if (stopped) return
             val ws = webSocket
             if (ws != null && isConnected) {
-                if (System.currentTimeMillis() - lastPong > 60_000L) {
+                if (System.currentTimeMillis() - lastPong > pongTimeoutMs) {
                     ws.close(1001, "Pong timeout")
                     onLost("Zeitüberschreitung bei der WebSocket-Verbindung")
                     return
                 }
                 ws.send(JSONArray().put(1).toString())
             }
-            main.postDelayed(this, 5000L)
+            main.postDelayed(this, pingIntervalMs)
         }
     }
 
@@ -88,7 +92,7 @@ internal class IoBrokerSocket(
                 lastPong = System.currentTimeMillis()
                 reconnectDelay = 1000L
                 main.removeCallbacks(pingTask)
-                main.postDelayed(pingTask, 5000L)
+                main.postDelayed(pingTask, pingIntervalMs)
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {

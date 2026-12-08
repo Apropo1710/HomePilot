@@ -2,6 +2,10 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.44.1 – 08.12.2026
+- Hintergrunddienst spart Akku: Er prüft die Verbindung zu ioBroker nur noch einmal pro Minute statt alle 5 Sekunden. Meldungen kommen trotzdem sofort.
+- Auch der Schalter in der Update-Kachel ist jetzt kleiner.
+
 ## 1.44.0 – 08.12.2026
 - Schiebeschalter in der ganzen App etwas kleiner.
 - FRITZ!Box-Anrufliste: alle Anrufe direkt untereinander, ohne eigenen Scrollbereich. Nummer und Dauer werden nicht mehr abgeschnitten, die Dauer steht kurz da (z. B. „3 Min.“).

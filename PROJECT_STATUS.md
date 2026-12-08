@@ -17,7 +17,7 @@
 
 # HomePilot – verbindlicher Projektstatus
 
-**Letzter Abgleich:** 08.12.2026 (Version 1.44.0)
+**Letzter Abgleich:** 08.12.2026 (Version 1.44.1)
 **Repository:** https://github.com/Apropo1710/HomePilot
 
 Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches, Builds, Tests, Regeln, offene Punkte); es gibt keine weitere Statusdatei. Die README dient als Einstieg. Der aktuelle Code auf GitHub bleibt maßgeblich; diese Datei ersetzt nicht das Lesen des Codes.
@@ -57,7 +57,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 ### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
 
-- Schalter „Beim App-Start nach Updates suchen“ in `GithubUpdateCard` auf die kleinere App-Größe umstellen (unqualifiziertes `Switch`; reine Designänderung, siehe Abschnitt 5).
+- (leer – mit 1.44.1 umgesetzt)
 
 ## 4. Funktionsumfang
 
@@ -111,11 +111,11 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 - Tippen auf „Aktuelle Gesamtleistung“ öffnet `ActivePowerPage` (`HomePilotFullScreenPage`): Geräte ab 2 W (`ACTIVE_POWER_THRESHOLD_W`), sortierbar nach Verbrauch oder Name (je Handy, `activePowerSort`), Zeile „Standby unter 2 W“, damit die Summe zur Gesamtleistung passt. Die Gesamtleistung ist die Summe der gemessenen Geräte (kein Hauszähler), eine Zeile „Nicht zugeordnet“ entfällt deshalb.
 
 ### Schiebeschalter (seit 1.44.0)
-- `HomePilotSwitch.kt`: paketeigene `Switch(...)` (0,8-fach, Fläche 44×32 dp) hat Vorrang vor `material3.*`, gilt damit für alle unqualifizierten Aufrufe. Ausnahme: der Schalter in `GithubUpdateCard` (Updater-Sperre, voll qualifiziert) bleibt Standardgröße.
+- `HomePilotSwitch.kt`: paketeigene `Switch(...)` (0,8-fach, Fläche 44×32 dp) hat Vorrang vor `material3.*`, gilt damit für alle unqualifizierten Aufrufe. Seit 1.44.1 auch der Schalter in `GithubUpdateCard` (reine Designänderung, Abschnitt 5).
 
 ### Push-Nachrichten (seit 1.43.0)
 - `Push.kt`: `PushSettings` (je Handy, Prefs `homepilot`): Hauptschalter `pushEnabled`, Arten `pushTodo`/`pushWater`/`pushAppliance` (Standard an), `pushApplianceAtHome` (Standard aus), gefundene Geräte `pushApplianceDevices`, abgeschaltete Geräte `pushApplianceMuted`. ToDo-Erinnerungen und Wasseralarm (App und Dienst) prüfen `PushSettings.allowed`. Einstellungen: Bereich „Push-Nachrichten“ (`TodoReminderSettingsSection` + `PushTypeSettings`); „Einrichtung“ seit 1.44.0 allgemein: Benachrichtigungen, eine Zeile „Kanäle“ über `PushType.channelId` aller eingeschalteten Arten, „Hintergrunddienst“ (`HomePilotPushService.state`, nur im App-Prozess), pünktliche Zustellung, Akku, Autostart; kurze Statuszeilen; „Test-Nachricht“ über den ToDo-Kanal.
-- `HomePilotPushService` (Vordergrunddienst `specialUse`, Kanal `homepilot_background` IMPORTANCE_MIN) läuft nur, wenn Hauptschalter an und Wassermelder oder Haushaltsgeräte an sind (`HomePilotPushService.sync` bei App-Start, Schalteränderung, Neustart/App-Update über `TodoRescheduleReceiver`). Eigene ioBroker-Verbindung (Adresse aus `server`) nur bei WLAN, Wiederverbindung höchstens alle 120 s (`IoBrokerSocket.maxReconnectDelayMs`). Abonniert nur Wassermelder `FLOOD_STATE_ID` und `device-reminder.0.*`; keine Abfragen an Geräte. Ohne Fernzugriff gibt es unterwegs keine Wasser- oder Gerätemeldungen.
+- `HomePilotPushService` (Vordergrunddienst `specialUse`, Kanal `homepilot_background` IMPORTANCE_MIN) läuft nur, wenn Hauptschalter an und Wassermelder oder Haushaltsgeräte an sind (`HomePilotPushService.sync` bei App-Start, Schalteränderung, Neustart/App-Update über `TodoRescheduleReceiver`). Eigene ioBroker-Verbindung (Adresse aus `server`) nur bei WLAN, Wiederverbindung höchstens alle 120 s (`IoBrokerSocket.maxReconnectDelayMs`), Lebenszeichen seit 1.44.1 nur alle 60 s (`pingIntervalMs`, App selbst weiter 5 s; Verbindung gilt nach `max(60 s, 2 × Intervall + 10 s)` ohne Antwort als verloren). Abonniert nur Wassermelder `FLOOD_STATE_ID` und `device-reminder.0.*`; keine Abfragen an Geräte. Ohne Fernzugriff gibt es unterwegs keine Wasser- oder Gerätemeldungen.
 - Haushaltsgeräte: Ende = neuester `end`-Eintrag aus `device-reminder.0.<Gerät>.last operations`; je Gerät gemeldetes Ende in `pushApplianceHandled` (beim ersten Lesen still übernommen). Beim Verbinden (Heimkommen) eine gemeinsame Nachricht für alle neuen Enden; live zu Hause sofort nur mit „Auch zu Hause“, sonst still als erledigt. Gleiche Nachrichten-ID, daher nie mehrere.
 - Icons: `ic_stat_homepilot` (weißes Haus, Statusleiste), farbiges Logo mit Abzeichen `ic_badge_bell`/`ic_badge_water`/`ic_badge_laundry` als großes Bild (`HomePilotNotify.largeIcon`).
 
@@ -169,6 +169,7 @@ Arbeitsweise:
 
 - **05.12.2026 – 1.39.1:** X20+-Wartungs-Reset: Zeile zeigt „wird zurückgesetzt …“, App liest die Verschleißwerte danach dreimal im Abstand von 3 s aus ioBroker (`loadMaintenance`, keine Roboterabfrage); der Adapter 0.1.93 liest das Teil direkt nach dem Reset einmal nach. Anlass: Filter-Reset zeigte die 100 % erst nach bis zu 10 Minuten (Nutzer 05.12.2026).
 - **05.12.2026 – 1.39.0:** X20+-Wartungskarte: Zeile „Selbstreinigung der Station“ mit „Letzte: heute/gestern/vor N Tagen“ (`x20PlusSelfCleanAgo`, aus `status.lastStationSelfClean`, im 30-s-Lesezyklus aus ioBroker, keine Roboterabfrage) und Knopf „Starten“ (nur in `X20_PLUS_DOCKED_STATES` 6/8/13, Bestätigungsdialog mit den Schritten aus der Xiaomi-App, Rückmeldung grün bei Status 30, Rückmeldung in der Wartungskarte statt in der Steuerung); Statustext 30 „Selbstreinigung der Station“. Benötigt Roidmi-Adapter 0.1.92.
+- **08.12.2026 – 1.44.1:** Hintergrunddienst: Lebenszeichen alle 60 s statt 5 s (Akku, Nutzerwunsch). Kleiner Schalter auch in der Update-Kachel (reine Designänderung, Update-Code und -Vorgang unverändert). Nur CI, nicht am Gerät bestätigt.
 - **08.12.2026 – 1.44.0:** Kleinere Schiebeschalter appweit (außer Updater-Kachel), Anrufliste ohne Scrollbereich und ohne abgeschnittene Zeilen, allgemeine „Einrichtung“ der Push-Nachrichten mit Zustand des Hintergrunddienstes. Nur CI, nicht am Gerät bestätigt.
 - **08.12.2026 – 1.43.1:** Push-Einstellungen ohne Erklärtexte (Nutzerwunsch), nur Schalter; Warnhinweis beim Ausschalten des Wassermelders bleibt.
 - **08.12.2026 – 1.43.0:** Push-Nachrichten-Einstellungen je Handy, Hintergrunddienst für Wassermelder und Haushaltsgeräte (device-reminder, Nachricht beim Heimkommen ins WLAN oder sofort), neue Nachrichten-Icons. Neue Manifest-Einträge: `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, Dienst `HomePilotPushService`. Updater unverändert. Nur CI, nicht am Gerät bestätigt.
