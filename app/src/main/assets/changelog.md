@@ -2,6 +2,9 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.43.1 – 08.12.2026
+- Push-Nachrichten in den Einstellungen aufgeräumt: nur noch die Schalter, ohne Erklärtexte.
+
 ## 1.43.0 – 08.12.2026
 - Neuer Bereich „Push-Nachrichten“ in den Einstellungen (ersetzt „Erinnerungen“). Mit einem Hauptschalter und einem Schalter pro Art: ToDo-Erinnerungen, Wassermelder, Waschmaschine & Co. Das gilt nur für dieses Handy.
 - Waschmaschine & Co.: Wenn ein Gerät aus dem Device-Reminder fertig wird, während du weg bist, kommt beim Heimkommen ins WLAN genau eine Nachricht, auch wenn mehrere Wäschen fertig sind. Mit „Auch wenn ich zu Hause bin“ kommt sie sofort. Jedes Gerät lässt sich einzeln abschalten.

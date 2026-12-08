@@ -1426,30 +1426,24 @@ private fun PushTypeSettings(text: Color, revision: Int, expanded: Boolean, onCh
     }
     val master = remember(revision) { PushSettings.master(context) }
     @Composable
-    fun SwitchRow(title: String, subtitle: String?, checked: Boolean, enabled: Boolean = true, indent: Boolean = false, onChange: (Boolean) -> Unit) {
+    fun SwitchRow(title: String, checked: Boolean, enabled: Boolean = true, indent: Boolean = false, onChange: (Boolean) -> Unit) {
         Row(Modifier.fillMaxWidth().padding(start = if (indent) 16.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, color = if (enabled) text else muted, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                if (subtitle != null) Text(subtitle, color = muted, fontSize = 11.sp)
-            }
+            Text(title, color = if (enabled) text else muted, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, modifier = Modifier.weight(1f))
             Switch(checked = checked, enabled = enabled, onCheckedChange = { onChange(it); onChanged() })
         }
     }
-    SwitchRow("Push-Nachrichten auf diesem Handy", "Hauptschalter. Gilt nur für dieses Handy.", master) { PushSettings.setMaster(context, it) }
+    SwitchRow("Push-Nachrichten auf diesem Handy", master) { PushSettings.setMaster(context, it) }
     PushType.entries.forEach { type ->
         val on = remember(revision) { PushSettings.typeOn(context, type) }
-        SwitchRow(type.label, type.description, on, enabled = master) { PushSettings.setType(context, type, it) }
+        SwitchRow(type.label, on, enabled = master) { PushSettings.setType(context, type, it) }
         if (type == PushType.WATER && master && !on) Text("Achtung: Ohne diese Nachricht erfährst du von Wasser in der Küche nur, wenn du HomePilot öffnest.", color = Color(0xFFD62828), fontSize = 11.sp)
         if (type == PushType.APPLIANCE && master && on) {
             val atHome = remember(revision) { PushSettings.applianceAtHome(context) }
-            SwitchRow("Auch wenn ich zu Hause bin", "Aus: nur eine Nachricht beim Heimkommen, wenn in der Zwischenzeit etwas fertig wurde.", atHome, indent = true) { PushSettings.setApplianceAtHome(context, it) }
-            if (devices.isEmpty()) Text("Noch keine Geräte gefunden. Sie erscheinen, sobald dieses Handy im WLAN zu Hause mit ioBroker verbunden ist (Adapter device-reminder).", color = muted, fontSize = 11.sp, modifier = Modifier.padding(start = 16.dp))
+            SwitchRow("Auch wenn ich zu Hause bin", atHome, indent = true) { PushSettings.setApplianceAtHome(context, it) }
             devices.forEach { name ->
                 val deviceOn = remember(revision, name) { PushSettings.deviceOn(context, name) }
-                SwitchRow(name, null, deviceOn, indent = true) { PushSettings.setDeviceOn(context, name, it) }
+                SwitchRow(name, deviceOn, indent = true) { PushSettings.setDeviceOn(context, name, it) }
             }
         }
     }
-    if (master && (PushSettings.typeOn(context, PushType.WATER) || PushSettings.typeOn(context, PushType.APPLIANCE)))
-        Text("Dafür läuft HomePilot im Hintergrund mit einer kleinen dauerhaften Anzeige. Nachrichten kommen nur, solange das Handy im WLAN zu Hause ist.", color = muted, fontSize = 11.sp)
 }

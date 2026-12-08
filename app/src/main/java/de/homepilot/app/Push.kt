@@ -32,10 +32,10 @@ import java.time.format.DateTimeFormatter
 // Hintergrunddienst für Wassermelder und Haushaltsgeräte (ioBroker-Adapter device-reminder).
 // ---------------------------------------------------------------------------------------------
 
-internal enum class PushType(val key: String, val label: String, val description: String) {
-    TODO("pushTodo", "ToDo-Erinnerungen", "Erinnerungen an fällige ToDos."),
-    WATER("pushWater", "Wassermelder", "Sofort, wenn der Wassermelder in der Küche Wasser meldet."),
-    APPLIANCE("pushAppliance", "Waschmaschine & Co.", "Wenn ein Gerät aus dem Device-Reminder-Adapter fertig ist.")
+internal enum class PushType(val key: String, val label: String) {
+    TODO("pushTodo", "ToDo-Erinnerungen"),
+    WATER("pushWater", "Wassermelder"),
+    APPLIANCE("pushAppliance", "Waschmaschine & Co.")
 }
 
 internal object PushSettings {

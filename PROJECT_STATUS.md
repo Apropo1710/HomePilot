@@ -17,7 +17,7 @@
 
 # HomePilot – verbindlicher Projektstatus
 
-**Letzter Abgleich:** 08.12.2026 (Version 1.43.0)
+**Letzter Abgleich:** 08.12.2026 (Version 1.43.1)
 **Repository:** https://github.com/Apropo1710/HomePilot
 
 Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches, Builds, Tests, Regeln, offene Punkte); es gibt keine weitere Statusdatei. Die README dient als Einstieg. Der aktuelle Code auf GitHub bleibt maßgeblich; diese Datei ersetzt nicht das Lesen des Codes.
@@ -164,6 +164,7 @@ Arbeitsweise:
 
 - **05.12.2026 – 1.39.1:** X20+-Wartungs-Reset: Zeile zeigt „wird zurückgesetzt …“, App liest die Verschleißwerte danach dreimal im Abstand von 3 s aus ioBroker (`loadMaintenance`, keine Roboterabfrage); der Adapter 0.1.93 liest das Teil direkt nach dem Reset einmal nach. Anlass: Filter-Reset zeigte die 100 % erst nach bis zu 10 Minuten (Nutzer 05.12.2026).
 - **05.12.2026 – 1.39.0:** X20+-Wartungskarte: Zeile „Selbstreinigung der Station“ mit „Letzte: heute/gestern/vor N Tagen“ (`x20PlusSelfCleanAgo`, aus `status.lastStationSelfClean`, im 30-s-Lesezyklus aus ioBroker, keine Roboterabfrage) und Knopf „Starten“ (nur in `X20_PLUS_DOCKED_STATES` 6/8/13, Bestätigungsdialog mit den Schritten aus der Xiaomi-App, Rückmeldung grün bei Status 30, Rückmeldung in der Wartungskarte statt in der Steuerung); Statustext 30 „Selbstreinigung der Station“. Benötigt Roidmi-Adapter 0.1.92.
+- **08.12.2026 – 1.43.1:** Push-Einstellungen ohne Erklärtexte (Nutzerwunsch), nur Schalter; Warnhinweis beim Ausschalten des Wassermelders bleibt.
 - **08.12.2026 – 1.43.0:** Push-Nachrichten-Einstellungen je Handy, Hintergrunddienst für Wassermelder und Haushaltsgeräte (device-reminder, Nachricht beim Heimkommen ins WLAN oder sofort), neue Nachrichten-Icons. Neue Manifest-Einträge: `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, Dienst `HomePilotPushService`. Updater unverändert. Nur CI, nicht am Gerät bestätigt.
 - **08.12.2026 – 1.42.0:** (1) **Ausdrücklich freigegebene Updater-Änderung (Nutzer 07.12.2026, nur diese Zeile):** Schalter „Beim App-Start nach Updates suchen“ aus „App-Einstellungen“ unten in `GithubUpdateCard` verschoben; Prüfung, Download und Installationsablauf unverändert. (2) FRITZ!Box-Kachel und -Seite (Anrufliste, Neustart) über `tr-064`. (3) Energie: Ansicht „Verbraucht gerade Strom“. `TodoChoice` ist jetzt `internal` und wird auch dort genutzt. Nur CI, nicht am Gerät bestätigt.
 - **07.12.2026 – 1.41.0:** (1) **Ausdrücklich freigegebene Updater-Änderung (Nutzer 07.12.2026, nur dieser Punkt):** Schalter „Beim App-Start nach Updates suchen“ in „App-Einstellungen“, Standard an, je Handy in `homepilot_update_settings` gespeichert, nicht synchronisiert (`StartupUpdateSetting`). Aus → `StartupUpdateCheck` fragt GitHub beim Start nicht ab und zeigt keinen Hinweis. Die Update-Kachel (`GithubUpdateCard`, unverändert) prüft beim Anzeigen weiterhin automatisch (Nutzervorgabe), Download und Installationsablauf unverändert. Zweck: bei der Frau ausschalten, solange häufig Updates kommen. (2) 3D-Drucker: Fortschrittszeile als `FlowRow` – die Schichtangabe rutscht bei Platzmangel in die nächste Zeile statt die Fertig-Uhrzeit abzuschneiden (Befund A1 Mini 2, 06.12.2026). Doppelte `Divider()` am Ende der App-Einstellungen entfernt. Nur CI, nicht am Gerät bestätigt.
