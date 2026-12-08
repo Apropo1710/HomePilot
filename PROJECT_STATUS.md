@@ -57,7 +57,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 ### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
 
-- (leer – mit 1.45.0 umgesetzt)
+- Gerätesuche Tuya (Nutzer 08.12.2026): Namen vom Geräte-Objekt übernehmen (z. B. „Brunnen“ statt „switch_1“) – `discoverSwitches` fragt nur `getObjectView system/state` ab, Geräte-/Kanal-Objekte (`system/device`, `system/channel`) fehlen deshalb bei der Namenssuche; bei mehreren Schaltern je Gerät „Gerät · DP-Name“. Adapter-Einstellungen wie `tuya.*.noLocalConnection` nicht als Schalter anbieten. Die Suche findet nur, was der Tuya-Adapter kennt.
 
 ## 4. Funktionsumfang
 
