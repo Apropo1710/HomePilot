@@ -57,7 +57,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 ### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
 
-- (leer – mit 1.45.2 umgesetzt)
+- Update-Kachel (`GithubUpdateCard`): Hinweistext „Nur dieses Handy. Diese Kachel zeigt neue Versionen trotzdem immer an.“ unter dem Schalter „Beim App-Start nach Updates suchen“ entfernen (Nutzer 08.12.2026; reine Designänderung, Abschnitt 5).
 
 ## 4. Funktionsumfang
 
