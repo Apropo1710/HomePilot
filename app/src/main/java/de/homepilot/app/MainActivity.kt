@@ -562,13 +562,17 @@ private class IoBrokerClient(private val credentialStore: IoBrokerCredentialsSto
                 val tuyaMode = tuyaRgb?.let { siblingNamed("work_mode") }
                 val tuyaTemp = tuyaRgb?.let { siblingNamed("temp_value") }
                 val tuyaTempCommon = tuyaTemp?.let { siblingCommon(it) }
+                val tuyaBright = tuyaRgb?.let { siblingNamed("bright_value") }
+                val tuyaBrightCommon = tuyaBright?.let { siblingCommon(it) }
                 val tuyaLight = tuyaRgb != null && tuyaMode != null
                 candidates.add(DeviceItem(fallback, when { hue -> "Hue · ioBroker"; tuyaLight -> "Tuya-Licht · ioBroker"; adapter == "tuya" -> "Tuya · ioBroker"; else -> "Shelly · ioBroker" },
                     if (hue || tuyaLight) "light" else "plug", false, "", id, power, true, room = "Nicht zugeordnet",
                     rgbId = if (tuyaLight) tuyaRgb else null, modeId = if (tuyaLight) tuyaMode else null,
                     tempMin = tuyaTempCommon?.optDouble("min")?.takeIf { !it.isNaN() } ?: tuyaTemp?.let { 0.0 },
                     tempMax = tuyaTempCommon?.optDouble("max")?.takeIf { !it.isNaN() } ?: tuyaTemp?.let { 1000.0 },
-                    brightnessId = if (hue) related("bri", "brightness", "level", "dim") else null,
+                    brightMin = tuyaBrightCommon?.optDouble("min")?.takeIf { !it.isNaN() } ?: tuyaBright?.let { 10.0 },
+                    brightMax = tuyaBrightCommon?.optDouble("max")?.takeIf { !it.isNaN() } ?: tuyaBright?.let { 1000.0 },
+                    brightnessId = if (hue) related("bri", "brightness", "level", "dim") else if (tuyaLight) tuyaBright else null,
                     colorTempId = if (hue) related("ct", "colortemperature", "color_temperature", "temperature") else if (tuyaLight) tuyaTemp else null,
                     hueId = if (hue) related("hue", "colorhue") else null, saturationId = if (hue) related("sat", "saturation") else null,
                     energyId = energy, energyUnit = unit))
@@ -738,8 +742,23 @@ private data class DeviceItem(
     val modeId: String? = null,
     val tempMin: Double? = null,
     val tempMax: Double? = null,
-    val currentRgb: String? = null
+    val currentRgb: String? = null,
+    /** Bereich des Helligkeits-Datenpunkts bei Tuya (seit 1.46.1); null = Hue (0–254). */
+    val brightMin: Double? = null,
+    val brightMax: Double? = null
 )
+
+/** Helligkeit in Prozent → Wert des Datenpunkts (Hue 0–254, Tuya im Bereich aus dem Objekt). */
+private fun brightnessRaw(item: DeviceItem, percent: Double): Double {
+    val min = item.brightMin; val max = item.brightMax
+    return if (min != null && max != null && max > min) min + percent / 100.0 * (max - min) else percent * 2.54
+}
+
+/** Wert des Datenpunkts → Helligkeit in Prozent. */
+private fun brightnessPercent(item: DeviceItem, raw: Double): Double {
+    val min = item.brightMin; val max = item.brightMax
+    return if (min != null && max != null && max > min) ((raw - min) / (max - min) * 100.0).coerceIn(0.0, 100.0) else raw / 2.54
+}
 
 /** Schreibt Text-Datenpunkte (Tuya-Farbe/Modus) über die aktuelle ioBroker-Verbindung; wird in HomePilotApp gesetzt. */
 private object LightTextWriter {
@@ -1759,7 +1778,7 @@ private fun HomePilotApp() {
                                         if (ok) {
                                             val percent = prefs.getInt("lightOnBrightness:" + (item.stateId ?: item.name), 100)
                                             Handler(Looper.getMainLooper()).postDelayed({
-                                                ioClient.setNumericState(serverUrl, item.brightnessId, percent * 2.54) { brightnessOk, brightnessMessage ->
+                                                ioClient.setNumericState(serverUrl, item.brightnessId, brightnessRaw(item, percent.toDouble())) { brightnessOk, brightnessMessage ->
                                                     connectionStatus = brightnessMessage
                                                     if (brightnessOk) {
                                                         ioClient.getState(serverUrl, id) { state, err ->
@@ -1829,7 +1848,7 @@ private fun HomePilotApp() {
                                             if (ok) {
                                                 val percent = prefs.getInt("lightOnBrightness:" + (item.stateId ?: item.name), 100)
                                                 Handler(Looper.getMainLooper()).postDelayed({
-                                                    ioClient.setNumericState(serverUrl, item.brightnessId, percent * 2.54) { brightnessOk, brightnessMessage ->
+                                                    ioClient.setNumericState(serverUrl, item.brightnessId, brightnessRaw(item, percent.toDouble())) { brightnessOk, brightnessMessage ->
                                                         connectionStatus = brightnessMessage
                                                         if (brightnessOk) ioClient.getState(serverUrl, id) { state, err -> if (state != null) updateDeviceState(devices, lights, id, state); if (err != null) connectionStatus = err }
                                                     }
@@ -4106,7 +4125,7 @@ private fun DeviceItemCard(
                     Text("Helligkeit: ${brightness.toInt()}%", color = text, fontWeight = FontWeight.SemiBold)
                     Slider(value = brightness.coerceIn(1f, 100f), onValueChange = { brightness = it },
                         valueRange = 1f..100f, enabled = item.writable,
-                        onValueChangeFinished = { onSetNumeric(item, id, brightness.toDouble() * 2.54) })
+                        onValueChangeFinished = { onSetNumeric(item, id, brightnessRaw(item, brightness.toDouble())) })
                 }
             }
         }
@@ -4696,11 +4715,11 @@ private fun LightsScreen(
                         } else {
                             Text("Aktuelle Helligkeit: ${brightnessPercent.toInt()}%", color = text, fontWeight = FontWeight.SemiBold)
                             Slider(value = brightnessPercent, onValueChange = { brightnessPercent = it }, valueRange = 1f..100f, enabled = connected,
-                                onValueChangeFinished = { onSetNumeric(item, item.brightnessId, brightnessPercent.toDouble() * 2.54) })
+                                onValueChangeFinished = { onSetNumeric(item, item.brightnessId, brightnessRaw(item, brightnessPercent.toDouble())) })
                         }
                         Text("Helligkeit beim Einschalten: ${turnOnPercent}%", color = text, fontWeight = FontWeight.SemiBold)
                         Slider(value = turnOnPercent.toFloat(), onValueChange = { turnOnPercent = it.toInt() }, valueRange = 1f..100f, enabled = connected,
-                            onValueChangeFinished = { onSetDefaultBrightness(item, turnOnPercent); if (!item.initialOn) onSetNumeric(item, item.brightnessId, turnOnPercent.toDouble() * 2.54) })
+                            onValueChangeFinished = { onSetDefaultBrightness(item, turnOnPercent); if (!item.initialOn) onSetNumeric(item, item.brightnessId, brightnessRaw(item, turnOnPercent.toDouble())) })
                     }
                     LightColorPresetMenu(item, connected, onToggle, onSetNumeric)
                     }
@@ -4898,10 +4917,10 @@ private fun RoomsScreen(rooms: List<String>, devices: List<DeviceItem>, lights: 
                         if (item.brightnessId != null) {
                             Text(if (item.currentBrightness != null) "Aktuelle Helligkeit: ${brightness.toInt()}%" else "Aktuelle Helligkeit wird geladen …", color = if (item.currentBrightness != null) text else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
                             if (item.currentBrightness != null) Slider(value = brightness, onValueChange = { brightness = it }, valueRange = 1f..100f, enabled = connected,
-                                onValueChangeFinished = { onSetNumeric(item, item.brightnessId, brightness.toDouble() * 2.54) })
+                                onValueChangeFinished = { onSetNumeric(item, item.brightnessId, brightnessRaw(item, brightness.toDouble())) })
                             Text("Helligkeit beim Einschalten: ${turnOnPercent}%", color = text, fontWeight = FontWeight.SemiBold)
                             Slider(value = turnOnPercent.toFloat(), onValueChange = { turnOnPercent = it.toInt() }, valueRange = 1f..100f, enabled = connected,
-                                onValueChangeFinished = { onSetDefaultBrightness(item, turnOnPercent); if (!item.initialOn) onSetNumeric(item, item.brightnessId, turnOnPercent.toDouble() * 2.54) })
+                                onValueChangeFinished = { onSetDefaultBrightness(item, turnOnPercent); if (!item.initialOn) onSetNumeric(item, item.brightnessId, brightnessRaw(item, turnOnPercent.toDouble())) })
                         }
                     }
                 }
@@ -5005,7 +5024,7 @@ private fun writeHiddenItems(items: List<DeviceItem>): String {
         obj.put("powerId", item.powerId); obj.put("writable", item.writable); obj.put("powerWatts", item.powerWatts); obj.put("room", item.room)
         obj.put("energyId", item.energyId); obj.put("energyUnit", item.energyUnit); obj.put("energyValue", item.energyValue)
         obj.put("brightnessId", item.brightnessId); obj.put("colorTempId", item.colorTempId); obj.put("hueId", item.hueId); obj.put("saturationId", item.saturationId)
-        obj.put("rgbId", item.rgbId); obj.put("modeId", item.modeId); obj.put("tempMin", item.tempMin); obj.put("tempMax", item.tempMax)
+        obj.put("rgbId", item.rgbId); obj.put("modeId", item.modeId); obj.put("tempMin", item.tempMin); obj.put("tempMax", item.tempMax); obj.put("brightMin", item.brightMin); obj.put("brightMax", item.brightMax)
         array.put(obj)
     }
     return array.toString()
@@ -5022,7 +5041,9 @@ private fun readHiddenItems(raw: String?): List<DeviceItem> = try {
             rgbId = o.optString("rgbId").takeIf { it.isNotBlank() && it != "null" },
             modeId = o.optString("modeId").takeIf { it.isNotBlank() && it != "null" },
             tempMin = if (o.has("tempMin") && !o.isNull("tempMin")) o.optDouble("tempMin") else null,
-            tempMax = if (o.has("tempMax") && !o.isNull("tempMax")) o.optDouble("tempMax") else null)
+            tempMax = if (o.has("tempMax") && !o.isNull("tempMax")) o.optDouble("tempMax") else null,
+            brightMin = if (o.has("brightMin") && !o.isNull("brightMin")) o.optDouble("brightMin") else null,
+            brightMax = if (o.has("brightMax") && !o.isNull("brightMax")) o.optDouble("brightMax") else null)
     }
 } catch (_: Exception) { emptyList() }
 
@@ -5064,7 +5085,7 @@ private fun refreshStates(client: IoBrokerClient, url: String, devices: MutableL
         client.getState(url, id) { state, _ -> if (state != null) updateDeviceState(devices, lights, id, state) }
         val brightnessId = item.brightnessId
         if (brightnessId != null) client.getNumericState(url, brightnessId) { value ->
-            if (value != null) updateNumericDeviceValue(devices, lights, id, "brightness", value / 2.54)
+            if (value != null) updateNumericDeviceValue(devices, lights, id, "brightness", brightnessPercent(item, value))
         }
         val colorTempId = item.colorTempId
         if (colorTempId != null) client.getNumericState(url, colorTempId) { value ->

@@ -2,6 +2,9 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.46.1 – 08.12.2026
+- Tuya-Lichter wie der LED-Strip haben jetzt auch einen Helligkeitsschieber, wie bei Hue.
+
 ## 1.46.0 – 08.12.2026
 - Tuya-Lichter wie LED-Strips: Die Gerätesuche erkennt sie als Licht. Unter „Erweitern“ gibt es dieselbe Farbauswahl wie bei Hue: Warmweiß, Weiß, Kaltweiß, Rot, Orange, Gelb, Grün, Türkis, Blau, Violett, Pink. Eine ausgeschaltete Lampe geht mit der Farbe an.
 
