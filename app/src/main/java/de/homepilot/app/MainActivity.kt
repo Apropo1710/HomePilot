@@ -5911,6 +5911,16 @@ internal object StartupUpdateSetting {
 private const val FRITZ_PREFIX = "tr-064.0."
 private const val FRITZ_CALLS_ID = FRITZ_PREFIX + "calllists.all.json"
 private const val FRITZ_REBOOT_ID = FRITZ_PREFIX + "states.reboot"
+private const val FRITZ_GUEST_ID = FRITZ_PREFIX + "states.wlanGuest"
+/** Name und Passwort des Gäste-WLANs liefert tr-064 4.x nicht – je Handy einmal eintragen. */
+private const val FRITZ_GUEST_SSID_KEY = "fritzGuestSsid"
+private const val FRITZ_GUEST_PASSWORD_KEY = "fritzGuestPassword"
+
+/** Standard-WLAN-QR („WIFI:T:WPA;S:…;P:…;;“), wie ihn auch die FRITZ!Box druckt. */
+private fun wifiQrPayload(ssid: String, password: String): String {
+    fun esc(value: String) = value.replace(Regex("""([\\;,:"])"""), """\\$1""")
+    return if (password.isEmpty()) "WIFI:T:nopass;S:${esc(ssid)};;" else "WIFI:T:WPA;S:${esc(ssid)};P:${esc(password)};;"
+}
 /** Höchste Anruf-ID eines verpassten Anrufs, die auf diesem Handy schon angesehen wurde. */
 private const val FRITZ_SEEN_KEY = "fritzLastSeenMissedId"
 
@@ -6071,6 +6081,67 @@ private fun FritzBoxScreen(serverUrl: String, connected: Boolean, client: IoBrok
                 }
             }
         }
+    }
+
+    // Gäste-WLAN (seit 1.45.0): Schalter über tr-064, QR-Code aus den einmal eingetragenen Zugangsdaten.
+    val guestPrefs = remember { context.getSharedPreferences("homepilot", Context.MODE_PRIVATE) }
+    var guestOn by remember { mutableStateOf<Boolean?>(client.cachedText(FRITZ_GUEST_ID)?.toBooleanStrictOrNull()) }
+    var guestBusy by remember { mutableStateOf(false) }
+    var guestSsid by remember { mutableStateOf(guestPrefs.getString(FRITZ_GUEST_SSID_KEY, "").orEmpty()) }
+    var guestPassword by remember { mutableStateOf(guestPrefs.getString(FRITZ_GUEST_PASSWORD_KEY, "").orEmpty()) }
+    var editGuest by remember { mutableStateOf(false) }
+    LaunchedEffect(serverUrl, connected) {
+        if (connected) while (true) {
+            if (!guestBusy) client.getTextState(serverUrl, FRITZ_GUEST_ID) { raw -> raw?.toBooleanStrictOrNull()?.let { guestOn = it } }
+            delay(15_000)
+        }
+    }
+    CardBlock(panel, text, "Gäste-WLAN", if (guestOn == true) "An" else if (guestOn == false) "Aus" else "Unbekannt", Icons.Default.Wifi) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Gäste-WLAN", color = text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            Switch(checked = guestOn == true, enabled = connected && guestOn != null && !guestBusy, onCheckedChange = { value ->
+                guestBusy = true
+                guestOn = value
+                client.setState(serverUrl, FRITZ_GUEST_ID, value) { ok, _ ->
+                    if (!ok) guestOn = !value
+                    guestBusy = false
+                }
+            })
+        }
+        if (guestSsid.isBlank()) {
+            OutlinedButton(onClick = { editGuest = true }, modifier = Modifier.fillMaxWidth()) { Text("Zugangsdaten für QR-Code eintragen") }
+        } else if (guestOn == true) {
+            val qr = remember(guestSsid, guestPassword) {
+                runCatching { de.homepilot.app.sync.HomePilotPairingQrCode.encode(wifiQrPayload(guestSsid, guestPassword), 640).toBitmap() }.getOrNull()
+            }
+            if (qr != null) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Box(Modifier.clip(RoundedCornerShape(14.dp)).background(Color.White).padding(10.dp)) {
+                    androidx.compose.foundation.Image(bitmap = qr.asImageBitmap(), contentDescription = "QR-Code Gäste-WLAN", modifier = Modifier.size(220.dp))
+                }
+            }
+            Text(guestSsid, color = text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+        }
+        if (guestSsid.isNotBlank()) TextButton(onClick = { editGuest = true }, modifier = Modifier.align(Alignment.End)) { Text("Zugangsdaten ändern") }
+    }
+    if (editGuest) {
+        var ssidInput by remember { mutableStateOf(guestSsid) }
+        var passwordInput by remember { mutableStateOf(guestPassword) }
+        HomePilotDialog(
+            onDismissRequest = { editGuest = false },
+            title = { Text("Gäste-WLAN") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = ssidInput, onValueChange = { ssidInput = it }, label = { Text("WLAN-Name") }, singleLine = true)
+                    OutlinedTextField(value = passwordInput, onValueChange = { passwordInput = it }, label = { Text("Passwort") }, singleLine = true)
+                }
+            },
+            confirmButton = { TextButton(onClick = {
+                guestSsid = ssidInput.trim(); guestPassword = passwordInput
+                guestPrefs.edit().putString(FRITZ_GUEST_SSID_KEY, guestSsid).putString(FRITZ_GUEST_PASSWORD_KEY, guestPassword).apply()
+                editGuest = false
+            }) { Text("Speichern") } },
+            dismissButton = { TextButton(onClick = { editGuest = false }) { Text("Abbrechen") } }
+        )
     }
 
     CardBlock(panel, text, "FRITZ!Box neu starten", "Internet, WLAN und Telefon sind dabei einige Minuten weg", Icons.Default.RestartAlt) {

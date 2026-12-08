@@ -262,7 +262,7 @@ internal fun HomePilotPairingSection(panel: Color, text: Color) {
     }
 }
 
-private fun BitMatrix.toBitmap(): Bitmap {
+internal fun BitMatrix.toBitmap(): Bitmap {
     val pixels = IntArray(width * height) { index ->
         val x = index % width
         val y = index / width

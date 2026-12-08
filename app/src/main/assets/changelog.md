@@ -2,6 +2,10 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.45.0 – 08.12.2026
+- FRITZ!Box: Gäste-WLAN per Schalter ein- und ausschalten. Ist es an, zeigt HomePilot einen QR-Code, mit dem sich Gäste per Kamera verbinden. WLAN-Name und Passwort trägst du einmal ein, weil der FRITZ!Box-Adapter sie nicht liefert.
+- Push-Nachrichten: Ein VPN (z. B. WireGuard nach Hause) zählt nicht mehr als „zu Hause“. Nur das echte Heim-WLAN gilt.
+
 ## 1.44.2 – 08.12.2026
 - Weniger Akkuverbrauch: Wenn du HomePilot verlässt, trennt die App ihre Verbindung zu ioBroker schon nach 1 Minute statt erst nach 30. Beim Öffnen verbindet sie sich sofort wieder. Push-Nachrichten kommen weiter über den sparsamen Hintergrunddienst. Die Einstellung „Verbindung im Hintergrund“ entfällt deshalb.
 - Der Hintergrunddienst versucht nur noch im Heimnetz, ioBroker zu erreichen, nicht mehr in fremden WLANs.

@@ -227,7 +227,10 @@ class HomePilotPushService : Service() {
 
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
-            main.post { wifiTransport = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI); setWifi(wifiTransport && inHomeNet) }
+            main.post {
+                wifiTransport = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) && !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+                setWifi(wifiTransport && inHomeNet)
+            }
         }
         override fun onLinkPropertiesChanged(network: Network, link: LinkProperties) {
             main.post { inHomeNet = isHomeNet(link); setWifi(wifiTransport && inHomeNet) }
@@ -268,7 +271,13 @@ class HomePilotPushService : Service() {
         else startForeground(BACKGROUND_NOTIFICATION_ID, notification)
         running = true
         connectivity = getSystemService(ConnectivityManager::class.java)
-        runCatching { connectivity?.registerDefaultNetworkCallback(networkCallback) }
+        // Seit 1.45.0 nur das echte WLAN beobachten: NetworkRequest schließt VPN-Netze standardmäßig aus
+        // (NOT_VPN). So zählt WireGuard mit 192.168.178.x im fremden WLAN nicht als „zu Hause“.
+        val wifiRequest = android.net.NetworkRequest.Builder()
+            .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+            .build()
+        runCatching { connectivity?.registerNetworkCallback(wifiRequest, networkCallback) }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
