@@ -57,7 +57,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 ### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
 
-- (leer – mit 1.44.0 umgesetzt)
+- **Ausdrücklich freigegebene Updater-Änderung (Nutzer 08.12.2026, nur diese):** Schalter „Beim App-Start nach Updates suchen“ in `GithubUpdateCard` auf die kleinere App-Größe umstellen (unqualifiziertes `Switch` statt `androidx.compose.material3.Switch`). Sonst nichts am Updater ändern.
 
 ## 4. Funktionsumfang
 
