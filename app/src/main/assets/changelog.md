@@ -2,6 +2,9 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.46.0 – 08.12.2026
+- Tuya-Lichter wie LED-Strips: Die Gerätesuche erkennt sie als Licht. Unter „Erweitern“ gibt es dieselbe Farbauswahl wie bei Hue: Warmweiß, Weiß, Kaltweiß, Rot, Orange, Gelb, Grün, Türkis, Blau, Violett, Pink. Eine ausgeschaltete Lampe geht mit der Farbe an.
+
 ## 1.45.3 – 08.12.2026
 - Fehler behoben: Übernommene Tuya-Geräte (z. B. der Brunnen) verschwanden nach ein paar Minuten wieder und tauchten in der Gerätesuche erneut auf. HomePilot merkt sie sich jetzt dauerhaft, auch für die anderen Handys. Bereits übernommene Geräte mit Namen oder Raum werden automatisch wiederhergestellt.
 

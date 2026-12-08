@@ -551,10 +551,25 @@ private class IoBrokerClient(private val credentialStore: IoBrokerCredentialsSto
                     (candidate.substringAfterLast('.').contains("energy", true) || objects.optJSONObject(candidate)?.optJSONObject("common")?.optString("unit").orEmpty().let { it.equals("Wh", true) || it.equals("kWh", true) }) }
                 val unit = energy?.let { objects.optJSONObject(it)?.optJSONObject("common")?.optString("unit", "").orEmpty() }.orEmpty()
                 val hue = adapter == "hue.0"
-                candidates.add(DeviceItem(fallback, when { hue -> "Hue · ioBroker"; adapter == "tuya" -> "Tuya · ioBroker"; else -> "Shelly · ioBroker" },
-                    if (hue) "light" else "plug", false, "", id, power, true, room = "Nicht zugeordnet",
+                // Tuya-Licht (z. B. LED-Strip): Geschwister „work_mode“, „temp_value“ und ein RGB-Datenpunkt (role level.color.rgb).
+                fun siblingCommon(sibling: String) = objects.optJSONObject(sibling)?.optJSONObject("common")
+                fun siblingNamed(dpName: String) = if (adapter != "tuya") null else allIds.firstOrNull { candidate ->
+                    candidate.substringBeforeLast('.') == parent && siblingCommon(candidate)?.opt("name")?.toString()?.trim().equals(dpName, true)
+                }
+                val tuyaRgb = if (adapter != "tuya") null else allIds.firstOrNull { candidate ->
+                    candidate.substringBeforeLast('.') == parent && siblingCommon(candidate)?.optString("role") == "level.color.rgb"
+                }
+                val tuyaMode = tuyaRgb?.let { siblingNamed("work_mode") }
+                val tuyaTemp = tuyaRgb?.let { siblingNamed("temp_value") }
+                val tuyaTempCommon = tuyaTemp?.let { siblingCommon(it) }
+                val tuyaLight = tuyaRgb != null && tuyaMode != null
+                candidates.add(DeviceItem(fallback, when { hue -> "Hue · ioBroker"; tuyaLight -> "Tuya-Licht · ioBroker"; adapter == "tuya" -> "Tuya · ioBroker"; else -> "Shelly · ioBroker" },
+                    if (hue || tuyaLight) "light" else "plug", false, "", id, power, true, room = "Nicht zugeordnet",
+                    rgbId = if (tuyaLight) tuyaRgb else null, modeId = if (tuyaLight) tuyaMode else null,
+                    tempMin = tuyaTempCommon?.optDouble("min")?.takeIf { !it.isNaN() } ?: tuyaTemp?.let { 0.0 },
+                    tempMax = tuyaTempCommon?.optDouble("max")?.takeIf { !it.isNaN() } ?: tuyaTemp?.let { 1000.0 },
                     brightnessId = if (hue) related("bri", "brightness", "level", "dim") else null,
-                    colorTempId = if (hue) related("ct", "colortemperature", "color_temperature", "temperature") else null,
+                    colorTempId = if (hue) related("ct", "colortemperature", "color_temperature", "temperature") else if (tuyaLight) tuyaTemp else null,
                     hueId = if (hue) related("hue", "colorhue") else null, saturationId = if (hue) related("sat", "saturation") else null,
                     energyId = energy, energyUnit = unit))
             }
@@ -641,6 +656,10 @@ private class IoBrokerClient(private val credentialStore: IoBrokerCredentialsSto
         setAnyState(id, value, "Befehl gesendet", "Befehl fehlgeschlagen", callback)
     }
 
+    fun setTextState(baseUrl: String, id: String, value: String, callback: (Boolean, String) -> Unit) {
+        setAnyState(id, value, "Lichtfarbe gespeichert", "Lichtfarbe konnte nicht gesetzt werden", callback)
+    }
+
     fun setNumericState(baseUrl: String, id: String, value: Double, callback: (Boolean, String) -> Unit) {
         setAnyState(id, value, "Lichteinstellung gespeichert", "Lichtwert konnte nicht gesetzt werden", callback)
     }
@@ -717,8 +736,19 @@ private data class DeviceItem(
     val currentColorMode: String? = null,
     val energyId: String? = null,
     val energyUnit: String? = null,
-    val energyValue: Double? = null
+    val energyValue: Double? = null,
+    /** Tuya-Licht (seit 1.46.0): RGB-Datenpunkt („24-rgb“, #rrggbb), Modus (work_mode white/colour) und Bereich des Weißtons. */
+    val rgbId: String? = null,
+    val modeId: String? = null,
+    val tempMin: Double? = null,
+    val tempMax: Double? = null,
+    val currentRgb: String? = null
 )
+
+/** Schreibt Text-Datenpunkte (Tuya-Farbe/Modus) über die aktuelle ioBroker-Verbindung; wird in HomePilotApp gesetzt. */
+private object LightTextWriter {
+    var write: (String, String) -> Unit = { _, _ -> }
+}
 
 @Composable
 private fun HomePilotApp() {
@@ -1111,6 +1141,8 @@ private fun HomePilotApp() {
             }
         }
     }
+
+    LightTextWriter.write = { id, value -> ioClient.setTextState(serverUrl, id, value) { _, message -> connectionStatus = message } }
 
     /** Ergänzt übernommene Tuya-Geräte nach jedem Verbindungsaufbau (die Shelly-Suche leert die Geräteliste). */
     fun restoreImportedDevices() {
@@ -4065,7 +4097,7 @@ private fun DeviceItemCard(
             Switch(checked = item.initialOn, enabled = item.writable && item.stateId != null, onCheckedChange = { onToggle(item, it) })
         }
         if (item.powerWatts != null) Text("Leistung: " + String.format(java.util.Locale.GERMANY, "%.1f W", item.powerWatts), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-        if (item.kind == "light" && (item.brightnessId != null || item.colorTempId != null || item.hueId != null)) {
+        if (item.kind == "light" && (item.brightnessId != null || item.colorTempId != null || item.hueId != null || item.rgbId != null)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = { expanded = !expanded }) {
                     Text(if (expanded) "Einklappen" else "Erweitern")
@@ -4447,6 +4479,7 @@ private val lightColorPresets = listOf(
  * Kelvin, sonst nach Farbton; kaum gesättigte Farben gelten als Weiß. Null, solange nichts geladen ist.
  */
 private fun currentLightColorPreset(item: DeviceItem, presets: List<LightColorPreset>): LightColorPreset? {
+    if (item.rgbId != null) return currentTuyaColorPreset(item, presets)
     val whites = presets.filter { it.kelvin != null }
     val colors = presets.filter { it.hueDegrees != null }
     val mired = item.currentColorTemp
@@ -4465,14 +4498,48 @@ private fun currentLightColorPreset(item: DeviceItem, presets: List<LightColorPr
     }
 }
 
+/** Tuya: Weißmodus nach Weißton-Anteil (0 = warm), Farbmodus nach Farbton des RGB-Werts. */
+private fun currentTuyaColorPreset(item: DeviceItem, presets: List<LightColorPreset>): LightColorPreset? {
+    val whites = presets.filter { it.kelvin != null }
+    val colors = presets.filter { it.hueDegrees != null }
+    return when (item.currentColorMode) {
+        "white" -> {
+            val min = item.tempMin; val max = item.tempMax; val value = item.currentColorTemp
+            if (min == null || max == null || value == null || max <= min) whites.firstOrNull { it.name == "Weiß" }
+            else {
+                val frac = (value - min) / (max - min)
+                val name = when { frac < 0.33 -> "Warmweiß"; frac < 0.67 -> "Weiß"; else -> "Kaltweiß" }
+                whites.firstOrNull { it.name == name }
+            }
+        }
+        "colour" -> {
+            val hex = item.currentRgb?.trim()?.removePrefix("#") ?: return null
+            val rgb = hex.toLongOrNull(16)?.toInt() ?: return null
+            val hsv = FloatArray(3)
+            android.graphics.Color.colorToHSV(rgb or 0xFF000000.toInt(), hsv)
+            colors.minByOrNull { p -> kotlin.math.abs(((p.hueDegrees!! - hsv[0]) % 360.0 + 540.0) % 360.0 - 180.0) }
+        }
+        else -> null
+    }
+}
+
+/** Tuya-Weißton für die Weiß-Voreinstellungen: 0 = warm, Maximum = kalt (Tuya-Standard). */
+private fun tuyaTempFor(preset: LightColorPreset, min: Double, max: Double): Double = when (preset.name) {
+    "Warmweiß" -> min
+    "Kaltweiß" -> max
+    else -> min + (max - min) / 2.0
+}
+
 @Composable
 private fun LightColorPresetMenu(
     item: DeviceItem, enabled: Boolean,
     onToggle: (DeviceItem, Boolean) -> Unit,
     onSetNumeric: (DeviceItem, String, Double) -> Unit
 ) {
+    val tuya = item.rgbId != null && item.modeId != null
     val presets = lightColorPresets.filter { p ->
-        (p.kelvin != null && item.colorTempId != null) || (p.hueDegrees != null && item.hueId != null && item.saturationId != null)
+        if (tuya) p.hueDegrees != null || p.name == "Weiß" || (p.kelvin != null && item.colorTempId != null)
+        else (p.kelvin != null && item.colorTempId != null) || (p.hueDegrees != null && item.hueId != null && item.saturationId != null)
     }
     if (presets.isEmpty()) return
     var expanded by remember(item.stateId) { mutableStateOf(false) }
@@ -4499,6 +4566,21 @@ private fun LightColorPresetMenu(
                         picked = preset
                         // Wie bei Alexa: eine ausgeschaltete Lampe wird mit der Farbe eingeschaltet.
                         if (!item.initialOn) onToggle(item, true)
+                        if (tuya) {
+                            val modeId = item.modeId!!
+                            val rgbId = item.rgbId!!
+                            if (preset.kelvin != null) {
+                                LightTextWriter.write(modeId, "white")
+                                val temp = item.colorTempId
+                                val min = item.tempMin; val max = item.tempMax
+                                if (temp != null && min != null && max != null) onSetNumeric(item, temp, tuyaTempFor(preset, min, max))
+                            } else if (preset.hueDegrees != null) {
+                                LightTextWriter.write(modeId, "colour")
+                                val argb = android.graphics.Color.HSVToColor(floatArrayOf(preset.hueDegrees.toFloat(), 1f, 1f))
+                                LightTextWriter.write(rgbId, String.format("#%06x", argb and 0xFFFFFF))
+                            }
+                            return@DropdownMenuItem
+                        }
                         val ct = item.colorTempId
                         val hue = item.hueId
                         val sat = item.saturationId
@@ -4927,6 +5009,7 @@ private fun writeHiddenItems(items: List<DeviceItem>): String {
         obj.put("powerId", item.powerId); obj.put("writable", item.writable); obj.put("powerWatts", item.powerWatts); obj.put("room", item.room)
         obj.put("energyId", item.energyId); obj.put("energyUnit", item.energyUnit); obj.put("energyValue", item.energyValue)
         obj.put("brightnessId", item.brightnessId); obj.put("colorTempId", item.colorTempId); obj.put("hueId", item.hueId); obj.put("saturationId", item.saturationId)
+        obj.put("rgbId", item.rgbId); obj.put("modeId", item.modeId); obj.put("tempMin", item.tempMin); obj.put("tempMax", item.tempMax)
         array.put(obj)
     }
     return array.toString()
@@ -4939,7 +5022,11 @@ private fun readHiddenItems(raw: String?): List<DeviceItem> = try {
         DeviceItem(o.optString("name"), o.optString("subtitle"), o.optString("kind", "plug"), o.optBoolean("initialOn"), o.optString("detail"), o.optString("stateId").takeIf { it.isNotBlank() && it != "null" }, o.optString("powerId").takeIf { it.isNotBlank() && it != "null" }, o.optBoolean("writable", true), if (o.has("powerWatts") && !o.isNull("powerWatts")) o.optDouble("powerWatts") else null, o.optString("room", "Nicht zugeordnet"), o.optString("brightnessId").takeIf { it.isNotBlank() && it != "null" }, o.optString("colorTempId").takeIf { it.isNotBlank() && it != "null" }, o.optString("hueId").takeIf { it.isNotBlank() && it != "null" }, o.optString("saturationId").takeIf { it.isNotBlank() && it != "null" },
             energyId = o.optString("energyId").takeIf { it.isNotBlank() && it != "null" },
             energyUnit = o.optString("energyUnit").takeIf { it.isNotBlank() && it != "null" },
-            energyValue = if (o.has("energyValue") && !o.isNull("energyValue")) o.optDouble("energyValue") else null)
+            energyValue = if (o.has("energyValue") && !o.isNull("energyValue")) o.optDouble("energyValue") else null,
+            rgbId = o.optString("rgbId").takeIf { it.isNotBlank() && it != "null" },
+            modeId = o.optString("modeId").takeIf { it.isNotBlank() && it != "null" },
+            tempMin = if (o.has("tempMin") && !o.isNull("tempMin")) o.optDouble("tempMin") else null,
+            tempMax = if (o.has("tempMax") && !o.isNull("tempMax")) o.optDouble("tempMax") else null)
     }
 } catch (_: Exception) { emptyList() }
 
@@ -4995,6 +5082,14 @@ private fun refreshStates(client: IoBrokerClient, url: String, devices: MutableL
         val saturationId = item.saturationId
         if (saturationId != null) client.getNumericState(url, saturationId) { value ->
             if (value != null) updateNumericDeviceValue(devices, lights, id, "saturation", value)
+        }
+        val rgbId = item.rgbId
+        if (rgbId != null) client.getTextState(url, rgbId) { value ->
+            if (value != null) updateDeviceMeasurement(devices, lights, id) { it.copy(currentRgb = value) }
+        }
+        val modeId = item.modeId
+        if (modeId != null) client.getTextState(url, modeId) { mode ->
+            if (mode != null) updateDeviceMeasurement(devices, lights, id) { it.copy(currentColorMode = mode.trim().lowercase()) }
         }
         if (id.startsWith("hue.0.") && (item.colorTempId != null || hueId != null)) client.getTextState(url, "${id.substringBeforeLast('.')}.colormode") { mode ->
             if (mode != null) updateDeviceMeasurement(devices, lights, id) { it.copy(currentColorMode = mode.trim().lowercase()) }
