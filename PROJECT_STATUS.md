@@ -57,6 +57,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 ### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
 
+- FRITZ!Box-Seite: Schalter „Gäste-WLAN“ (`tr-064.0.states.wlanGuest`, zeigt auch, wenn die FRITZ!Box es selbst abschaltet) und QR-Code zum Verbinden in der App (Passwort aus `tr-064.0.states.wlanGuestPassword`; WLAN-Name einmal in HomePilot eintragen, falls der Adapter ihn nicht liefert). Nutzer 08.12.2026: QR soll in die App, nicht nur auf dem FRITZ!Box-Infoblatt.
 - Fehlerkorrektur Push-Dienst: VPN (WireGuard der FRITZ!Box, Adresse 192.168.178.x) darf nicht als „zu Hause“ gelten. Heimnetz nur am echten WLAN prüfen (Netzwerk mit `TRANSPORT_WIFI` ohne `TRANSPORT_VPN`, Adressen der WLAN-Schnittstelle), sonst kommt die Waschmaschinen-Nachricht im fremden WLAN mit VPN fälschlich als „Heimkommen“. Kein Wasseralarm über VPN (Nutzer 08.12.2026: WireGuard ist nicht dauerhaft an).
 
 ## 4. Funktionsumfang
