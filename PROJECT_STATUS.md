@@ -57,7 +57,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 ### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
 
-- **Ausdrücklich freigegebene Updater-Änderung (Nutzer 08.12.2026, nur diese):** Schalter „Beim App-Start nach Updates suchen“ in `GithubUpdateCard` auf die kleinere App-Größe umstellen (unqualifiziertes `Switch` statt `androidx.compose.material3.Switch`). Sonst nichts am Updater ändern.
+- Schalter „Beim App-Start nach Updates suchen“ in `GithubUpdateCard` auf die kleinere App-Größe umstellen (unqualifiziertes `Switch`; reine Designänderung, siehe Abschnitt 5).
 
 ## 4. Funktionsumfang
 
@@ -123,7 +123,9 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 **Der HomePilot-Updater darf niemals verändert werden**, auch nicht nebenbei bei Feature-Arbeiten, Fehlerkorrekturen oder Aufräumarbeiten. Nur eine ausdrückliche, konkrete Nutzeranweisung, die genau die gewünschte Updater-Änderung benennt, hebt die Sperre auf.
 
-Geschützt sind: Updateprüfung und Versionsvergleich, GitHub-Abruf, APK-Download und Paketprüfung, Installer-Übergabe (Intent, MIME-Type, FileProvider, URI, Flags, ClipData), Manifest-Berechtigungen, Signierung/Keystore, Update-Oberfläche und Startup-Hinweis sowie die Release-Logik in `android.yml`.
+Geschützt sind: Updateprüfung und Versionsvergleich, GitHub-Abruf, APK-Download und Paketprüfung, Installer-Übergabe (Intent, MIME-Type, FileProvider, URI, Flags, ClipData), Manifest-Berechtigungen, Signierung/Keystore, die Abläufe der Update-Oberfläche und des Startup-Hinweises (wann geprüft, geladen, installiert, hingewiesen wird) sowie die Release-Logik in `android.yml`.
+
+**Ausnahme Design (Nutzerfreigabe 08.12.2026, dauerhaft):** Rein optische Änderungen an Update-Kachel und Startup-Hinweis – Farben, Größen, Abstände, Texte, Anordnung, Schalter-/Knopfgröße – sind ohne gesonderte Freigabe erlaubt, solange Update-Code und Update-Vorgang (Prüfung, Download, Installation, Zeitpunkte, Auslöser) unverändert bleiben. Im Zweifel gilt die Sperre.
 
 **Geräte-getesteter Referenzstand: 1.30.2 / 193.** `ACTION_VIEW` + `application/vnd.android.package-archive` + FileProvider + `FLAG_GRANT_READ_URI_PERMISSION` + `FLAG_ACTIVITY_NEW_TASK` + `ClipData` und **`REQUEST_INSTALL_PACKAGES` im Manifest** (identisch mit KlimaPilot). Ohne die Berechtigung öffnet „Update laden“ keinen Installationsdialog – sie darf auch bei einer Play-Protect-Warnung nicht entfernt werden.
 
