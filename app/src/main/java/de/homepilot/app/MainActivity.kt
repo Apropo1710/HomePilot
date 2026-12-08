@@ -793,6 +793,16 @@ private fun HomePilotApp() {
     var deviceKinds by remember { mutableStateOf(readStringMap(prefs.getString("deviceKinds", "{}"))) }
     var hiddenIds by remember { mutableStateOf(prefs.getStringSet("hiddenDevices", emptySet())?.toSet() ?: emptySet()) }
     var importedLightIds by remember { mutableStateOf(prefs.getStringSet("importedLights", emptySet())?.toSet() ?: emptySet()) }
+    // Übernommene Tuya-Geräte (seit 1.45.3). Vorher wurden sie nirgends gemerkt und verschwanden beim nächsten
+    // Verbindungsaufbau wieder. Einmalige Übernahme: Tuya-IDs, die schon einen Namen oder Raum haben.
+    var importedDeviceIds by remember {
+        mutableStateOf(prefs.getStringSet("importedDevices", null)?.toSet() ?: run {
+            val known = (readStringMap(prefs.getString("deviceNames", null)).keys + readStringMap(prefs.getString("deviceRooms", null)).keys)
+                .filter { it.startsWith("tuya.") }.toSet()
+            prefs.edit().putStringSet("importedDevices", known).apply()
+            known
+        })
+    }
     // Gäste-WLAN (seit 1.45.1 in der gemeinsamen Einrichtung; übernimmt einmalig die Werte aus 1.45.0 je Handy).
     var guestWifiSsid by remember { mutableStateOf(prefs.getString("fritzGuestSsid", "").orEmpty()) }
     var guestWifiPassword by remember { mutableStateOf(prefs.getString("fritzGuestPassword", "").orEmpty()) }
@@ -1081,6 +1091,7 @@ private fun HomePilotApp() {
         deviceKinds = deviceKinds,
         hiddenDeviceItems = hiddenIds + hiddenItems.mapNotNull { it.stateId },
         importedLights = importedLightIds,
+        importedDevices = importedDeviceIds,
         guestWifiSsid = guestWifiSsid,
         guestWifiPassword = guestWifiPassword
     )
@@ -1095,6 +1106,22 @@ private fun HomePilotApp() {
             }
             if (missing.isNotEmpty()) {
                 lights.addAll(missing)
+                applyCustomConfig()
+                refreshStates(ioClient, serverUrl, devices, lights)
+            }
+        }
+    }
+
+    /** Ergänzt übernommene Tuya-Geräte nach jedem Verbindungsaufbau (die Shelly-Suche leert die Geräteliste). */
+    fun restoreImportedDevices() {
+        if (!connected || importedDeviceIds.none { it.startsWith("tuya.") }) return
+        ioClient.discoverSwitches(serverUrl, "tuya") { found, err ->
+            if (err != null) return@discoverSwitches
+            val missing = found.filter { item ->
+                item.stateId in importedDeviceIds && item.stateId !in hiddenIds && devices.none { it.stateId == item.stateId }
+            }
+            if (missing.isNotEmpty()) {
+                devices.addAll(missing)
                 applyCustomConfig()
                 refreshStates(ioClient, serverUrl, devices, lights)
             }
@@ -1118,6 +1145,8 @@ private fun HomePilotApp() {
         // Übernommene Lampen werden nur ergänzt: Entfernen läuft in HomePilot über das Ausblenden.
         val newLights = shared.importedLights - importedLightIds
         importedLightIds = importedLightIds + shared.importedLights
+        val newDevices = shared.importedDevices - importedDeviceIds
+        importedDeviceIds = importedDeviceIds + shared.importedDevices
         // Ältere Stände ohne Gäste-WLAN überschreiben einen lokal vorhandenen Wert nicht.
         if (shared.guestWifiSsid.isNotBlank() || guestWifiSsid.isBlank()) {
             guestWifiSsid = shared.guestWifiSsid
@@ -1129,6 +1158,7 @@ private fun HomePilotApp() {
             .putStringSet("hiddenDevices", hiddenIds)
             .putString("hiddenDeviceItems", writeHiddenItems(hiddenItems))
             .putStringSet("importedLights", importedLightIds)
+            .putStringSet("importedDevices", importedDeviceIds)
             .putString("rooms", rooms.joinToString("|"))
             .putString("deviceNames", JSONObject(customNames as Map<*, *>).toString())
             .putString("deviceRooms", JSONObject(deviceRooms as Map<*, *>).toString())
@@ -1137,6 +1167,7 @@ private fun HomePilotApp() {
         applyCustomConfig()
         sharedConfigLoaded = true
         if (newLights.isNotEmpty()) restoreImportedLights()
+        if (newDevices.isNotEmpty()) restoreImportedDevices()
     }
 
     fun syncConfigWithIoBroker() {
@@ -1148,7 +1179,7 @@ private fun HomePilotApp() {
             deviceKinds = deviceKinds,
             hiddenDeviceItems = hiddenIds + hiddenItems.mapNotNull { it.stateId },
             importedLights = importedLightIds
-        )
+        ).copy(importedDevices = importedDeviceIds)
         ioClient.ensureJsonState(HomePilotIoBrokerIds.CONFIG, "HomePilot shared configuration", initial.toJson()) { json, _, error ->
             val remote = json?.let { HomePilotSharedConfig.fromJson(it) }
             if (error != null || remote == null) {
@@ -1159,7 +1190,7 @@ private fun HomePilotApp() {
                 docStore.config()?.let { merged ->
                     applySharedToUi(merged)
                     // Lokal bekannte, im ioBroker-Stand fehlende Lampen werden direkt ergänzt.
-                    if (!merged.importedLights.containsAll(importedLightIds)) {
+                    if (!merged.importedLights.containsAll(importedLightIds) || !merged.importedDevices.containsAll(importedDeviceIds)) {
                         val next = currentSharedConfig(merged.revision + 1L, System.currentTimeMillis())
                         if (docStore.putLocalConfig(next)) {
                             sharedConfigRevision = next.revision
@@ -1325,6 +1356,7 @@ private fun HomePilotApp() {
                         }
                         applyCustomConfig()
                         refreshStates(ioClient, serverUrl, devices, lights)
+                        restoreImportedDevices()
                     } else connectionStatus = "$connectionStatus · Shelly-Objektabfrage fehlgeschlagen: $err"
                 }
                 ioClient.discoverSwitches(serverUrl, "tuya") { tuyaFound, tuyaErr ->
@@ -1937,6 +1969,8 @@ private fun HomePilotApp() {
                                     customNames = customNames.toMutableMap().apply { put(id, chosenName) }
                                     if (devices.none { it.stateId == id }) devices.add(item.copy(name = chosenName, room = room))
                                 }
+                                importedDeviceIds = importedDeviceIds + chosen.mapNotNull { it.stateId }
+                                prefs.edit().putStringSet("importedDevices", importedDeviceIds).apply()
                                 persistDeviceRooms()
                                 persistNames()
                                 applyCustomConfig()

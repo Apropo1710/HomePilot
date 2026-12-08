@@ -17,7 +17,7 @@
 
 # HomePilot – verbindlicher Projektstatus
 
-**Letzter Abgleich:** 08.12.2026 (Version 1.45.2)
+**Letzter Abgleich:** 08.12.2026 (Version 1.45.3)
 **Repository:** https://github.com/Apropo1710/HomePilot
 
 Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches, Builds, Tests, Regeln, offene Punkte); es gibt keine weitere Statusdatei. Die README dient als Einstieg. Der aktuelle Code auf GitHub bleibt maßgeblich; diese Datei ersetzt nicht das Lesen des Codes.
@@ -173,6 +173,7 @@ Arbeitsweise:
 
 - **05.12.2026 – 1.39.1:** X20+-Wartungs-Reset: Zeile zeigt „wird zurückgesetzt …“, App liest die Verschleißwerte danach dreimal im Abstand von 3 s aus ioBroker (`loadMaintenance`, keine Roboterabfrage); der Adapter 0.1.93 liest das Teil direkt nach dem Reset einmal nach. Anlass: Filter-Reset zeigte die 100 % erst nach bis zu 10 Minuten (Nutzer 05.12.2026).
 - **05.12.2026 – 1.39.0:** X20+-Wartungskarte: Zeile „Selbstreinigung der Station“ mit „Letzte: heute/gestern/vor N Tagen“ (`x20PlusSelfCleanAgo`, aus `status.lastStationSelfClean`, im 30-s-Lesezyklus aus ioBroker, keine Roboterabfrage) und Knopf „Starten“ (nur in `X20_PLUS_DOCKED_STATES` 6/8/13, Bestätigungsdialog mit den Schritten aus der Xiaomi-App, Rückmeldung grün bei Status 30, Rückmeldung in der Wartungskarte statt in der Steuerung); Statustext 30 „Selbstreinigung der Station“. Benötigt Roidmi-Adapter 0.1.92.
+- **08.12.2026 – 1.45.3:** Fehler: Tuya-Geräte wurden beim Übernehmen nur mit Name/Raum gespeichert, nicht als übernommen; jeder Verbindungsaufbau (Shelly-Suche leert `devices`) entfernte sie, seit 1.44.2 (Trennen nach 1 Minute) also nach wenigen Minuten. Jetzt `importedDevices` in Prefs und gemeinsamer Einrichtung (`HomePilotSharedConfig.importedDevices`, optional), `restoreImportedDevices()` nach jeder Shelly-Suche und bei neuem Stand von anderen Handys. Einmalige Übernahme: Tuya-IDs mit Namen oder Raum gelten als übernommen. Vom Nutzer am Gerät gemeldet (Brunnen), Korrektur nur CI.
 - **08.12.2026 – 1.45.2:** Seiten öffnen oben (Scroll-Position je `selectedTab`/`selectedRoom` statt einer gemeinsamen). Tuya-Gerätesuche: Namen von den Geräte-Objekten (`getObjectView system/device`, nur Tuya; Shelly/Hue unverändert), nur numerische DP-IDs (keine Adapter-Einstellungen wie `noLocalConnection`), bei mehreren Schaltern je Gerät „Gerät · DP-Name“. Die Suche findet nur, was der Tuya-Adapter kennt. Anrufmonitor beim Nutzer am Gerät bestätigt (`ringing` true, Anruf in der Anrufliste). Nur CI, nicht am Gerät bestätigt.
 - **08.12.2026 – 1.45.1:** Zugangsdaten Gäste-WLAN in Admin-Einstellungen „FRITZ!Box“ und gemeinsamer Einrichtung (für alle Handys). Nur CI, nicht am Gerät bestätigt.
 - **08.12.2026 – 1.45.0:** Gäste-WLAN-Schalter mit QR-Code auf der FRITZ!Box-Seite; Push-Dienst wertet VPN nicht mehr als Heimnetz. `BitMatrix.toBitmap` jetzt `internal`. Nur CI, nicht am Gerät bestätigt.
