@@ -57,7 +57,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 ### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
 
-- (leer – mit 1.42.0 umgesetzt)
+- Schiebeschalter (`Switch`) appweit etwas kleiner machen (Nutzerwunsch 08.12.2026).
 
 ## 4. Funktionsumfang
 
