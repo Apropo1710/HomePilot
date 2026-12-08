@@ -58,6 +58,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 ### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
 
 - Schiebeschalter (`Switch`) appweit etwas kleiner machen (Nutzerwunsch 08.12.2026).
+- FRITZ!Box-Anrufliste (Nutzerwunsch 08.12.2026): kein eigener Scrollbereich in der Kachel, alle Anrufe der Adapterliste direkt untereinander; Zeilen nicht mehr abschneiden (Nummer und „ausgehend · Dauer“ dürfen umbrechen, „Dauer“ kürzer als „3:12 Min.“).
 - Push-Nachrichten → „Einrichtung“ allgemein statt ToDo-bezogen (Nutzerwunsch 08.12.2026): Benachrichtigungen erlaubt; eine Zeile „Kanäle“ prüft alle Kanäle der eingeschalteten Arten (nennt ausgeschaltete, z. B. „Aus: Wasseralarm“, neue Arten automatisch dabei); neue Zeile „Hintergrunddienst“ (läuft / verbunden / nicht im WLAN zu Hause); Pünktlich, Akku, Autostart mit allgemeinem Text; Test als allgemeine Test-Nachricht („Jetzt“, „In 1 Minute“). Nur kurze Statuszeilen statt Sätzen, Ausnahme Autostart.
 
 ## 4. Funktionsumfang
