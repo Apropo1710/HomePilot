@@ -19,7 +19,9 @@ internal class IoBrokerSocket(
     private val address: String,
     private val query: String = "",
     private val username: String = "",
-    private val password: String = ""
+    private val password: String = "",
+    /** Längste Wartezeit zwischen Wiederverbindungsversuchen (Hintergrunddienst: länger, spart Akku). */
+    private val maxReconnectDelayMs: Long = 10_000L
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val client = OkHttpClient.Builder()
@@ -160,7 +162,7 @@ internal class IoBrokerSocket(
         else notifyHandlers("connect_error", arrayOf(message))
         if (!stopped) {
             val wait = reconnectDelay
-            reconnectDelay = (reconnectDelay * 2).coerceAtMost(10_000L)
+            reconnectDelay = (reconnectDelay * 2).coerceAtMost(maxReconnectDelayMs)
             main.postDelayed({ if (!stopped && !isConnected) openSocket() }, wait)
         }
     }

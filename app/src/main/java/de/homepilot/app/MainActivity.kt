@@ -624,29 +624,20 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        ensureWaterNotificationChannel()
+        HomePilotNotify.ensureChannels(this)
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7301)
         }
         TodoStore.init(this)
         TodoReminders.rescheduleAll(this)
         TodoReminders.handleLaunchIntent(this, intent)
+        HomePilotPushService.sync(this)
         setContent { HomePilotApp() }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         TodoReminders.handleLaunchIntent(this, intent)
-    }
-
-    private fun ensureWaterNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel("homepilot_water_alarm", "HomePilot Wasseralarm", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Sofortige Warnung bei erkanntem Wasser"
-                enableVibration(true)
-            }
-            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
-        }
     }
 }
 
@@ -694,27 +685,6 @@ private data class DeviceItem(
     val energyUnit: String? = null,
     val energyValue: Double? = null
 )
-
-private fun postWaterAlarmNotification(context: Context) {
-    if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
-    val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager.getNotificationChannel("homepilot_water_alarm") == null) {
-        manager.createNotificationChannel(NotificationChannel("homepilot_water_alarm", "HomePilot Wasseralarm", NotificationManager.IMPORTANCE_HIGH))
-    }
-    val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        Notification.Builder(context, "homepilot_water_alarm")
-    } else {
-        @Suppress("DEPRECATION")
-        Notification.Builder(context)
-    }.setSmallIcon(android.R.drawable.ic_dialog_alert)
-        .setContentTitle("HomePilot: Wasseralarm!")
-        .setContentText("Der Wassermelder Küche hat Wasser erkannt.")
-        .setStyle(Notification.BigTextStyle().bigText("Der Shelly Flood in der Küche meldet Wasser. Bitte sofort prüfen."))
-        .setCategory(Notification.CATEGORY_ALARM)
-        .setAutoCancel(true)
-        .build()
-    manager.notify(7302, notification)
-}
 
 @Composable
 private fun HomePilotApp() {

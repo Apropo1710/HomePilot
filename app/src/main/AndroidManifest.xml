@@ -11,6 +11,9 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Seit 1.43.0: Hintergrunddienst für Push-Nachrichten (Wassermelder, Haushaltsgeräte). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <!-- Cleartext-Verbindungen werden für die lokale ioBroker-WebSocket-Adresse ws:// benötigt. -->
     <application
         android:usesCleartextTraffic="true"
@@ -32,6 +35,14 @@
             </intent-filter>
         </activity>
         <receiver android:name=".TodoReminderReceiver" android:exported="false" />
+        <service
+            android:name=".HomePilotPushService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Hält im Heim-WLAN eine Verbindung zum lokalen ioBroker, um Wasseralarm und fertige Haushaltsgeräte sofort zu melden." />
+        </service>
         <receiver android:name=".TodoRescheduleReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

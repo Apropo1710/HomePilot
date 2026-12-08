@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -638,6 +639,7 @@ internal object TodoReminders {
         )
 
     fun showNotification(context: Context, item: TodoItem) {
+        if (!PushSettings.allowed(context, PushType.TODO)) return
         if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         ensureChannel(context)
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -651,7 +653,9 @@ internal object TodoReminders {
         val summary = listOfNotNull(dueText, item.urgency.label, "Gemeinsam".takeIf { shared }).joinToString(" · ")
         val body = listOf(summary, item.description.trim()).filter { it.isNotBlank() }.joinToString("\n")
         val notification = Notification.Builder(context, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_popup_reminder)
+            .setSmallIcon(HomePilotNotify.SMALL_ICON)
+            .setLargeIcon(HomePilotNotify.largeIcon(context, HomePilotNotify.Badge.BELL))
+            .setColor(TodoBlue.toArgb())
             .setContentTitle("ToDo: ${item.title}")
             .setContentText(summary)
             .setStyle(Notification.BigTextStyle().bigText(body))
@@ -688,7 +692,8 @@ internal object TodoReminders {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         val time = LocalDateTime.now(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm:ss", Locale.GERMAN))
         manager.notify(7_398, Notification.Builder(context, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_popup_reminder)
+            .setSmallIcon(HomePilotNotify.SMALL_ICON)
+            .setLargeIcon(HomePilotNotify.largeIcon(context, HomePilotNotify.Badge.BELL))
             .setContentTitle("HomePilot: Test-Erinnerung")
             .setContentText("Erinnerungen funktionieren ($time).")
             .setCategory(Notification.CATEGORY_REMINDER)
@@ -733,6 +738,7 @@ class TodoRescheduleReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action in setOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED)) {
             TodoReminders.rescheduleAll(context)
+            HomePilotPushService.sync(context)
         }
     }
 }
@@ -1244,7 +1250,7 @@ internal fun TodoReminderHost() {
 }
 
 
-// ---------- Einstellungen → Erinnerungen ----------
+// ---------- Einstellungen → Push-Nachrichten ----------
 
 private data class ReminderCheck(val notificationsAllowed: Boolean, val channelEnabled: Boolean, val exactAlarms: Boolean, val batteryUnrestricted: Boolean)
 
@@ -1348,7 +1354,7 @@ private fun ReminderCheckRow(ok: Boolean?, title: String, detail: String, text: 
     }
 }
 
-/** Einstellungsbereich „Erinnerungen“: prüft, ob ToDo-Erinnerungen ankommen können, und öffnet die Systemeinstellungen. */
+/** Einstellungsbereich „Push-Nachrichten“ (bis 1.42 „Erinnerungen“): Schalter je Nachrichtenart, prüft außerdem, ob ToDo-Erinnerungen ankommen können, und öffnet die Systemeinstellungen. */
 @Composable
 internal fun TodoReminderSettingsSection(panel: Color, text: Color, expanded: Boolean, onToggle: () -> Unit) {
     val context = LocalContext.current
@@ -1363,11 +1369,20 @@ internal fun TodoReminderSettingsSection(panel: Color, text: Color, expanded: Bo
     }
     val autostartKey = remember { manufacturerKey() }
     val problems = listOf(check.notificationsAllowed, check.channelEnabled, check.exactAlarms, check.batteryUnrestricted).count { !it }
+    var pushRevision by remember { mutableStateOf(0) }
+    val master = remember(pushRevision) { PushSettings.master(context) }
     SettingsMenuSection(
-        panel, text, "Erinnerungen",
-        if (problems == 0) "ToDo-Erinnerungen: alles bereit" else "ToDo-Erinnerungen: $problems Einstellung${if (problems == 1) "" else "en"} prüfen",
+        panel, text, "Push-Nachrichten",
+        when {
+            !master -> "Alle Push-Nachrichten sind aus"
+            problems == 0 -> "Welche Nachrichten dieses Handy bekommt"
+            else -> "$problems Einstellung${if (problems == 1) "" else "en"} prüfen"
+        },
         Icons.Default.NotificationsActive, expanded, onToggle
     ) {
+        PushTypeSettings(text, pushRevision, expanded) { pushRevision++ }
+        HorizontalDivider()
+        Text("Einrichtung", color = text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
         ReminderCheckRow(check.notificationsAllowed, "Benachrichtigungen",
             if (check.notificationsAllowed) "HomePilot darf Benachrichtigungen anzeigen." else "Ohne diese Erlaubnis kommen keine Push-Erinnerungen.",
             text, if (check.notificationsAllowed) "Öffnen" else "Erlauben") { openNotificationSettings(context) }
@@ -1383,7 +1398,7 @@ internal fun TodoReminderSettingsSection(panel: Color, text: Color, expanded: Bo
         if (autostartKey.isNotBlank()) ReminderCheckRow(null, "Autostart",
             "Auf diesem Smartphone (${Build.MANUFACTURER}) muss „Autostart“ für HomePilot eingeschaltet sein, sonst kommen bei geschlossener App und nach einem Neustart keine Erinnerungen. Lässt sich nicht automatisch prüfen.",
             text, "Öffnen") { openAutostartSettings(context) }
-        Text("Test", color = text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        Text("Test (ToDo-Erinnerung)", color = text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(onClick = {
                 TodoReminders.sendTest(context, 0)
@@ -1396,4 +1411,45 @@ internal fun TodoReminderSettingsSection(panel: Color, text: Color, expanded: Bo
         }
         testInfo?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp) }
     }
+}
+
+
+/** Seit 1.43.0: Hauptschalter und Schalter je Nachrichtenart, nur für dieses Handy. */
+@Composable
+private fun PushTypeSettings(text: Color, revision: Int, expanded: Boolean, onChanged: () -> Unit) {
+    val context = LocalContext.current
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    // Geräteliste kommt vom Hintergrunddienst; bei offenem Bereich nachlesen.
+    var devices by remember { mutableStateOf(PushSettings.applianceDevices(context)) }
+    LaunchedEffect(expanded) {
+        while (expanded) { devices = PushSettings.applianceDevices(context); kotlinx.coroutines.delay(2_000) }
+    }
+    val master = remember(revision) { PushSettings.master(context) }
+    @Composable
+    fun SwitchRow(title: String, subtitle: String?, checked: Boolean, enabled: Boolean = true, indent: Boolean = false, onChange: (Boolean) -> Unit) {
+        Row(Modifier.fillMaxWidth().padding(start = if (indent) 16.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, color = if (enabled) text else muted, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                if (subtitle != null) Text(subtitle, color = muted, fontSize = 11.sp)
+            }
+            Switch(checked = checked, enabled = enabled, onCheckedChange = { onChange(it); onChanged() })
+        }
+    }
+    SwitchRow("Push-Nachrichten auf diesem Handy", "Hauptschalter. Gilt nur für dieses Handy.", master) { PushSettings.setMaster(context, it) }
+    PushType.entries.forEach { type ->
+        val on = remember(revision) { PushSettings.typeOn(context, type) }
+        SwitchRow(type.label, type.description, on, enabled = master) { PushSettings.setType(context, type, it) }
+        if (type == PushType.WATER && master && !on) Text("Achtung: Ohne diese Nachricht erfährst du von Wasser in der Küche nur, wenn du HomePilot öffnest.", color = Color(0xFFD62828), fontSize = 11.sp)
+        if (type == PushType.APPLIANCE && master && on) {
+            val atHome = remember(revision) { PushSettings.applianceAtHome(context) }
+            SwitchRow("Auch wenn ich zu Hause bin", "Aus: nur eine Nachricht beim Heimkommen, wenn in der Zwischenzeit etwas fertig wurde.", atHome, indent = true) { PushSettings.setApplianceAtHome(context, it) }
+            if (devices.isEmpty()) Text("Noch keine Geräte gefunden. Sie erscheinen, sobald dieses Handy im WLAN zu Hause mit ioBroker verbunden ist (Adapter device-reminder).", color = muted, fontSize = 11.sp, modifier = Modifier.padding(start = 16.dp))
+            devices.forEach { name ->
+                val deviceOn = remember(revision, name) { PushSettings.deviceOn(context, name) }
+                SwitchRow(name, null, deviceOn, indent = true) { PushSettings.setDeviceOn(context, name, it) }
+            }
+        }
+    }
+    if (master && (PushSettings.typeOn(context, PushType.WATER) || PushSettings.typeOn(context, PushType.APPLIANCE)))
+        Text("Dafür läuft HomePilot im Hintergrund mit einer kleinen dauerhaften Anzeige. Nachrichten kommen nur, solange das Handy im WLAN zu Hause ist.", color = muted, fontSize = 11.sp)
 }

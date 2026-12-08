@@ -2,6 +2,13 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.43.0 – 08.12.2026
+- Neuer Bereich „Push-Nachrichten“ in den Einstellungen (ersetzt „Erinnerungen“). Mit einem Hauptschalter und einem Schalter pro Art: ToDo-Erinnerungen, Wassermelder, Waschmaschine & Co. Das gilt nur für dieses Handy.
+- Waschmaschine & Co.: Wenn ein Gerät aus dem Device-Reminder fertig wird, während du weg bist, kommt beim Heimkommen ins WLAN genau eine Nachricht, auch wenn mehrere Wäschen fertig sind. Mit „Auch wenn ich zu Hause bin“ kommt sie sofort. Jedes Gerät lässt sich einzeln abschalten.
+- Wassermelder: Die Nachricht kommt jetzt auch, wenn HomePilot geschlossen ist, solange du im WLAN zu Hause bist.
+- Dafür läuft HomePilot im Hintergrund und zeigt eine kleine dauerhafte Anzeige. Sind Wassermelder und Waschmaschine ausgeschaltet, läuft nichts im Hintergrund.
+- Neue Icons für Nachrichten: das HomePilot-Haus in der Statusleiste, in der Nachricht das Logo mit Glocke (ToDo), Tropfen (Wasser) oder Waschmaschine.
+
 ## 1.42.0 – 08.12.2026
 - Neue Kachel „FRITZ!Box“ auf der Startseite. Dahinter die Anrufliste: neueste Anrufe oben, im Fenster etwa die letzten 10, ältere per Scrollen. Neue verpasste Anrufe sind rot umrandet und mit „NEU“ markiert, die Kachel zählt sie. „Neu“ gilt pro Handy: Sobald du die Anrufliste geöffnet hast, sind sie gesehen.
 - FRITZ!Box neu starten: Knopf auf der FRITZ!Box-Seite, mit Sicherheitsfrage vorher.
