@@ -468,6 +468,26 @@ private class IoBrokerClient(private val credentialStore: IoBrokerCredentialsSto
     fun objectQueryDiagnostic(adapter: String): String = objectQueryDiagnostics[adapter] ?: "$adapter: noch keine Antwort"
 
     fun discoverSwitches(baseUrl: String, adapter: String, callback: (List<DeviceItem>, String?) -> Unit) {
+        if (adapter != "tuya") { discoverSwitchesWith(baseUrl, adapter, emptyMap(), callback); return }
+        // Seit 1.45.2: Tuya-Gerätenamen („Brunnen“) stehen am Geräte-Objekt, nicht an den Datenpunkten.
+        val client = try { requireSocket() } catch (e: Exception) { callback(emptyList(), e.message); return }
+        client.emit("getObjectView", "system", "device", JSONObject().put("startkey", "$adapter.").put("endkey", "$adapter.\u9999"), IoBrokerAck { args ->
+            val (devices, _) = decodeObjectsReply(args)
+            val names = HashMap<String, String>()
+            if (devices != null) {
+                val keys = devices.keys()
+                while (keys.hasNext()) {
+                    val id = keys.next().toString()
+                    val raw = devices.optJSONObject(id)?.optJSONObject("common")?.opt("name")
+                    val v = when (raw) { is JSONObject -> raw.optString("de").ifBlank { raw.optString("en") }; else -> raw?.toString().orEmpty() }.trim()
+                    if (v.isNotBlank()) names[id] = v
+                }
+            }
+            discoverSwitchesWith(baseUrl, adapter, names, callback)
+        })
+    }
+
+    private fun discoverSwitchesWith(baseUrl: String, adapter: String, extraNames: Map<String, String>, callback: (List<DeviceItem>, String?) -> Unit) {
         val client = try { requireSocket() } catch (e: Exception) { callback(emptyList(), e.message); return }
         client.emit("getObjectView", "system", "state", JSONObject().put("startkey", "$adapter.").put("endkey", "$adapter.\u9999"), IoBrokerAck { args ->
             val (objects, replyError) = decodeObjectsReply(args)
@@ -496,14 +516,16 @@ private class IoBrokerClient(private val credentialStore: IoBrokerCredentialsSto
                     "hue.0" -> type == "boolean" && id.substringAfterLast('.') == "on" && id.substringBeforeLast('.').let { p ->
                         role == "switch.light" || "$p.anyOn" in objectIds || "$p.bri" in objectIds || "$p.level" in objectIds
                     }
+                    // Tuya: nur echte Datenpunkte (numerische DP-IDs wie „1“), keine Adapter-Einstellungen wie noLocalConnection.
+                    "tuya" -> type == "boolean" && common.optBoolean("write", false) && id.substringAfterLast('.').all { it.isDigit() }
                     else -> type == "boolean" && common.optBoolean("write", false) && (id.substringAfterLast('.').lowercase() in setOf("on", "switch", "state", "power", "light", "relay") || role.contains("switch") || role.contains("light") || role.contains("button"))
                 }
                 if (!isOutput) continue
                 val parent = id.substringBeforeLast('.')
                 fun objectName(objectId: String): String {
-                    val c = objects.optJSONObject(objectId)?.optJSONObject("common") ?: return ""
-                    val raw = c.opt("name")
-                    val v = when (raw) { is JSONObject -> raw.optString("de").ifBlank { raw.optString("en") }; else -> raw?.toString().orEmpty() }.trim()
+                    val c = objects.optJSONObject(objectId)?.optJSONObject("common")
+                    val raw = c?.opt("name")
+                    val v = (if (c == null) extraNames[objectId].orEmpty() else when (raw) { is JSONObject -> raw.optString("de").ifBlank { raw.optString("en") }; else -> raw?.toString().orEmpty() }).trim()
                     return if (v.isBlank() || v.startsWith("{") || v.equals("switch", true) || v.equals("state", true) || v.equals("output", true) || v.matches(Regex("(?i)(relay|channel|device)\\s*#?\\d*"))) "" else v
                 }
                 var ancestor = parent
@@ -535,6 +557,18 @@ private class IoBrokerClient(private val credentialStore: IoBrokerCredentialsSto
                     colorTempId = if (hue) related("ct", "colortemperature", "color_temperature", "temperature") else null,
                     hueId = if (hue) related("hue", "colorhue") else null, saturationId = if (hue) related("sat", "saturation") else null,
                     energyId = energy, energyUnit = unit))
+            }
+            if (adapter == "tuya") {
+                // Mehrere Schalter an einem Gerät (z. B. Mehrfachsteckdose): „Gerät · DP-Name“.
+                val perParent = candidates.groupingBy { it.stateId.orEmpty().substringBeforeLast('.') }.eachCount()
+                candidates.replaceAll { item ->
+                    val id = item.stateId.orEmpty()
+                    if ((perParent[id.substringBeforeLast('.')] ?: 0) < 2) item else {
+                        val raw = objects.optJSONObject(id)?.optJSONObject("common")?.opt("name")
+                        val dp = when (raw) { is JSONObject -> raw.optString("de").ifBlank { raw.optString("en") }; else -> raw?.toString().orEmpty() }.trim().ifBlank { id.substringAfterLast('.') }
+                        if (item.name == dp) item else item.copy(name = "${item.name} · $dp")
+                    }
+                }
             }
             val sampleIds = allIds.take(5).joinToString()
             objectQueryDiagnostics[adapter] = "$adapter getObjectView: ${allIds.size} Objekte empfangen, ${candidates.size} passende Schalter/Lichter. Beispiele: ${sampleIds.ifBlank { "keine" }}"
@@ -1605,7 +1639,8 @@ private fun HomePilotApp() {
                     }
                     Column(
                         Modifier.weight(1f).fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
+                            // Seit 1.45.2: jede Seite öffnet oben (eigene Scroll-Position je Seite/Raum).
+                            .verticalScroll(remember(selectedTab, selectedRoom) { androidx.compose.foundation.ScrollState(0) })
                             .padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {

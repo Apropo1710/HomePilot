@@ -2,6 +2,10 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.45.2 – 08.12.2026
+- Jede Seite öffnet jetzt oben, statt an der Stelle, an der du auf der vorherigen Seite warst.
+- Gerätesuche Tuya: Geräte heißen so wie im Tuya-Adapter (z. B. „Brunnen“ statt „switch_1“). Einstellungen des Adapters wie „Do not connect locally“ werden nicht mehr als Gerät angeboten.
+
 ## 1.45.1 – 08.12.2026
 - Gäste-WLAN: Name und Passwort für den QR-Code trägt jetzt nur ein Admin ein, unter Einstellungen → „FRITZ!Box“. Sie gelten automatisch für alle Handys, deine Frau sieht den QR-Code also ohne eigenes Eintragen. Bereits eingetragene Daten werden übernommen.
 
