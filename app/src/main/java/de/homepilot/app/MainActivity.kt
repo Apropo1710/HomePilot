@@ -656,10 +656,6 @@ private class IoBrokerClient(private val credentialStore: IoBrokerCredentialsSto
         setAnyState(id, value, "Befehl gesendet", "Befehl fehlgeschlagen", callback)
     }
 
-    fun setTextState(baseUrl: String, id: String, value: String, callback: (Boolean, String) -> Unit) {
-        setAnyState(id, value, "Lichtfarbe gespeichert", "Lichtfarbe konnte nicht gesetzt werden", callback)
-    }
-
     fun setNumericState(baseUrl: String, id: String, value: Double, callback: (Boolean, String) -> Unit) {
         setAnyState(id, value, "Lichteinstellung gespeichert", "Lichtwert konnte nicht gesetzt werden", callback)
     }
