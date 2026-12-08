@@ -2,6 +2,11 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.44.0 – 08.12.2026
+- Schiebeschalter in der ganzen App etwas kleiner.
+- FRITZ!Box-Anrufliste: alle Anrufe direkt untereinander, ohne eigenen Scrollbereich. Nummer und Dauer werden nicht mehr abgeschnitten, die Dauer steht kurz da (z. B. „3 Min.“).
+- Push-Nachrichten → Einrichtung gilt jetzt für alle Nachrichten: eine Zeile für alle Kanäle (nennt ausgeschaltete), neu der Zustand des Hintergrunddienstes, nur noch kurze Statuszeilen. Der Test heißt jetzt „Test-Nachricht“.
+
 ## 1.43.1 – 08.12.2026
 - Push-Nachrichten in den Einstellungen aufgeräumt: nur noch die Schalter, ohne Erklärtexte.
 

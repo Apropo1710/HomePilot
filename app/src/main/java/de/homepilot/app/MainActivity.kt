@@ -5954,6 +5954,19 @@ private fun fritzDateLabel(date: String): String {
     }
 }
 
+/** Dauer der FRITZ!Box „h:mm“ kurz: „3 Min.“, „1 Std. 5 Min.“; null bei 0 oder unbekannt. */
+private fun fritzDurationLabel(duration: String): String? {
+    val m = Regex("""^(\d+):(\d\d)$""").find(duration.trim()) ?: return null
+    val hours = m.groupValues[1].toInt()
+    val minutes = m.groupValues[2].toInt()
+    return when {
+        hours == 0 && minutes == 0 -> null
+        hours == 0 -> "$minutes Min."
+        minutes == 0 -> "$hours Std."
+        else -> "$hours Std. $minutes Min."
+    }
+}
+
 /** Anzahl der verpassten Anrufe, die auf diesem Handy noch nicht angesehen wurden. */
 private fun fritzNewMissed(calls: List<FritzCall>, seen: Long): Int = calls.count { it.missed && it.id > seen }
 
@@ -6032,9 +6045,8 @@ private fun FritzBoxScreen(serverUrl: String, connected: Boolean, client: IoBrok
             list == null -> Text("Keine Anrufliste gefunden. Im tr-064-Adapter unter „Anruflisten“ die Liste „Alle“ mit JSON aktivieren.", color = muted, fontSize = 12.sp)
             list.isEmpty() -> Text("Noch keine Anrufe.", color = muted, fontSize = 12.sp)
             else -> {
-                // Fenster für etwa 10 Anrufe, ältere per Scrollen.
-                val maxHeight = minOf(10 * 54, (LocalConfiguration.current.screenHeightDp * 0.6f).toInt()).dp
-                Column(Modifier.fillMaxWidth().heightIn(max = maxHeight).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                // Alle Anrufe der Adapterliste direkt untereinander (Nutzerwunsch 08.12.2026, kein eigener Scrollbereich).
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     list.forEach { call ->
                         val isNew = call.missed && call.id > (seenAtOpen ?: Long.MAX_VALUE)
                         Row(
@@ -6052,12 +6064,12 @@ private fun FritzBoxScreen(serverUrl: String, connected: Boolean, client: IoBrok
                             Column(Modifier.weight(1f)) {
                                 Text(call.name.ifBlank { call.number.ifBlank { "Unbekannt" } }, color = if (call.missed) red else text,
                                     fontWeight = if (isNew) FontWeight.Bold else FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (call.name.isNotBlank() && call.number.isNotBlank()) Text(call.number, color = muted, fontSize = 11.sp)
                                 val detail = listOfNotNull(
-                                    call.number.takeIf { call.name.isNotBlank() && it.isNotBlank() },
                                     when { call.missed -> "verpasst"; call.outgoing -> "ausgehend"; else -> "angenommen" },
-                                    call.duration.takeIf { !call.missed && it.isNotBlank() && it != "0:00" }?.let { "Dauer $it" }
+                                    fritzDurationLabel(call.duration).takeIf { !call.missed }
                                 ).joinToString(" · ")
-                                Text(detail, color = muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(detail, color = muted, fontSize = 11.sp)
                             }
                             Column(horizontalAlignment = Alignment.End) {
                                 Text(fritzDateLabel(call.date), color = muted, fontSize = 11.sp)

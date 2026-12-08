@@ -17,7 +17,7 @@
 
 # HomePilot – verbindlicher Projektstatus
 
-**Letzter Abgleich:** 08.12.2026 (Version 1.43.1)
+**Letzter Abgleich:** 08.12.2026 (Version 1.44.0)
 **Repository:** https://github.com/Apropo1710/HomePilot
 
 Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches, Builds, Tests, Regeln, offene Punkte); es gibt keine weitere Statusdatei. Die README dient als Einstieg. Der aktuelle Code auf GitHub bleibt maßgeblich; diese Datei ersetzt nicht das Lesen des Codes.
@@ -57,9 +57,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 ### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
 
-- Schiebeschalter (`Switch`) appweit etwas kleiner machen (Nutzerwunsch 08.12.2026).
-- FRITZ!Box-Anrufliste (Nutzerwunsch 08.12.2026): kein eigener Scrollbereich in der Kachel, alle Anrufe der Adapterliste direkt untereinander; Zeilen nicht mehr abschneiden (Nummer und „ausgehend · Dauer“ dürfen umbrechen, „Dauer“ kürzer als „3:12 Min.“).
-- Push-Nachrichten → „Einrichtung“ allgemein statt ToDo-bezogen (Nutzerwunsch 08.12.2026): Benachrichtigungen erlaubt; eine Zeile „Kanäle“ prüft alle Kanäle der eingeschalteten Arten (nennt ausgeschaltete, z. B. „Aus: Wasseralarm“, neue Arten automatisch dabei); neue Zeile „Hintergrunddienst“ (läuft / verbunden / nicht im WLAN zu Hause); Pünktlich, Akku, Autostart mit allgemeinem Text; Test als allgemeine Test-Nachricht („Jetzt“, „In 1 Minute“). Nur kurze Statuszeilen statt Sätzen, Ausnahme Autostart.
+- (leer – mit 1.44.0 umgesetzt)
 
 ## 4. Funktionsumfang
 
@@ -104,7 +102,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 ### FRITZ!Box (seit 1.42.0)
 - Über den ioBroker-Adapter `tr-064` (Instanz `tr-064.0`, beim Nutzer 4.3.0). Startseiten-Kachel „FRITZ!Box“ (umsortierbar, zählt neue verpasste Anrufe) öffnet die Seite `Tab.FRITZBOX`.
-- Anrufliste aus `tr-064.0.calllists.all.json` (Adapter-Einstellung „Anruflisten“ → Alle → JSON; Anzahl dort einstellen). Fenster für etwa 10 Anrufe (höchstens 60 % Bildschirmhöhe), ältere per Scrollen. Lesen aus ioBroker alle 30 s bei offener Seite, alle 60 s auf der Startseite. Verpasst = `type` 2/10.
+- Anrufliste aus `tr-064.0.calllists.all.json` (Adapter-Einstellung „Anruflisten“ → Alle → JSON; Anzahl dort einstellen). Seit 1.44.0 alle Anrufe der Adapterliste direkt untereinander (kein eigener Scrollbereich); Nummer und „Art · Dauer“ (kurz, `fritzDurationLabel`) umbrechen statt abschneiden. Lesen aus ioBroker alle 30 s bei offener Seite, alle 60 s auf der Startseite. Verpasst = `type` 2/10.
 - „Neu“ gilt je Handy (nicht synchronisiert): höchste angesehene ID verpasster Anrufe in `fritzLastSeenMissedId`; beim ersten Start gelten vorhandene Anrufe als gesehen. Öffnen der Seite markiert als gesehen, die Hervorhebung bleibt bis zum Verlassen.
 - **Adapter 4.x liest die Anrufliste nur beim Start und nach einem Anruf, den der Anrufmonitor meldet** (`callmonitor.lastCall.timestamp`). Damit sie aktuell bleibt, müssen „Anrufmonitor aktivieren“ im Adapter und der Anrufmonitor der FRITZ!Box (`#96*5*`) an sein.
 - Neustart: `tr-064.0.states.reboot` = true nach Bestätigungsdialog.
@@ -112,8 +110,11 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 ### Energie – „Verbraucht gerade Strom“ (seit 1.42.0)
 - Tippen auf „Aktuelle Gesamtleistung“ öffnet `ActivePowerPage` (`HomePilotFullScreenPage`): Geräte ab 2 W (`ACTIVE_POWER_THRESHOLD_W`), sortierbar nach Verbrauch oder Name (je Handy, `activePowerSort`), Zeile „Standby unter 2 W“, damit die Summe zur Gesamtleistung passt. Die Gesamtleistung ist die Summe der gemessenen Geräte (kein Hauszähler), eine Zeile „Nicht zugeordnet“ entfällt deshalb.
 
+### Schiebeschalter (seit 1.44.0)
+- `HomePilotSwitch.kt`: paketeigene `Switch(...)` (0,8-fach, Fläche 44×32 dp) hat Vorrang vor `material3.*`, gilt damit für alle unqualifizierten Aufrufe. Ausnahme: der Schalter in `GithubUpdateCard` (Updater-Sperre, voll qualifiziert) bleibt Standardgröße.
+
 ### Push-Nachrichten (seit 1.43.0)
-- `Push.kt`: `PushSettings` (je Handy, Prefs `homepilot`): Hauptschalter `pushEnabled`, Arten `pushTodo`/`pushWater`/`pushAppliance` (Standard an), `pushApplianceAtHome` (Standard aus), gefundene Geräte `pushApplianceDevices`, abgeschaltete Geräte `pushApplianceMuted`. ToDo-Erinnerungen und Wasseralarm (App und Dienst) prüfen `PushSettings.allowed`. Einstellungen: Bereich „Push-Nachrichten“ (`TodoReminderSettingsSection` + `PushTypeSettings`).
+- `Push.kt`: `PushSettings` (je Handy, Prefs `homepilot`): Hauptschalter `pushEnabled`, Arten `pushTodo`/`pushWater`/`pushAppliance` (Standard an), `pushApplianceAtHome` (Standard aus), gefundene Geräte `pushApplianceDevices`, abgeschaltete Geräte `pushApplianceMuted`. ToDo-Erinnerungen und Wasseralarm (App und Dienst) prüfen `PushSettings.allowed`. Einstellungen: Bereich „Push-Nachrichten“ (`TodoReminderSettingsSection` + `PushTypeSettings`); „Einrichtung“ seit 1.44.0 allgemein: Benachrichtigungen, eine Zeile „Kanäle“ über `PushType.channelId` aller eingeschalteten Arten, „Hintergrunddienst“ (`HomePilotPushService.state`, nur im App-Prozess), pünktliche Zustellung, Akku, Autostart; kurze Statuszeilen; „Test-Nachricht“ über den ToDo-Kanal.
 - `HomePilotPushService` (Vordergrunddienst `specialUse`, Kanal `homepilot_background` IMPORTANCE_MIN) läuft nur, wenn Hauptschalter an und Wassermelder oder Haushaltsgeräte an sind (`HomePilotPushService.sync` bei App-Start, Schalteränderung, Neustart/App-Update über `TodoRescheduleReceiver`). Eigene ioBroker-Verbindung (Adresse aus `server`) nur bei WLAN, Wiederverbindung höchstens alle 120 s (`IoBrokerSocket.maxReconnectDelayMs`). Abonniert nur Wassermelder `FLOOD_STATE_ID` und `device-reminder.0.*`; keine Abfragen an Geräte. Ohne Fernzugriff gibt es unterwegs keine Wasser- oder Gerätemeldungen.
 - Haushaltsgeräte: Ende = neuester `end`-Eintrag aus `device-reminder.0.<Gerät>.last operations`; je Gerät gemeldetes Ende in `pushApplianceHandled` (beim ersten Lesen still übernommen). Beim Verbinden (Heimkommen) eine gemeinsame Nachricht für alle neuen Enden; live zu Hause sofort nur mit „Auch zu Hause“, sonst still als erledigt. Gleiche Nachrichten-ID, daher nie mehrere.
 - Icons: `ic_stat_homepilot` (weißes Haus, Statusleiste), farbiges Logo mit Abzeichen `ic_badge_bell`/`ic_badge_water`/`ic_badge_laundry` als großes Bild (`HomePilotNotify.largeIcon`).
@@ -166,6 +167,7 @@ Arbeitsweise:
 
 - **05.12.2026 – 1.39.1:** X20+-Wartungs-Reset: Zeile zeigt „wird zurückgesetzt …“, App liest die Verschleißwerte danach dreimal im Abstand von 3 s aus ioBroker (`loadMaintenance`, keine Roboterabfrage); der Adapter 0.1.93 liest das Teil direkt nach dem Reset einmal nach. Anlass: Filter-Reset zeigte die 100 % erst nach bis zu 10 Minuten (Nutzer 05.12.2026).
 - **05.12.2026 – 1.39.0:** X20+-Wartungskarte: Zeile „Selbstreinigung der Station“ mit „Letzte: heute/gestern/vor N Tagen“ (`x20PlusSelfCleanAgo`, aus `status.lastStationSelfClean`, im 30-s-Lesezyklus aus ioBroker, keine Roboterabfrage) und Knopf „Starten“ (nur in `X20_PLUS_DOCKED_STATES` 6/8/13, Bestätigungsdialog mit den Schritten aus der Xiaomi-App, Rückmeldung grün bei Status 30, Rückmeldung in der Wartungskarte statt in der Steuerung); Statustext 30 „Selbstreinigung der Station“. Benötigt Roidmi-Adapter 0.1.92.
+- **08.12.2026 – 1.44.0:** Kleinere Schiebeschalter appweit (außer Updater-Kachel), Anrufliste ohne Scrollbereich und ohne abgeschnittene Zeilen, allgemeine „Einrichtung“ der Push-Nachrichten mit Zustand des Hintergrunddienstes. Nur CI, nicht am Gerät bestätigt.
 - **08.12.2026 – 1.43.1:** Push-Einstellungen ohne Erklärtexte (Nutzerwunsch), nur Schalter; Warnhinweis beim Ausschalten des Wassermelders bleibt.
 - **08.12.2026 – 1.43.0:** Push-Nachrichten-Einstellungen je Handy, Hintergrunddienst für Wassermelder und Haushaltsgeräte (device-reminder, Nachricht beim Heimkommen ins WLAN oder sofort), neue Nachrichten-Icons. Neue Manifest-Einträge: `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, Dienst `HomePilotPushService`. Updater unverändert. Nur CI, nicht am Gerät bestätigt.
 - **08.12.2026 – 1.42.0:** (1) **Ausdrücklich freigegebene Updater-Änderung (Nutzer 07.12.2026, nur diese Zeile):** Schalter „Beim App-Start nach Updates suchen“ aus „App-Einstellungen“ unten in `GithubUpdateCard` verschoben; Prüfung, Download und Installationsablauf unverändert. (2) FRITZ!Box-Kachel und -Seite (Anrufliste, Neustart) über `tr-064`. (3) Energie: Ansicht „Verbraucht gerade Strom“. `TodoChoice` ist jetzt `internal` und wird auch dort genutzt. Nur CI, nicht am Gerät bestätigt.

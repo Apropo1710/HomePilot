@@ -32,10 +32,19 @@ import java.time.format.DateTimeFormatter
 // Hintergrunddienst für Wassermelder und Haushaltsgeräte (ioBroker-Adapter device-reminder).
 // ---------------------------------------------------------------------------------------------
 
-internal enum class PushType(val key: String, val label: String) {
-    TODO("pushTodo", "ToDo-Erinnerungen"),
-    WATER("pushWater", "Wassermelder"),
-    APPLIANCE("pushAppliance", "Waschmaschine & Co.")
+internal enum class PushType(val key: String, val label: String, val channelId: String) {
+    TODO("pushTodo", "ToDo-Erinnerungen", "homepilot_todo"),
+    WATER("pushWater", "Wassermelder", "homepilot_water_alarm"),
+    APPLIANCE("pushAppliance", "Waschmaschine & Co.", "homepilot_appliance")
+}
+
+/** Zustand des Hintergrunddienstes für die Einstellungen (nur im App-Prozess gültig). */
+internal enum class PushServiceState(val label: String) {
+    NOT_NEEDED("Nicht nötig"),
+    STOPPED("Läuft nicht"),
+    NO_WIFI("Läuft, nicht im WLAN"),
+    CONNECTING("Läuft, verbindet …"),
+    CONNECTED("Läuft, verbunden")
 }
 
 internal object PushSettings {
@@ -84,8 +93,8 @@ internal object HomePilotNotify {
     }
 
     val SMALL_ICON = R.drawable.ic_stat_homepilot
-    const val CHANNEL_WATER = "homepilot_water_alarm"
-    const val CHANNEL_APPLIANCE = "homepilot_appliance"
+    val CHANNEL_WATER = PushType.WATER.channelId
+    val CHANNEL_APPLIANCE = PushType.APPLIANCE.channelId
     const val CHANNEL_BACKGROUND = "homepilot_background"
     private const val BLUE = 0xFF1769AA.toInt()
     private val cache = mutableMapOf<Badge, Bitmap>()
@@ -177,6 +186,17 @@ class HomePilotPushService : Service() {
         private const val KEY_HANDLED = "pushApplianceHandled"
         private const val KEY_WATER_ACTIVE = "pushWaterNotifiedActive"
         private val endFormat = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm:ss")
+        @Volatile private var running = false
+        @Volatile private var wifi = false
+        @Volatile private var connected = false
+
+        fun state(context: Context): PushServiceState = when {
+            !PushSettings.needsService(context) -> PushServiceState.NOT_NEEDED
+            !running -> PushServiceState.STOPPED
+            !wifi -> PushServiceState.NO_WIFI
+            !connected -> PushServiceState.CONNECTING
+            else -> PushServiceState.CONNECTED
+        }
 
         fun sync(context: Context) {
             val intent = Intent(context, HomePilotPushService::class.java)
@@ -222,6 +242,7 @@ class HomePilotPushService : Service() {
             .build()
         if (Build.VERSION.SDK_INT >= 34) startForeground(BACKGROUND_NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         else startForeground(BACKGROUND_NOTIFICATION_ID, notification)
+        running = true
         connectivity = getSystemService(ConnectivityManager::class.java)
         runCatching { connectivity?.registerDefaultNetworkCallback(networkCallback) }
     }
@@ -234,12 +255,15 @@ class HomePilotPushService : Service() {
     override fun onDestroy() {
         runCatching { connectivity?.unregisterNetworkCallback(networkCallback) }
         closeSocket()
+        running = false
+        wifi = false
         super.onDestroy()
     }
 
     private fun setWifi(value: Boolean) {
         if (value == onWifi) return
         onWifi = value
+        wifi = value
         if (value) openSocket() else closeSocket()
     }
 
@@ -257,7 +281,7 @@ class HomePilotPushService : Service() {
                 if (args.firstOrNull() as? Boolean == true) main.post { if (socket === client) onReady(client) }
             })
         }
-        client.on("disconnect") { main.post { if (socket === client) ready = false } }
+        client.on("disconnect") { main.post { if (socket === client) { ready = false; connected = false } } }
         client.on("stateChange") { args ->
             val id = args.getOrNull(0)?.toString() ?: return@on
             val state = args.getOrNull(1) as? JSONObject
@@ -268,6 +292,7 @@ class HomePilotPushService : Service() {
 
     private fun closeSocket() {
         ready = false
+        connected = false
         socket?.off()
         socket?.disconnect()
         socket = null
@@ -276,6 +301,7 @@ class HomePilotPushService : Service() {
     /** Verbunden zu Hause: Geräte suchen, Zustände lesen (= Heimkommen), dann live mithören. */
     private fun onReady(client: IoBrokerSocket) {
         ready = true
+        connected = true
         client.emit("subscribe", FLOOD_STATE_ID)
         client.emit("subscribe", "$APPLIANCE_PREFIX*")
         client.emit("getState", FLOOD_STATE_ID, IoBrokerAck { args ->

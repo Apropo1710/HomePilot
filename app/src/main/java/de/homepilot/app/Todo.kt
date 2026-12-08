@@ -498,7 +498,7 @@ internal object TodoStore {
 
 /** Planung (AlarmManager), Push-Benachrichtigung und Öffnen aus der Benachrichtigung. */
 internal object TodoReminders {
-    private const val CHANNEL = "homepilot_todo"
+    private val CHANNEL = PushType.TODO.channelId
     const val ACTION_FIRE = "de.homepilot.app.TODO_REMINDER"
     const val ACTION_DONE = "de.homepilot.app.TODO_DONE"
     const val ACTION_OPEN = "de.homepilot.app.OPEN_TODO"
@@ -616,7 +616,6 @@ internal object TodoReminders {
     }
 
     const val ACTION_TEST = "de.homepilot.app.TODO_TEST"
-    const val CHANNEL_ID = CHANNEL
 
     fun ensureChannel(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -694,8 +693,8 @@ internal object TodoReminders {
         manager.notify(7_398, Notification.Builder(context, CHANNEL)
             .setSmallIcon(HomePilotNotify.SMALL_ICON)
             .setLargeIcon(HomePilotNotify.largeIcon(context, HomePilotNotify.Badge.BELL))
-            .setContentTitle("HomePilot: Test-Erinnerung")
-            .setContentText("Erinnerungen funktionieren ($time).")
+            .setContentTitle("HomePilot: Test-Nachricht")
+            .setContentText("Push-Nachrichten funktionieren ($time).")
             .setCategory(Notification.CATEGORY_REMINDER)
             .setAutoCancel(true)
             .build())
@@ -1252,20 +1251,31 @@ internal fun TodoReminderHost() {
 
 // ---------- Einstellungen → Push-Nachrichten ----------
 
-private data class ReminderCheck(val notificationsAllowed: Boolean, val channelEnabled: Boolean, val exactAlarms: Boolean, val batteryUnrestricted: Boolean)
+private data class ReminderCheck(
+    val notificationsAllowed: Boolean,
+    /** Eingeschaltete Nachrichtenarten, deren Systemkanal ausgeschaltet ist. */
+    val disabledChannels: List<PushType>,
+    val exactAlarms: Boolean,
+    val batteryUnrestricted: Boolean,
+    val service: PushServiceState
+)
 
 private fun readReminderCheck(context: Context): ReminderCheck {
+    TodoReminders.ensureChannel(context)
+    HomePilotNotify.ensureChannels(context)
     val manager = context.getSystemService(NotificationManager::class.java)
     val permission = Build.VERSION.SDK_INT < 33 || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
     val notifications = permission && manager?.areNotificationsEnabled() == true
-    val channel = manager?.getNotificationChannel(TodoReminders.CHANNEL_ID)
-    val channelEnabled = channel == null || channel.importance != NotificationManager.IMPORTANCE_NONE
+    val disabled = PushType.entries.filter { type ->
+        PushSettings.typeOn(context, type) && manager?.getNotificationChannel(type.channelId)?.importance == NotificationManager.IMPORTANCE_NONE
+    }
     val power = context.getSystemService(android.os.PowerManager::class.java)
     return ReminderCheck(
         notificationsAllowed = notifications,
-        channelEnabled = channelEnabled,
+        disabledChannels = disabled,
         exactAlarms = TodoReminders.exactAlarmsAllowed(context),
-        batteryUnrestricted = power?.isIgnoringBatteryOptimizations(context.packageName) == true
+        batteryUnrestricted = power?.isIgnoringBatteryOptimizations(context.packageName) == true,
+        service = HomePilotPushService.state(context)
     )
 }
 
@@ -1288,14 +1298,18 @@ private fun openNotificationSettings(context: Context) {
         appDetailsIntent(context))
 }
 
-private fun openChannelSettings(context: Context) {
-    TodoReminders.ensureChannel(context)
-    startFirst(context,
+/** Öffnet den ersten ausgeschalteten Kanal, sonst die Benachrichtigungen der App. */
+private fun openChannelSettings(context: Context, channelId: String?) {
+    val channelIntent = channelId?.let {
         Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
             .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
-            .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, TodoReminders.CHANNEL_ID),
+            .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, it)
+    }
+    startFirst(context, *listOfNotNull(
+        channelIntent,
         Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName),
-        appDetailsIntent(context))
+        appDetailsIntent(context)
+    ).toTypedArray())
 }
 
 private fun openExactAlarmSettings(context: Context) {
@@ -1368,7 +1382,8 @@ internal fun TodoReminderSettingsSection(panel: Color, text: Color, expanded: Bo
         }
     }
     val autostartKey = remember { manufacturerKey() }
-    val problems = listOf(check.notificationsAllowed, check.channelEnabled, check.exactAlarms, check.batteryUnrestricted).count { !it }
+    val problems = listOf(check.notificationsAllowed, check.disabledChannels.isEmpty(), check.exactAlarms, check.batteryUnrestricted,
+        check.service != PushServiceState.STOPPED).count { !it }
     var pushRevision by remember { mutableStateOf(0) }
     val master = remember(pushRevision) { PushSettings.master(context) }
     SettingsMenuSection(
@@ -1383,36 +1398,38 @@ internal fun TodoReminderSettingsSection(panel: Color, text: Color, expanded: Bo
         PushTypeSettings(text, pushRevision, expanded) { pushRevision++ }
         HorizontalDivider()
         Text("Einrichtung", color = text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-        ReminderCheckRow(check.notificationsAllowed, "Benachrichtigungen",
-            if (check.notificationsAllowed) "HomePilot darf Benachrichtigungen anzeigen." else "Ohne diese Erlaubnis kommen keine Push-Erinnerungen.",
+        // Seit 1.44.0 allgemein für alle Nachrichtenarten, nur kurze Statuszeilen (Nutzerwunsch 08.12.2026).
+        ReminderCheckRow(check.notificationsAllowed, "Benachrichtigungen", if (check.notificationsAllowed) "Erlaubt" else "Nicht erlaubt",
             text, if (check.notificationsAllowed) "Öffnen" else "Erlauben") { openNotificationSettings(context) }
-        ReminderCheckRow(check.channelEnabled, "Kanal „ToDo-Erinnerungen“",
-            if (check.channelEnabled) "Der Benachrichtigungskanal für ToDos ist eingeschaltet." else "Der Kanal ist ausgeschaltet – bitte einschalten.",
-            text, if (check.channelEnabled) "Öffnen" else "Einschalten") { openChannelSettings(context) }
-        ReminderCheckRow(check.exactAlarms, "Pünktliche Erinnerungen",
-            if (check.exactAlarms) "Erinnerungen kommen minutengenau." else "Nicht erlaubt – Erinnerungen können sich verspäten.",
+        val channelsOk = check.disabledChannels.isEmpty()
+        ReminderCheckRow(channelsOk, "Kanäle",
+            if (channelsOk) "Alle an" else "Aus: " + check.disabledChannels.joinToString(", ") { it.label },
+            text, if (channelsOk) "Öffnen" else "Einschalten") { openChannelSettings(context, check.disabledChannels.firstOrNull()?.channelId) }
+        if (check.service != PushServiceState.NOT_NEEDED) ReminderCheckRow(
+            when (check.service) { PushServiceState.CONNECTED -> true; PushServiceState.STOPPED -> false; else -> null },
+            "Hintergrunddienst", check.service.label, text,
+            if (check.service == PushServiceState.STOPPED) "Starten" else null) { HomePilotPushService.sync(context) }
+        ReminderCheckRow(check.exactAlarms, "Pünktliche Zustellung", if (check.exactAlarms) "Erlaubt" else "Nicht erlaubt",
             text, if (check.exactAlarms) null else "Erlauben") { openExactAlarmSettings(context) }
-        ReminderCheckRow(check.batteryUnrestricted, "Akku ohne Einschränkungen",
-            if (check.batteryUnrestricted) "HomePilot wird beim Energiesparen nicht eingeschränkt." else "Energiesparen kann Erinnerungen bei geschlossener App verzögern oder verhindern. Unter „Akku“ „Keine Einschränkungen“ wählen.",
+        ReminderCheckRow(check.batteryUnrestricted, "Akku ohne Einschränkungen", if (check.batteryUnrestricted) "Ja" else "Eingeschränkt",
             text, "Öffnen") { openBatterySettingsForReminders(context) }
         if (autostartKey.isNotBlank()) ReminderCheckRow(null, "Autostart",
-            "Auf diesem Smartphone (${Build.MANUFACTURER}) muss „Autostart“ für HomePilot eingeschaltet sein, sonst kommen bei geschlossener App und nach einem Neustart keine Erinnerungen. Lässt sich nicht automatisch prüfen.",
+            "Bei ${Build.MANUFACTURER} muss Autostart an sein. Lässt sich nicht prüfen.",
             text, "Öffnen") { openAutostartSettings(context) }
-        Text("Test (ToDo-Erinnerung)", color = text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        Text("Test-Nachricht", color = text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(onClick = {
                 TodoReminders.sendTest(context, 0)
-                testInfo = if (check.notificationsAllowed) "Test-Benachrichtigung gesendet." else "Benachrichtigungen sind nicht erlaubt – es kann nichts erscheinen."
+                testInfo = if (check.notificationsAllowed) "Gesendet." else "Benachrichtigungen sind nicht erlaubt."
             }, modifier = Modifier.weight(1f)) { Text("Jetzt", fontSize = 12.sp) }
             Button(onClick = {
                 TodoReminders.sendTest(context, 60_000L)
-                testInfo = "Test-Erinnerung in 1 Minute. Jetzt HomePilot aus den zuletzt geöffneten Apps wischen und warten."
+                testInfo = "Kommt in 1 Minute – App jetzt schließen."
             }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = TodoBlue)) { Text("In 1 Minute", fontSize = 12.sp) }
         }
         testInfo?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp) }
     }
 }
-
 
 /** Seit 1.43.0: Hauptschalter und Schalter je Nachrichtenart, nur für dieses Handy. */
 @Composable
