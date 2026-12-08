@@ -2,6 +2,9 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.45.1 – 08.12.2026
+- Gäste-WLAN: Name und Passwort für den QR-Code trägt jetzt nur ein Admin ein, unter Einstellungen → „FRITZ!Box“. Sie gelten automatisch für alle Handys, deine Frau sieht den QR-Code also ohne eigenes Eintragen. Bereits eingetragene Daten werden übernommen.
+
 ## 1.45.0 – 08.12.2026
 - FRITZ!Box: Gäste-WLAN per Schalter ein- und ausschalten. Ist es an, zeigt HomePilot einen QR-Code, mit dem sich Gäste per Kamera verbinden. WLAN-Name und Passwort trägst du einmal ein, weil der FRITZ!Box-Adapter sie nicht liefert.
 - Push-Nachrichten: Ein VPN (z. B. WireGuard nach Hause) zählt nicht mehr als „zu Hause“. Nur das echte Heim-WLAN gilt.

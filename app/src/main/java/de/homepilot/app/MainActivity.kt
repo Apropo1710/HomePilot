@@ -759,6 +759,9 @@ private fun HomePilotApp() {
     var deviceKinds by remember { mutableStateOf(readStringMap(prefs.getString("deviceKinds", "{}"))) }
     var hiddenIds by remember { mutableStateOf(prefs.getStringSet("hiddenDevices", emptySet())?.toSet() ?: emptySet()) }
     var importedLightIds by remember { mutableStateOf(prefs.getStringSet("importedLights", emptySet())?.toSet() ?: emptySet()) }
+    // Gäste-WLAN (seit 1.45.1 in der gemeinsamen Einrichtung; übernimmt einmalig die Werte aus 1.45.0 je Handy).
+    var guestWifiSsid by remember { mutableStateOf(prefs.getString("fritzGuestSsid", "").orEmpty()) }
+    var guestWifiPassword by remember { mutableStateOf(prefs.getString("fritzGuestPassword", "").orEmpty()) }
     var hiddenItems by remember { mutableStateOf(readHiddenItems(prefs.getString("hiddenDeviceItems", "[]"))) }
     var confirmRemoveDevice by remember { mutableStateOf<DeviceItem?>(null) }
     var confirmDeleteRoom by remember { mutableStateOf<String?>(null) }
@@ -1043,7 +1046,9 @@ private fun HomePilotApp() {
         deviceRooms = deviceRooms,
         deviceKinds = deviceKinds,
         hiddenDeviceItems = hiddenIds + hiddenItems.mapNotNull { it.stateId },
-        importedLights = importedLightIds
+        importedLights = importedLightIds,
+        guestWifiSsid = guestWifiSsid,
+        guestWifiPassword = guestWifiPassword
     )
 
     /** Ergänzt Hue-Lampen, die auf einem anderen Gerät übernommen wurden. */
@@ -1079,7 +1084,14 @@ private fun HomePilotApp() {
         // Übernommene Lampen werden nur ergänzt: Entfernen läuft in HomePilot über das Ausblenden.
         val newLights = shared.importedLights - importedLightIds
         importedLightIds = importedLightIds + shared.importedLights
+        // Ältere Stände ohne Gäste-WLAN überschreiben einen lokal vorhandenen Wert nicht.
+        if (shared.guestWifiSsid.isNotBlank() || guestWifiSsid.isBlank()) {
+            guestWifiSsid = shared.guestWifiSsid
+            guestWifiPassword = shared.guestWifiPassword
+        }
         prefs.edit()
+            .putString("fritzGuestSsid", guestWifiSsid)
+            .putString("fritzGuestPassword", guestWifiPassword)
             .putStringSet("hiddenDevices", hiddenIds)
             .putString("hiddenDeviceItems", writeHiddenItems(hiddenItems))
             .putStringSet("importedLights", importedLightIds)
@@ -1146,6 +1158,11 @@ private fun HomePilotApp() {
     fun persistNames() { prefs.edit().putString("deviceNames", JSONObject(customNames as Map<*, *>).toString()).apply(); saveSharedConfiguration() }
     fun persistDeviceRooms() { prefs.edit().putString("deviceRooms", JSONObject(deviceRooms as Map<*, *>).toString()).apply(); saveSharedConfiguration() }
     fun persistDeviceKinds() { prefs.edit().putString("deviceKinds", JSONObject(deviceKinds as Map<*, *>).toString()).apply(); saveSharedConfiguration() }
+    fun persistGuestWifi(ssid: String, password: String) {
+        guestWifiSsid = ssid; guestWifiPassword = password
+        prefs.edit().putString("fritzGuestSsid", ssid).putString("fritzGuestPassword", password).apply()
+        saveSharedConfiguration()
+    }
     fun persistHiddenItems() { prefs.edit().putString("hiddenDeviceItems", writeHiddenItems(hiddenItems)).apply(); saveSharedConfiguration() }
 
     /**
@@ -1629,7 +1646,7 @@ private fun HomePilotApp() {
                         Tab.X20PLUS -> X20PlusDetailScreen(serverUrl, connected, ioClient, panel, text) { selectedTab = Tab.HOME }
                         Tab.BAMBU -> BambuScreen(serverUrl, connected, ioClient, panel, text, showDiagnostics)
                         Tab.TODO -> TodoScreen(panel, text)
-                        Tab.FRITZBOX -> FritzBoxScreen(serverUrl, connected, ioClient, panel, text) { selectedTab = Tab.HOME }
+                        Tab.FRITZBOX -> FritzBoxScreen(serverUrl, connected, ioClient, panel, text, guestWifiSsid, guestWifiPassword) { selectedTab = Tab.HOME }
                         Tab.LIGHTS -> LightsScreen(lights, rooms, panel, text, connected, selectedRoom, onSelectRoom = { selectedRoom = it },
                             onEditDevice = { item -> editDevice = item; editName = item.name; editRoom = item.room; editKind = deviceKinds[item.stateId] ?: item.kind },
                             onSetNumeric = { item, id, value -> ioClient.setNumericState(serverUrl, id, value) { ok, message -> connectionStatus = message } },
@@ -1706,7 +1723,7 @@ private fun HomePilotApp() {
                             onEdit = { item -> editDevice = item; editName = item.name; editRoom = item.room; editKind = deviceKinds[item.stateId] ?: item.kind })
                         Tab.ENERGY -> EnergyScreen(devices + lights, energyPrice, onPrice = { energyPrice = it; prefs.edit().putString("energyPrice", it).apply() }, panel, text)
                         Tab.DEVICE_HEALTH -> DeviceHealthScreen(devices + lights, connected, connectionStatus, floodBattery, floodBatteryKnown, panel, text)
-                        Tab.MORE -> SettingsScreen(dark, onDark = { dark = it }, panel, text, fontScale = appFontScale, onFontScale = { appFontScale = it; check(prefs.edit().putFloat("appFontScale", it).commit()) }, showDiagnostics = showDiagnostics, onShowDiagnostics = { showDiagnostics = it; prefs.edit().putBoolean("showDiagnostics", it).apply() }, expandedSetting = expandedSettingsSection, onExpandedSettingChange = { expandedSettingsSection = it }, onBack = { navigateBack() }, serverUrl = serverUrl, onServerUrl = { serverUrl = it }, weatherCity = weatherCity, onWeatherCity = { weatherCity = it; prefs.edit().putString("weatherCity", it).apply() }, status = connectionStatus, connected = connected, onConnect = { connectToIoBroker(manualDeviceSearch = false) }, onSearchDevices = { if (connected) connectToIoBroker(manualDeviceSearch = true) else { connectionStatus = "Bitte zuerst die ioBroker-Verbindung herstellen."; showConnectionAlert = true } }, onOpenLights = { navigateTo(Tab.LIGHTS) }, onOpenDevices = { navigateTo(Tab.DEVICES) }, onOpenEnergy = { navigateTo(Tab.ENERGY) }, onOpenRooms = { navigateTo(Tab.ROOMS) }, rooms = rooms, onChooseRoom = { room -> selectedRoom = room; navigateTo(Tab.ROOMS) }, onOpenHealth = { navigateTo(Tab.DEVICE_HEALTH) }, onShowHidden = { showHiddenDevices = true }, onBatterySettings = { openBatterySettings(context) }, homePilotAccount = homePilotAccount, homePilotAccounts = homePilotRegistry?.accounts ?: emptyList(), onHomePilotSwitch = { userProfileLoaded = false; userProfileRevision = 0L; prefs.edit().remove("homePilotRememberedUsername").apply(); homePilotAuthenticated = false; homePilotAccount = null; homePilotPassword = ""; homePilotUsername = ""; connectionStatus = "Bitte mit deinem HomePilot-Konto anmelden." }, onAddHomePilotAccount = { uname, display, pwd, role -> val reg = homePilotRegistry; val actor = homePilotAccount; if (reg != null && actor != null) try { val next = reg.addAccount(actor, uname, display, pwd.toCharArray(), role); saveHomePilotRegistry(reg.revision, next) { ok, err -> connectionStatus = if (ok) "HomePilot-Benutzer angelegt." else "Fehler: $err" } } catch (e: Exception) { connectionStatus = e.message ?: "Benutzer konnte nicht angelegt werden." } }, onResetHomePilotPassword = { uname, pwd -> val reg = homePilotRegistry; val actor = homePilotAccount; if (reg != null && actor != null) try { val next = reg.resetPassword(actor, uname, pwd.toCharArray()); saveHomePilotRegistry(reg.revision, next) { ok, err -> connectionStatus = if (ok) "Passwort zurückgesetzt." else "Fehler: $err" } } catch (e: Exception) { connectionStatus = e.message ?: "Passwort konnte nicht geändert werden." } }, onDeleteHomePilotAccount = { uname -> val reg = homePilotRegistry; val actor = homePilotAccount; if (reg != null && actor != null) try { val next = reg.deleteAccount(actor, uname); saveHomePilotRegistry(reg.revision, next) { ok, err -> connectionStatus = if (ok) "Benutzer gelöscht." else "Fehler: $err" } } catch (e: Exception) { connectionStatus = e.message ?: "Benutzer konnte nicht gelöscht werden." } })
+                        Tab.MORE -> SettingsScreen(dark, onDark = { dark = it }, panel, text, fontScale = appFontScale, onFontScale = { appFontScale = it; check(prefs.edit().putFloat("appFontScale", it).commit()) }, showDiagnostics = showDiagnostics, onShowDiagnostics = { showDiagnostics = it; prefs.edit().putBoolean("showDiagnostics", it).apply() }, expandedSetting = expandedSettingsSection, onExpandedSettingChange = { expandedSettingsSection = it }, onBack = { navigateBack() }, serverUrl = serverUrl, onServerUrl = { serverUrl = it }, weatherCity = weatherCity, onWeatherCity = { weatherCity = it; prefs.edit().putString("weatherCity", it).apply() }, status = connectionStatus, connected = connected, onConnect = { connectToIoBroker(manualDeviceSearch = false) }, onSearchDevices = { if (connected) connectToIoBroker(manualDeviceSearch = true) else { connectionStatus = "Bitte zuerst die ioBroker-Verbindung herstellen."; showConnectionAlert = true } }, onOpenLights = { navigateTo(Tab.LIGHTS) }, onOpenDevices = { navigateTo(Tab.DEVICES) }, onOpenEnergy = { navigateTo(Tab.ENERGY) }, onOpenRooms = { navigateTo(Tab.ROOMS) }, rooms = rooms, onChooseRoom = { room -> selectedRoom = room; navigateTo(Tab.ROOMS) }, onOpenHealth = { navigateTo(Tab.DEVICE_HEALTH) }, onShowHidden = { showHiddenDevices = true }, onBatterySettings = { openBatterySettings(context) }, guestWifiSsid = guestWifiSsid, guestWifiPassword = guestWifiPassword, onGuestWifi = { ssid, pwd -> persistGuestWifi(ssid, pwd) }, homePilotAccount = homePilotAccount, homePilotAccounts = homePilotRegistry?.accounts ?: emptyList(), onHomePilotSwitch = { userProfileLoaded = false; userProfileRevision = 0L; prefs.edit().remove("homePilotRememberedUsername").apply(); homePilotAuthenticated = false; homePilotAccount = null; homePilotPassword = ""; homePilotUsername = ""; connectionStatus = "Bitte mit deinem HomePilot-Konto anmelden." }, onAddHomePilotAccount = { uname, display, pwd, role -> val reg = homePilotRegistry; val actor = homePilotAccount; if (reg != null && actor != null) try { val next = reg.addAccount(actor, uname, display, pwd.toCharArray(), role); saveHomePilotRegistry(reg.revision, next) { ok, err -> connectionStatus = if (ok) "HomePilot-Benutzer angelegt." else "Fehler: $err" } } catch (e: Exception) { connectionStatus = e.message ?: "Benutzer konnte nicht angelegt werden." } }, onResetHomePilotPassword = { uname, pwd -> val reg = homePilotRegistry; val actor = homePilotAccount; if (reg != null && actor != null) try { val next = reg.resetPassword(actor, uname, pwd.toCharArray()); saveHomePilotRegistry(reg.revision, next) { ok, err -> connectionStatus = if (ok) "Passwort zurückgesetzt." else "Fehler: $err" } } catch (e: Exception) { connectionStatus = e.message ?: "Passwort konnte nicht geändert werden." } }, onDeleteHomePilotAccount = { uname -> val reg = homePilotRegistry; val actor = homePilotAccount; if (reg != null && actor != null) try { val next = reg.deleteAccount(actor, uname); saveHomePilotRegistry(reg.revision, next) { ok, err -> connectionStatus = if (ok) "Benutzer gelöscht." else "Fehler: $err" } } catch (e: Exception) { connectionStatus = e.message ?: "Benutzer konnte nicht gelöscht werden." } })
                         Tab.ROOMS -> RoomsScreen(rooms, devices, lights, panel, text, connected = connected,
                             onToggle = { item, value ->
                                 val id = item.stateId
@@ -1745,7 +1762,7 @@ private fun HomePilotApp() {
                             status = connectionStatus, connected = connected,
                             onConnect = { connectToIoBroker(manualDeviceSearch = false) },
                             onSearchDevices = { if (connected) connectToIoBroker(manualDeviceSearch = true) else { connectionStatus = "Bitte zuerst die ioBroker-Verbindung herstellen."; showConnectionAlert = true } },
-                            onOpenLights = { navigateTo(Tab.LIGHTS) }, onOpenDevices = { navigateTo(Tab.DEVICES) }, onOpenEnergy = { navigateTo(Tab.ENERGY) }, onOpenRooms = { navigateTo(Tab.ROOMS) }, rooms = rooms, onChooseRoom = { room -> selectedRoom = room; navigateTo(Tab.ROOMS) }, onOpenHealth = { navigateTo(Tab.DEVICE_HEALTH) }, onShowHidden = { showHiddenDevices = true }, onBatterySettings = { openBatterySettings(context) }, homePilotAccount = homePilotAccount, homePilotAccounts = homePilotRegistry?.accounts ?: emptyList(), onHomePilotSwitch = { userProfileLoaded = false; userProfileRevision = 0L; prefs.edit().remove("homePilotRememberedUsername").apply(); homePilotAuthenticated = false; homePilotAccount = null; homePilotPassword = ""; homePilotUsername = ""; connectionStatus = "Bitte mit deinem HomePilot-Konto anmelden." }, onAddHomePilotAccount = { uname, display, pwd, role -> val reg = homePilotRegistry; val actor = homePilotAccount; if (reg != null && actor != null) try { val next = reg.addAccount(actor, uname, display, pwd.toCharArray(), role); saveHomePilotRegistry(reg.revision, next) { ok, err -> connectionStatus = if (ok) "HomePilot-Benutzer angelegt." else "Fehler: $err" } } catch (e: Exception) { connectionStatus = e.message ?: "Benutzer konnte nicht angelegt werden." } }, onResetHomePilotPassword = { uname, pwd -> val reg = homePilotRegistry; val actor = homePilotAccount; if (reg != null && actor != null) try { val next = reg.resetPassword(actor, uname, pwd.toCharArray()); saveHomePilotRegistry(reg.revision, next) { ok, err -> connectionStatus = if (ok) "Passwort zurückgesetzt." else "Fehler: $err" } } catch (e: Exception) { connectionStatus = e.message ?: "Passwort konnte nicht geändert werden." } }, onDeleteHomePilotAccount = { uname -> val reg = homePilotRegistry; val actor = homePilotAccount; if (reg != null && actor != null) try { val next = reg.deleteAccount(actor, uname); saveHomePilotRegistry(reg.revision, next) { ok, err -> connectionStatus = if (ok) "Benutzer gelöscht." else "Fehler: $err" } } catch (e: Exception) { connectionStatus = e.message ?: "Benutzer konnte nicht gelöscht werden." } })
+                            onOpenLights = { navigateTo(Tab.LIGHTS) }, onOpenDevices = { navigateTo(Tab.DEVICES) }, onOpenEnergy = { navigateTo(Tab.ENERGY) }, onOpenRooms = { navigateTo(Tab.ROOMS) }, rooms = rooms, onChooseRoom = { room -> selectedRoom = room; navigateTo(Tab.ROOMS) }, onOpenHealth = { navigateTo(Tab.DEVICE_HEALTH) }, onShowHidden = { showHiddenDevices = true }, onBatterySettings = { openBatterySettings(context) }, guestWifiSsid = guestWifiSsid, guestWifiPassword = guestWifiPassword, onGuestWifi = { ssid, pwd -> persistGuestWifi(ssid, pwd) }, homePilotAccount = homePilotAccount, homePilotAccounts = homePilotRegistry?.accounts ?: emptyList(), onHomePilotSwitch = { userProfileLoaded = false; userProfileRevision = 0L; prefs.edit().remove("homePilotRememberedUsername").apply(); homePilotAuthenticated = false; homePilotAccount = null; homePilotPassword = ""; homePilotUsername = ""; connectionStatus = "Bitte mit deinem HomePilot-Konto anmelden." }, onAddHomePilotAccount = { uname, display, pwd, role -> val reg = homePilotRegistry; val actor = homePilotAccount; if (reg != null && actor != null) try { val next = reg.addAccount(actor, uname, display, pwd.toCharArray(), role); saveHomePilotRegistry(reg.revision, next) { ok, err -> connectionStatus = if (ok) "HomePilot-Benutzer angelegt." else "Fehler: $err" } } catch (e: Exception) { connectionStatus = e.message ?: "Benutzer konnte nicht angelegt werden." } }, onResetHomePilotPassword = { uname, pwd -> val reg = homePilotRegistry; val actor = homePilotAccount; if (reg != null && actor != null) try { val next = reg.resetPassword(actor, uname, pwd.toCharArray()); saveHomePilotRegistry(reg.revision, next) { ok, err -> connectionStatus = if (ok) "Passwort zurückgesetzt." else "Fehler: $err" } } catch (e: Exception) { connectionStatus = e.message ?: "Passwort konnte nicht geändert werden." } }, onDeleteHomePilotAccount = { uname -> val reg = homePilotRegistry; val actor = homePilotAccount; if (reg != null && actor != null) try { val next = reg.deleteAccount(actor, uname); saveHomePilotRegistry(reg.revision, next) { ok, err -> connectionStatus = if (ok) "Benutzer gelöscht." else "Fehler: $err" } } catch (e: Exception) { connectionStatus = e.message ?: "Benutzer konnte nicht gelöscht werden." } })
                     }
                     }
                     }
@@ -5164,6 +5181,7 @@ private fun SettingsScreen(dark: Boolean, onDark: (Boolean) -> Unit, panel: Colo
     status: String, connected: Boolean, onConnect: () -> Unit,
     onSearchDevices: () -> Unit, onOpenLights: () -> Unit, onOpenDevices: () -> Unit, onOpenEnergy: () -> Unit, onOpenRooms: () -> Unit, onOpenHealth: () -> Unit, onShowHidden: () -> Unit,
     onBatterySettings: () -> Unit,
+    guestWifiSsid: String, guestWifiPassword: String, onGuestWifi: (String, String) -> Unit,
     rooms: List<String>, onChooseRoom: (String) -> Unit,
     homePilotAccount: HomePilotAccount?, homePilotAccounts: List<HomePilotAccount>, onHomePilotSwitch: () -> Unit, onAddHomePilotAccount: (String, String, String, String) -> Unit, onResetHomePilotPassword: (String, String) -> Unit, onDeleteHomePilotAccount: (String) -> Unit,
     expandedSetting: String?, onExpandedSettingChange: (String?) -> Unit,
@@ -5177,7 +5195,8 @@ private fun SettingsScreen(dark: Boolean, onDark: (Boolean) -> Unit, panel: Colo
     }
 
     val context = LocalContext.current
-    val settingsSectionIds = listOf("devices", "reminders", "users", "pairing", "app", "weather")
+    val settingsSectionIds = listOf("devices", "reminders", "users", "pairing", "app", "weather", "fritzbox")
+    val isAdmin = homePilotAccount?.role == HomePilotAccount.ADMIN
     val settingsSectionOrder = remember {
         mutableStateListOf<String>().apply {
             val saved = context.getSharedPreferences("homepilot", Context.MODE_PRIVATE)
@@ -5296,6 +5315,16 @@ private fun SettingsScreen(dark: Boolean, onDark: (Boolean) -> Unit, panel: Colo
         ChangelogSection(text)
     }
             }
+            "fritzbox" -> if (isAdmin) {
+    // Seit 1.45.1: Zugangsdaten des Gäste-WLANs nur für Admins, gelten über die gemeinsame Einrichtung für alle Handys.
+    var ssidInput by remember(guestWifiSsid) { mutableStateOf(guestWifiSsid) }
+    var passwordInput by remember(guestWifiPassword) { mutableStateOf(guestWifiPassword) }
+    SettingsMenuSection(panel,text,"FRITZ!Box",if(guestWifiSsid.isBlank()) "Gäste-WLAN nicht eingetragen" else "Gäste-WLAN: $guestWifiSsid",Icons.Default.Router,expandedSetting=="FRITZ!Box",{toggle("FRITZ!Box")}) {
+        OutlinedTextField(value=ssidInput,onValueChange={ssidInput=it},label={Text("Name Gäste-WLAN")},singleLine=true,modifier=Modifier.fillMaxWidth())
+        OutlinedTextField(value=passwordInput,onValueChange={passwordInput=it},label={Text("Passwort Gäste-WLAN")},singleLine=true,modifier=Modifier.fillMaxWidth())
+        Button(onClick={ onGuestWifi(ssidInput.trim(), passwordInput) },enabled=ssidInput.trim()!=guestWifiSsid||passwordInput!=guestWifiPassword,modifier=Modifier.fillMaxWidth()) { Text("Speichern") }
+    }
+            }
             "weather" -> {
     SettingsMenuSection(panel,text,"Wetter","5-Tage-Prognose auf der Startseite",Icons.Default.WbSunny,expandedSetting=="Wetter",{toggle("Wetter")}) {
         OutlinedTextField(value=weatherCity,onValueChange=onWeatherCity,label={Text("Ort oder Postleitzahl")},singleLine=true,modifier=Modifier.fillMaxWidth(),trailingIcon={InputConfirmIcon()})
@@ -5304,7 +5333,7 @@ private fun SettingsScreen(dark: Boolean, onDark: (Boolean) -> Unit, panel: Colo
             }
         }
     }
-    settingsSectionOrder.forEach { sectionId ->
+    settingsSectionOrder.filter { it != "fritzbox" || isAdmin }.forEach { sectionId ->
         val isDragging = draggingSettingsSection == sectionId
         Box(
             Modifier
@@ -5912,9 +5941,6 @@ private const val FRITZ_PREFIX = "tr-064.0."
 private const val FRITZ_CALLS_ID = FRITZ_PREFIX + "calllists.all.json"
 private const val FRITZ_REBOOT_ID = FRITZ_PREFIX + "states.reboot"
 private const val FRITZ_GUEST_ID = FRITZ_PREFIX + "states.wlanGuest"
-/** Name und Passwort des Gäste-WLANs liefert tr-064 4.x nicht – je Handy einmal eintragen. */
-private const val FRITZ_GUEST_SSID_KEY = "fritzGuestSsid"
-private const val FRITZ_GUEST_PASSWORD_KEY = "fritzGuestPassword"
 
 /** Standard-WLAN-QR („WIFI:T:WPA;S:…;P:…;;“), wie ihn auch die FRITZ!Box druckt. */
 private fun wifiQrPayload(ssid: String, password: String): String {
@@ -6009,7 +6035,7 @@ private fun FritzBoxHomeTile(serverUrl: String, connected: Boolean, client: IoBr
 }
 
 @Composable
-private fun FritzBoxScreen(serverUrl: String, connected: Boolean, client: IoBrokerClient, panel: Color, text: Color, onBack: () -> Unit) {
+private fun FritzBoxScreen(serverUrl: String, connected: Boolean, client: IoBrokerClient, panel: Color, text: Color, guestSsid: String, guestPassword: String, onBack: () -> Unit) {
     val context = LocalContext.current
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val red = Color(0xFFD62828)
@@ -6083,13 +6109,9 @@ private fun FritzBoxScreen(serverUrl: String, connected: Boolean, client: IoBrok
         }
     }
 
-    // Gäste-WLAN (seit 1.45.0): Schalter über tr-064, QR-Code aus den einmal eingetragenen Zugangsdaten.
-    val guestPrefs = remember { context.getSharedPreferences("homepilot", Context.MODE_PRIVATE) }
+    // Gäste-WLAN (seit 1.45.0): Schalter über tr-064; QR-Code aus den Zugangsdaten der gemeinsamen Einrichtung (Admin-Einstellungen).
     var guestOn by remember { mutableStateOf<Boolean?>(client.cachedText(FRITZ_GUEST_ID)?.toBooleanStrictOrNull()) }
     var guestBusy by remember { mutableStateOf(false) }
-    var guestSsid by remember { mutableStateOf(guestPrefs.getString(FRITZ_GUEST_SSID_KEY, "").orEmpty()) }
-    var guestPassword by remember { mutableStateOf(guestPrefs.getString(FRITZ_GUEST_PASSWORD_KEY, "").orEmpty()) }
-    var editGuest by remember { mutableStateOf(false) }
     LaunchedEffect(serverUrl, connected) {
         if (connected) while (true) {
             if (!guestBusy) client.getTextState(serverUrl, FRITZ_GUEST_ID) { raw -> raw?.toBooleanStrictOrNull()?.let { guestOn = it } }
@@ -6108,9 +6130,7 @@ private fun FritzBoxScreen(serverUrl: String, connected: Boolean, client: IoBrok
                 }
             })
         }
-        if (guestSsid.isBlank()) {
-            OutlinedButton(onClick = { editGuest = true }, modifier = Modifier.fillMaxWidth()) { Text("Zugangsdaten für QR-Code eintragen") }
-        } else if (guestOn == true) {
+        if (guestSsid.isNotBlank() && guestOn == true) {
             val qr = remember(guestSsid, guestPassword) {
                 runCatching { de.homepilot.app.sync.HomePilotPairingQrCode.encode(wifiQrPayload(guestSsid, guestPassword), 640).toBitmap() }.getOrNull()
             }
@@ -6121,29 +6141,7 @@ private fun FritzBoxScreen(serverUrl: String, connected: Boolean, client: IoBrok
             }
             Text(guestSsid, color = text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
         }
-        if (guestSsid.isNotBlank()) TextButton(onClick = { editGuest = true }, modifier = Modifier.align(Alignment.End)) { Text("Zugangsdaten ändern") }
     }
-    if (editGuest) {
-        var ssidInput by remember { mutableStateOf(guestSsid) }
-        var passwordInput by remember { mutableStateOf(guestPassword) }
-        HomePilotDialog(
-            onDismissRequest = { editGuest = false },
-            title = { Text("Gäste-WLAN") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = ssidInput, onValueChange = { ssidInput = it }, label = { Text("WLAN-Name") }, singleLine = true)
-                    OutlinedTextField(value = passwordInput, onValueChange = { passwordInput = it }, label = { Text("Passwort") }, singleLine = true)
-                }
-            },
-            confirmButton = { TextButton(onClick = {
-                guestSsid = ssidInput.trim(); guestPassword = passwordInput
-                guestPrefs.edit().putString(FRITZ_GUEST_SSID_KEY, guestSsid).putString(FRITZ_GUEST_PASSWORD_KEY, guestPassword).apply()
-                editGuest = false
-            }) { Text("Speichern") } },
-            dismissButton = { TextButton(onClick = { editGuest = false }) { Text("Abbrechen") } }
-        )
-    }
-
     CardBlock(panel, text, "FRITZ!Box neu starten", "Internet, WLAN und Telefon sind dabei einige Minuten weg", Icons.Default.RestartAlt) {
         Button(enabled = connected, onClick = { confirmReboot = true }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 8.dp)) { Text("Neu starten") }
         rebootStatus?.let { (ok, message) -> Text(message, color = if (ok) Green else red, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }

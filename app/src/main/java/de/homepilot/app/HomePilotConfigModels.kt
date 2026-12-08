@@ -21,7 +21,10 @@ internal data class HomePilotSharedConfig(
     val deviceKinds: Map<String, String> = emptyMap(),
     val hiddenDeviceItems: Set<String> = emptySet(),
     /** Hue-Lampen, die in HomePilot übernommen wurden (optional, ältere Dokumente haben das Feld nicht). */
-    val importedLights: Set<String> = emptySet()
+    val importedLights: Set<String> = emptySet(),
+    /** Gäste-WLAN der FRITZ!Box für den QR-Code (seit 1.45.1, nur Admins ändern; optional). */
+    val guestWifiSsid: String = "",
+    val guestWifiPassword: String = ""
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("schemaVersion", schemaVersion)
@@ -33,6 +36,8 @@ internal data class HomePilotSharedConfig(
         put("deviceKinds", stringMapToJson(deviceKinds))
         put("hiddenDeviceItems", JSONArray(hiddenDeviceItems.sorted()))
         put("importedLights", JSONArray(importedLights.sorted()))
+        put("guestWifiSsid", guestWifiSsid)
+        put("guestWifiPassword", guestWifiPassword)
     }
 
     companion object {
@@ -77,7 +82,9 @@ internal data class HomePilotSharedConfig(
                 deviceRooms = mappings,
                 deviceKinds = kinds,
                 hiddenDeviceItems = hidden,
-                importedLights = imported
+                importedLights = imported,
+                guestWifiSsid = json.optString("guestWifiSsid", ""),
+                guestWifiPassword = json.optString("guestWifiPassword", "")
             )
         }
 

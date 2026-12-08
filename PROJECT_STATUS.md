@@ -17,7 +17,7 @@
 
 # HomePilot – verbindlicher Projektstatus
 
-**Letzter Abgleich:** 08.12.2026 (Version 1.45.0)
+**Letzter Abgleich:** 08.12.2026 (Version 1.45.1)
 **Repository:** https://github.com/Apropo1710/HomePilot
 
 Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches, Builds, Tests, Regeln, offene Punkte); es gibt keine weitere Statusdatei. Die README dient als Einstieg. Der aktuelle Code auf GitHub bleibt maßgeblich; diese Datei ersetzt nicht das Lesen des Codes.
@@ -106,7 +106,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 - „Neu“ gilt je Handy (nicht synchronisiert): höchste angesehene ID verpasster Anrufe in `fritzLastSeenMissedId`; beim ersten Start gelten vorhandene Anrufe als gesehen. Öffnen der Seite markiert als gesehen, die Hervorhebung bleibt bis zum Verlassen.
 - **Adapter 4.x liest die Anrufliste nur beim Start und nach einem Anruf, den der Anrufmonitor meldet** (`callmonitor.lastCall.timestamp`). Damit sie aktuell bleibt, müssen „Anrufmonitor aktivieren“ im Adapter und der Anrufmonitor der FRITZ!Box (`#96*5*`) an sein.
 - Neustart: `tr-064.0.states.reboot` = true nach Bestätigungsdialog.
-- Gäste-WLAN (seit 1.45.0): Schalter auf `tr-064.0.states.wlanGuest` (Adapter liest den Zustand regelmäßig, App alle 15 s bei offener Seite). QR-Code im Standardformat `WIFI:T:WPA;S:…;P:…;;` nur bei eingeschaltetem Gäste-WLAN. **tr-064 4.x liefert weder Namen noch aktuelles Passwort** (`wlanGuestPassword` ist nur ein Schreib-Datenpunkt zum Setzen), deshalb je Handy einmal eintragen (`fritzGuestSsid`, `fritzGuestPassword` in den Prefs, nicht synchronisiert).
+- Gäste-WLAN (seit 1.45.0): Schalter auf `tr-064.0.states.wlanGuest` (Adapter liest den Zustand regelmäßig, App alle 15 s bei offener Seite). QR-Code im Standardformat `WIFI:T:WPA;S:…;P:…;;` nur bei eingeschaltetem Gäste-WLAN. **tr-064 4.x liefert weder Namen noch aktuelles Passwort** (`wlanGuestPassword` ist nur ein Schreib-Datenpunkt zum Setzen), deshalb seit 1.45.1 von einem Admin unter Einstellungen → „FRITZ!Box“ (Bereich nur für Admins) eintragen; gespeichert in der gemeinsamen Einrichtung (`HomePilotSharedConfig.guestWifiSsid`/`guestWifiPassword`, optionale Felder) und damit über ioBroker und gekoppelte Handys für alle sichtbar; lokale Kopie in `fritzGuestSsid`/`fritzGuestPassword` (übernimmt die Werte aus 1.45.0). Ein älterer Stand ohne Werte überschreibt vorhandene nicht. Passwort steht damit im ioBroker-Datenpunkt der Einrichtung (Nutzer: nur er hat ioBroker-Zugriff). Schalter am Gerät bestätigt (08.12.2026).
 
 ### Energie – „Verbraucht gerade Strom“ (seit 1.42.0)
 - Tippen auf „Aktuelle Gesamtleistung“ öffnet `ActivePowerPage` (`HomePilotFullScreenPage`): Geräte ab 2 W (`ACTIVE_POWER_THRESHOLD_W`), sortierbar nach Verbrauch oder Name (je Handy, `activePowerSort`), Zeile „Standby unter 2 W“, damit die Summe zur Gesamtleistung passt. Die Gesamtleistung ist die Summe der gemessenen Geräte (kein Hauszähler), eine Zeile „Nicht zugeordnet“ entfällt deshalb.
@@ -173,6 +173,7 @@ Arbeitsweise:
 
 - **05.12.2026 – 1.39.1:** X20+-Wartungs-Reset: Zeile zeigt „wird zurückgesetzt …“, App liest die Verschleißwerte danach dreimal im Abstand von 3 s aus ioBroker (`loadMaintenance`, keine Roboterabfrage); der Adapter 0.1.93 liest das Teil direkt nach dem Reset einmal nach. Anlass: Filter-Reset zeigte die 100 % erst nach bis zu 10 Minuten (Nutzer 05.12.2026).
 - **05.12.2026 – 1.39.0:** X20+-Wartungskarte: Zeile „Selbstreinigung der Station“ mit „Letzte: heute/gestern/vor N Tagen“ (`x20PlusSelfCleanAgo`, aus `status.lastStationSelfClean`, im 30-s-Lesezyklus aus ioBroker, keine Roboterabfrage) und Knopf „Starten“ (nur in `X20_PLUS_DOCKED_STATES` 6/8/13, Bestätigungsdialog mit den Schritten aus der Xiaomi-App, Rückmeldung grün bei Status 30, Rückmeldung in der Wartungskarte statt in der Steuerung); Statustext 30 „Selbstreinigung der Station“. Benötigt Roidmi-Adapter 0.1.92.
+- **08.12.2026 – 1.45.1:** Zugangsdaten Gäste-WLAN in Admin-Einstellungen „FRITZ!Box“ und gemeinsamer Einrichtung (für alle Handys). Nur CI, nicht am Gerät bestätigt.
 - **08.12.2026 – 1.45.0:** Gäste-WLAN-Schalter mit QR-Code auf der FRITZ!Box-Seite; Push-Dienst wertet VPN nicht mehr als Heimnetz. `BitMatrix.toBitmap` jetzt `internal`. Nur CI, nicht am Gerät bestätigt.
 - **08.12.2026 – 1.44.2:** Akku: App-Verbindung 1 Minute nach Verlassen getrennt (Einstellung entfernt), Hintergrunddienst nur im Heimnetz. Nur CI, nicht am Gerät bestätigt.
 - **08.12.2026 – 1.44.1:** Hintergrunddienst: Lebenszeichen alle 60 s statt 5 s (Akku, Nutzerwunsch). Kleiner Schalter auch in der Update-Kachel (reine Designänderung, Update-Code und -Vorgang unverändert). Nur CI, nicht am Gerät bestätigt.
