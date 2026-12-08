@@ -190,7 +190,7 @@ class HomePilotPushService : Service() {
         @Volatile private var wifi = false
         @Volatile private var connected = false
 
-        fun state(context: Context): PushServiceState = when {
+        internal fun state(context: Context): PushServiceState = when {
             !PushSettings.needsService(context) -> PushServiceState.NOT_NEEDED
             !running -> PushServiceState.STOPPED
             !wifi -> PushServiceState.NO_WIFI
