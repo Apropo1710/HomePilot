@@ -15,6 +15,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
 import android.net.ConnectivityManager
+import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.Build
@@ -42,7 +43,7 @@ internal enum class PushType(val key: String, val label: String, val channelId: 
 internal enum class PushServiceState(val label: String) {
     NOT_NEEDED("Nicht nötig"),
     STOPPED("Läuft nicht"),
-    NO_WIFI("Läuft, nicht im WLAN"),
+    NO_WIFI("Läuft, nicht im Heimnetz"),
     CONNECTING("Läuft, verbindet …"),
     CONNECTED("Läuft, verbunden")
 }
@@ -221,11 +222,34 @@ class HomePilotPushService : Service() {
     private var connectivity: ConnectivityManager? = null
     private val prefs by lazy { getSharedPreferences("homepilot", Context.MODE_PRIVATE) }
 
+    private var wifiTransport = false
+    private var inHomeNet = false
+
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
-            main.post { setWifi(caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) }
+            main.post { wifiTransport = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI); setWifi(wifiTransport && inHomeNet) }
         }
-        override fun onLost(network: Network) { main.post { setWifi(false) } }
+        override fun onLinkPropertiesChanged(network: Network, link: LinkProperties) {
+            main.post { inHomeNet = isHomeNet(link); setWifi(wifiTransport && inHomeNet) }
+        }
+        override fun onLost(network: Network) { main.post { wifiTransport = false; inHomeNet = false; setWifi(false) } }
+    }
+
+    /**
+     * Seit 1.44.2: Nur im Heimnetz verbinden (Akku). Ist die ioBroker-Adresse eine IPv4-Adresse,
+     * muss das Handy im selben Netz sein (z. B. 192.168.178.x); bei einem Hostnamen wird es versucht.
+     */
+    private fun isHomeNet(link: LinkProperties): Boolean {
+        val host = runCatching { java.net.URI(serverUrl() ?: return false).host }.getOrNull() ?: return false
+        val target = host.split(".").mapNotNull { it.toIntOrNull() }.takeIf { it.size == 4 && it.all { b -> b in 0..255 } } ?: return true
+        val targetBits = target.fold(0L) { acc, b -> (acc shl 8) or b.toLong() }
+        return link.linkAddresses.any { address ->
+            val bytes = (address.address as? java.net.Inet4Address)?.address ?: return@any false
+            val own = bytes.fold(0L) { acc, b -> (acc shl 8) or (b.toLong() and 0xFF) }
+            val prefix = address.prefixLength.coerceIn(8, 32)
+            val mask = (0xFFFFFFFFL shl (32 - prefix)) and 0xFFFFFFFFL
+            (own and mask) == (targetBits and mask)
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null

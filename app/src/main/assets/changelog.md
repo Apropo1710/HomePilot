@@ -2,6 +2,10 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.44.2 – 08.12.2026
+- Weniger Akkuverbrauch: Wenn du HomePilot verlässt, trennt die App ihre Verbindung zu ioBroker schon nach 1 Minute statt erst nach 30. Beim Öffnen verbindet sie sich sofort wieder. Push-Nachrichten kommen weiter über den sparsamen Hintergrunddienst. Die Einstellung „Verbindung im Hintergrund“ entfällt deshalb.
+- Der Hintergrunddienst versucht nur noch im Heimnetz, ioBroker zu erreichen, nicht mehr in fremden WLANs.
+
 ## 1.44.1 – 08.12.2026
 - Hintergrunddienst spart Akku: Er prüft die Verbindung zu ioBroker nur noch einmal pro Minute statt alle 5 Sekunden. Meldungen kommen trotzdem sofort.
 - Auch der Schalter in der Update-Kachel ist jetzt kleiner.
