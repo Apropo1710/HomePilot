@@ -2,8 +2,9 @@ name: HomePilot Testversion
 
 # Baut aus Branches test/* die Testversion „HomePilot Test“ (Debug-Build: eigene App-ID
 # de.homepilot.app.test, eigenes Icon, kein Updater-Hinweis, keine Push-Nachrichten).
-# Veröffentlicht nichts im Release `latest`; die APK liegt nur als Actions-Artefakt bereit.
-# Wird zusammen mit dem Test-Branch wieder entfernt.
+# Fasst das Release `latest` (Updater) nicht an. Die APK liegt im Vorab-Release `test-startseite`,
+# damit sie am Handy ohne GitHub-Anmeldung geladen werden kann. Workflow und Vorab-Release werden
+# zusammen mit dem Test-Branch wieder entfernt.
 
 on:
   push:
@@ -12,7 +13,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: homepilot-test-version-${{ github.ref }}
@@ -61,10 +62,14 @@ jobs:
           $ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer manifest version-name HomePilot-Test.apk
           $ANDROID_HOME/build-tools/35.0.0/apksigner verify --print-certs HomePilot-Test.apk
 
-      - name: APK als Download bereitstellen
-        uses: actions/upload-artifact@v4
-        with:
-          name: HomePilot-Test-apk
-          path: HomePilot-Test.apk
-          if-no-files-found: error
-          retention-days: 7
+      - name: APK im Vorab-Release test-startseite bereitstellen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NOTES="Testversion „HomePilot Test“ aus Branch ${GITHUB_REF_NAME}, Quellstand ${GITHUB_SHA}. Wird parallel zu HomePilot installiert. Kein Update über den In-App-Updater."
+          if gh release view test-startseite >/dev/null 2>&1; then
+            gh release edit test-startseite --prerelease --target "$GITHUB_SHA" --notes "$NOTES"
+          else
+            gh release create test-startseite --prerelease --target "$GITHUB_SHA" --title "HomePilot Test – Startseite" --notes "$NOTES"
+          fi
+          gh release upload test-startseite HomePilot-Test.apk --clobber
