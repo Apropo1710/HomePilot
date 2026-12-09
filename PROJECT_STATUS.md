@@ -31,7 +31,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 ## 2. Branches und Pull Requests
 
 - Offene PRs: **keine**. PR #1 (`feat/roidmi-eve-plus-options`) am 05.11.2026 gemergt; PR #2 (`docs/status-refresh-2026-11-16`) ohne Merge geschlossen.
-- Remote-Branches: nur `main` (`feature/bambu-status` am 28.11.2026 gelöscht).
+- Remote-Branches: `main` und `test/startseite` (Testversion „Startseite“, Nutzer 09.12.2026: Startseite mit „Jetzt aktiv“ und Bereichen, Menüpunkt „Mehr“, Medien-Seite für den Adapter `sofabaton.0`). Der Branch baut über `.github/workflows/test-version.yml` die Debug-APK „HomePilot Test“ (App-ID `de.homepilot.app.test`, eigenes Icon, ohne Update-Hinweis, Push und ToDo-Wecker) nur als Actions-Artefakt. Nach der Entscheidung des Nutzers wird er ohne diesen Workflow nach `main` übernommen oder gelöscht. `feature/bambu-status` am 28.11.2026 gelöscht.
 - Releases: nur `latest` (Produktion, `HomePilot.apk`).
 - Workflows: `.github/workflows/android.yml` baut bei Push auf `main` (außer `[skip ci]`) die Release-APK, veröffentlicht sie im Release `latest` und pflegt den automatischen Block oben. `.github/workflows/branch-validation.yml` prüft andere Branches (Unit-Tests, Release-Kotlin-Kompilierung) ohne APK oder Veröffentlichung. `.github/workflows/docs-guard.yml` prüft bei jedem Push und täglich, dass `PROJECT_STATUS.md` die einzige Statusdatei bleibt.
 
@@ -143,7 +143,7 @@ Arbeitsweise:
 
 ## 6. Verbindliche Regeln
 
-- Alles direkt auf `main`, keine Feature-Branches; Updates über den In-App-Updater (Nutzerentscheidung 28.11.2026). Keine separaten Testversionen.
+- Alles direkt auf `main`, keine Feature-Branches; Updates über den In-App-Updater (Nutzerentscheidung 28.11.2026). Keine separaten Testversionen – Ausnahme nur auf ausdrücklichen Wunsch, derzeit `test/startseite` (Abschnitt 2).
 - Vor Änderungen aktuellen Stand von `main` und betroffenen Code lesen; Änderungen klein und gezielt; Diff vor dem Push prüfen; danach Produktionsbuild und Release kontrollieren.
 - Reine Dokumentationscommits auf `main` mit `[skip ci]` kennzeichnen.
 - Nichts als gebaut, getestet oder funktionierend darstellen, was nicht tatsächlich verifiziert ist.
