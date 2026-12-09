@@ -581,7 +581,8 @@ internal object TodoReminders {
 
     fun schedule(context: Context, item: TodoItem) {
         cancel(context, item.id)
-        if (item.done) return
+        // Testversion („HomePilot Test“): keine Erinnerungen, die kommen schon von der normalen App.
+        if (item.done || BuildConfig.DEBUG) return
         val state = normalizedState(context, item)
         val trigger = nextTrigger(item, state) ?: return
         // Verpasste Erinnerungen (z. B. Gerät war aus) kommen sofort.

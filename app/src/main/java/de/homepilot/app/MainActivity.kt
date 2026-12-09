@@ -626,6 +626,15 @@ private class IoBrokerClient(private val credentialStore: IoBrokerCredentialsSto
         })
     }
 
+    /** Liest alle Objekte einer Art (state, channel, device …) unterhalb von [prefix] samt common (Sofabaton-Seite). */
+    fun objectsOfType(prefix: String, type: String, callback: (JSONObject?, String?) -> Unit) {
+        val client = try { requireSocket() } catch (e: Exception) { post { callback(null, e.message) }; return }
+        client.emit("getObjectView", "system", type, JSONObject().put("startkey", "$prefix.").put("endkey", "$prefix.\u9999"), IoBrokerAck { args ->
+            val (objects, replyError) = decodeObjectsReply(args)
+            post { callback(objects, replyError) }
+        })
+    }
+
     /** Lists device objects (id to display name) directly below an adapter instance, e.g. printers of bambulab-connect.0. */
     fun listDevices(adapter: String, callback: (List<Pair<String, String>>, String?) -> Unit) {
         val client = try { requireSocket() } catch (e: Exception) { post { callback(emptyList(), e.message) }; return }
@@ -710,7 +719,10 @@ private enum class Tab(val label: String, val icon: ImageVector) {
     X20PLUS("Xiaomi X20+", Icons.Default.CleaningServices),
     BAMBU("3D-Drucker", Icons.Default.Print),
     TODO("ToDo", Icons.Default.Checklist),
-    FRITZBOX("FRITZ!Box", Icons.Default.Router)
+    FRITZBOX("FRITZ!Box", Icons.Default.Router),
+    MEDIA("Medien", Icons.Default.Tv),
+    HOUSEHOLD("Haushalt", Icons.Default.CleaningServices),
+    WEATHER("Wetter", Icons.Default.WbSunny)
 }
 
 private data class DeviceItem(
@@ -774,7 +786,8 @@ private fun HomePilotApp() {
     val context = androidx.compose.ui.platform.LocalContext.current
     var showUpdateCard by remember { mutableStateOf(false) }
     // „Zu Einstellungen“ im Update-Hinweis: direkt zur Update-Kachel ganz unten in den Einstellungen springen.
-    StartupUpdateCheck(appVersion = BuildConfig.VERSION_NAME, onOpenSettings = { showUpdateCard = true; selectedTab = Tab.SETTINGS })
+    // Testversion (Debug-Build „HomePilot Test“): kein Update-Hinweis, sie wird nicht über den Updater verteilt.
+    if (!BuildConfig.DEBUG) StartupUpdateCheck(appVersion = BuildConfig.VERSION_NAME, onOpenSettings = { showUpdateCard = true; selectedTab = Tab.SETTINGS })
     val prefs = remember { context.getSharedPreferences("homepilot", Context.MODE_PRIVATE) }
     var appFontScale by remember { mutableFloatStateOf(prefs.getFloat("appFontScale", 1.0f).coerceIn(0.85f, 1.5f)) }
     var showDiagnostics by remember { mutableStateOf(prefs.getBoolean("showDiagnostics", false)) }
@@ -790,7 +803,7 @@ private fun HomePilotApp() {
     var tabHistory by remember { mutableStateOf(listOf<Tab>()) }
     fun navigateTo(tab: Tab) {
         if (tab != selectedTab) {
-            val mainTabs = listOf(Tab.HOME, Tab.FAVORITES, Tab.BAMBU, Tab.TODO)
+            val mainTabs = listOf(Tab.HOME, Tab.FAVORITES, Tab.BAMBU, Tab.TODO, Tab.MORE)
             val oldIndex = mainTabs.indexOf(selectedTab)
             val newIndex = mainTabs.indexOf(tab)
             tabSwipeDirection = if (oldIndex >= 0 && newIndex >= 0) {
@@ -1700,7 +1713,7 @@ private fun HomePilotApp() {
                                     change.consume()
                                 },
                                 onDragEnd = {
-                                    val mainTabs = listOf(Tab.HOME, Tab.FAVORITES, Tab.BAMBU, Tab.TODO)
+                                    val mainTabs = listOf(Tab.HOME, Tab.FAVORITES, Tab.BAMBU, Tab.TODO, Tab.MORE)
                                     val currentIndex = mainTabs.indexOf(selectedTab)
                                     if (selectedRoom == null && currentIndex >= 0 && kotlin.math.abs(horizontalDrag) > 80f) {
                                         val targetIndex = (currentIndex + if (horizontalDrag < 0) 1 else -1)
@@ -1755,12 +1768,12 @@ private fun HomePilotApp() {
                                 }
                             }
                         })
-                        Tab.MOVA -> MovaDetailScreen(serverUrl, connected, ioClient, panel, text) { selectedTab = Tab.HOME }
-                        Tab.ROIDMI -> RoidmiDetailScreen(serverUrl, connected, ioClient, panel, text) { selectedTab = Tab.HOME }
-                        Tab.X20PLUS -> X20PlusDetailScreen(serverUrl, connected, ioClient, panel, text) { selectedTab = Tab.HOME }
+                        Tab.MOVA -> MovaDetailScreen(serverUrl, connected, ioClient, panel, text) { navigateBack() }
+                        Tab.ROIDMI -> RoidmiDetailScreen(serverUrl, connected, ioClient, panel, text) { navigateBack() }
+                        Tab.X20PLUS -> X20PlusDetailScreen(serverUrl, connected, ioClient, panel, text) { navigateBack() }
                         Tab.BAMBU -> BambuScreen(serverUrl, connected, ioClient, panel, text, showDiagnostics)
                         Tab.TODO -> TodoScreen(panel, text)
-                        Tab.FRITZBOX -> FritzBoxScreen(serverUrl, connected, ioClient, panel, text, guestWifiSsid, guestWifiPassword) { selectedTab = Tab.HOME }
+                        Tab.FRITZBOX -> FritzBoxScreen(serverUrl, connected, ioClient, panel, text, guestWifiSsid, guestWifiPassword) { navigateBack() }
                         Tab.LIGHTS -> LightsScreen(lights, rooms, panel, text, connected, selectedRoom, onSelectRoom = { selectedRoom = it },
                             onEditDevice = { item -> editDevice = item; editName = item.name; editRoom = item.room; editKind = deviceKinds[item.stateId] ?: item.kind },
                             onSetNumeric = { item, id, value -> ioClient.setNumericState(serverUrl, id, value) { ok, message -> connectionStatus = message } },
@@ -1837,7 +1850,10 @@ private fun HomePilotApp() {
                             onEdit = { item -> editDevice = item; editName = item.name; editRoom = item.room; editKind = deviceKinds[item.stateId] ?: item.kind })
                         Tab.ENERGY -> EnergyScreen(devices + lights, energyPrice, onPrice = { energyPrice = it; prefs.edit().putString("energyPrice", it).apply() }, panel, text)
                         Tab.DEVICE_HEALTH -> DeviceHealthScreen(devices + lights, connected, connectionStatus, floodBattery, floodBatteryKnown, panel, text)
-                        Tab.MORE -> SettingsScreen(dark, onDark = { dark = it }, panel, text, fontScale = appFontScale, onFontScale = { appFontScale = it; check(prefs.edit().putFloat("appFontScale", it).commit()) }, showDiagnostics = showDiagnostics, onShowDiagnostics = { showDiagnostics = it; prefs.edit().putBoolean("showDiagnostics", it).apply() }, expandedSetting = expandedSettingsSection, onExpandedSettingChange = { expandedSettingsSection = it }, onBack = { navigateBack() }, serverUrl = serverUrl, onServerUrl = { serverUrl = it }, weatherCity = weatherCity, onWeatherCity = { weatherCity = it; prefs.edit().putString("weatherCity", it).apply() }, status = connectionStatus, connected = connected, onConnect = { connectToIoBroker(manualDeviceSearch = false) }, onSearchDevices = { if (connected) connectToIoBroker(manualDeviceSearch = true) else { connectionStatus = "Bitte zuerst die ioBroker-Verbindung herstellen."; showConnectionAlert = true } }, onOpenLights = { navigateTo(Tab.LIGHTS) }, onOpenDevices = { navigateTo(Tab.DEVICES) }, onOpenEnergy = { navigateTo(Tab.ENERGY) }, onOpenRooms = { navigateTo(Tab.ROOMS) }, rooms = rooms, onChooseRoom = { room -> selectedRoom = room; navigateTo(Tab.ROOMS) }, onOpenHealth = { navigateTo(Tab.DEVICE_HEALTH) }, onShowHidden = { showHiddenDevices = true }, onBatterySettings = { openBatterySettings(context) }, guestWifiSsid = guestWifiSsid, guestWifiPassword = guestWifiPassword, onGuestWifi = { ssid, pwd -> persistGuestWifi(ssid, pwd) }, homePilotAccount = homePilotAccount, homePilotAccounts = homePilotRegistry?.accounts ?: emptyList(), onHomePilotSwitch = { userProfileLoaded = false; userProfileRevision = 0L; prefs.edit().remove("homePilotRememberedUsername").apply(); homePilotAuthenticated = false; homePilotAccount = null; homePilotPassword = ""; homePilotUsername = ""; connectionStatus = "Bitte mit deinem HomePilot-Konto anmelden." }, onAddHomePilotAccount = { uname, display, pwd, role -> val reg = homePilotRegistry; val actor = homePilotAccount; if (reg != null && actor != null) try { val next = reg.addAccount(actor, uname, display, pwd.toCharArray(), role); saveHomePilotRegistry(reg.revision, next) { ok, err -> connectionStatus = if (ok) "HomePilot-Benutzer angelegt." else "Fehler: $err" } } catch (e: Exception) { connectionStatus = e.message ?: "Benutzer konnte nicht angelegt werden." } }, onResetHomePilotPassword = { uname, pwd -> val reg = homePilotRegistry; val actor = homePilotAccount; if (reg != null && actor != null) try { val next = reg.resetPassword(actor, uname, pwd.toCharArray()); saveHomePilotRegistry(reg.revision, next) { ok, err -> connectionStatus = if (ok) "Passwort zurückgesetzt." else "Fehler: $err" } } catch (e: Exception) { connectionStatus = e.message ?: "Passwort konnte nicht geändert werden." } }, onDeleteHomePilotAccount = { uname -> val reg = homePilotRegistry; val actor = homePilotAccount; if (reg != null && actor != null) try { val next = reg.deleteAccount(actor, uname); saveHomePilotRegistry(reg.revision, next) { ok, err -> connectionStatus = if (ok) "Benutzer gelöscht." else "Fehler: $err" } } catch (e: Exception) { connectionStatus = e.message ?: "Benutzer konnte nicht gelöscht werden." } })
+                        Tab.MORE -> MoreScreen(panel, text, onTab = { navigateTo(it) })
+                        Tab.MEDIA -> SofabatonScreen(serverUrl, connected, ioClient, panel, text)
+                        Tab.HOUSEHOLD -> HouseholdScreen(serverUrl, connected, ioClient, panel, text, onTab = { navigateTo(it) })
+                        Tab.WEATHER -> WeatherForecastCard(city = weatherCity, panel = panel, text = text)
                         Tab.ROOMS -> RoomsScreen(rooms, devices, lights, panel, text, connected = connected,
                             onToggle = { item, value ->
                                 val id = item.stateId
@@ -2109,9 +2125,11 @@ private fun HomePilotApp() {
                     containerColor = panel,
                     windowInsets = WindowInsets(0.dp)
                 ) {
-                    listOf(Tab.HOME, Tab.FAVORITES, Tab.BAMBU, Tab.TODO, Tab.SETTINGS).forEach { tab ->
+                    val bottomTabs = listOf(Tab.HOME, Tab.FAVORITES, Tab.BAMBU, Tab.TODO, Tab.MORE)
+                    bottomTabs.forEach { tab ->
                         NavigationBarItem(
-                            selected = selectedTab == tab,
+                            // Seiten, die über „Mehr“ geöffnet werden, markieren „Mehr“.
+                            selected = selectedTab == tab || (tab == Tab.MORE && selectedTab !in bottomTabs),
                             onClick = {
                                 if (tab == Tab.HOME) {
                                     selectedRoom = null
@@ -4181,73 +4199,8 @@ private fun HomeScreen(
             CardBlock(panel, text, item.name, item.room + " · " + item.detail, Icons.Default.Devices, action = { onOpenRoom(item.room) }) {}
         }
     }
-    RoomMenu(rooms, selectedRoom, panel, text, { room -> onOpenRoom(room) }, listOf("Ohne Raum" to { onOpenRoom("Nicht zugeordnet") }))
-    val context = LocalContext.current
-    val homeCardIds = listOf("weather", "mova", "roidmi", "x20plus", "safety", "energy", "fritzbox")
-    val homeCardOrder = remember { mutableStateListOf<String>().apply {
-        val saved = context.getSharedPreferences("homepilot", Context.MODE_PRIVATE).getString("homeCardOrder", null)
-        val stored = saved?.split("|")?.filter { it in homeCardIds }.orEmpty()
-        addAll(stored + (homeCardIds - stored.toSet()))
-    } }
-    var draggingHomeCard by remember { mutableStateOf<String?>(null) }
-    var homeDragOffset by remember { mutableFloatStateOf(0f) }
-    homeCardOrder.forEach { cardId ->
-        val isDraggingHomeCard = draggingHomeCard == cardId
-        Box(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
-                .then(if (isDraggingHomeCard) Modifier.background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)).border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(20.dp)) else Modifier)
-                .pointerInput(cardId) {
-                    detectDragGesturesAfterLongPress(
-                        onDragStart = { draggingHomeCard = cardId; homeDragOffset = 0f },
-                        onDrag = { change, amount ->
-                            change.consume()
-                            homeDragOffset += amount.y
-                            val index = homeCardOrder.indexOf(cardId)
-                            val threshold = size.height.toFloat().coerceAtLeast(1f) * 0.75f
-                            val shift = (homeDragOffset / threshold).toInt()
-                            val targetIndex = (index + shift).coerceIn(0, homeCardOrder.lastIndex)
-                            if (index >= 0 && targetIndex != index) {
-                                val moved = homeCardOrder.removeAt(index)
-                                homeCardOrder.add(targetIndex, moved)
-                                homeDragOffset -= shift * threshold
-                            }
-                        },
-                        onDragEnd = {
-                            context.getSharedPreferences("homepilot", Context.MODE_PRIVATE).edit()
-                                .putString("homeCardOrder", homeCardOrder.joinToString("|")).apply()
-                            draggingHomeCard = null; homeDragOffset = 0f
-                        },
-                        onDragCancel = {
-                            context.getSharedPreferences("homepilot", Context.MODE_PRIVATE).edit()
-                                .putString("homeCardOrder", homeCardOrder.joinToString("|")).apply()
-                            draggingHomeCard = null; homeDragOffset = 0f
-                        }
-                    )
-                }
-        ) {
-            when (cardId) {
-                "weather" -> WeatherForecastCard(city = weatherCity, panel = panel, text = text)
-                "mova" -> MovaHomeTile(serverUrl = serverUrl, connected = connected, client = ioClient, panel = panel, text = text, onOpen = onOpenMova)
-                "roidmi" -> RoidmiHomeTile(serverUrl = serverUrl, connected = connected, client = ioClient, panel = panel, text = text, onOpen = onOpenRoidmi)
-                "x20plus" -> X20PlusHomeTile(serverUrl = serverUrl, connected = connected, client = ioClient, panel = panel, text = text, onOpen = onOpenX20Plus)
-                "energy" -> {
-                    val measured = (devices + lights).filter { it.powerId != null && it.powerWatts != null }
-                    CardBlock(panel, text, "Energie", "Leistung und Verbrauch öffnen", Icons.Default.Bolt, action = { onTab(Tab.ENERGY) }, modifier = Modifier.clickable { onTab(Tab.ENERGY) }) {
-                        if (measured.isEmpty()) Text("Aktuell keine Leistungswerte verfügbar.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                        else Text(String.format(java.util.Locale.GERMANY, "Aktuell %.1f W · %d Geräte", measured.sumOf { it.powerWatts ?: 0.0 }, measured.size), color = text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-                "fritzbox" -> FritzBoxHomeTile(serverUrl, connected, ioClient, panel, text) { onTab(Tab.FRITZBOX) }
-                "safety" -> CardBlock(panel, text, "Sicherheit", "Wassermelder Küche", Icons.Default.WaterDrop, action = { onTab(Tab.SAFETY) }) {
-                    if (floodAlarm) Text("WASSERALARM – Wasser erkannt!", color = Color(0xFFD62828), fontWeight = FontWeight.Bold)
-                    else if (floodKnown) Text("Letzter gemeldeter Zustand: kein Wasser erkannt.", color = Green, fontSize = 12.sp)
-                    else Text("Status unbekannt – noch keine gültige Sensormeldung.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                    Text(if (floodBatteryKnown) "Batterie: ${floodBattery}%" else "Batteriestand unbekannt", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
-                }
-            }
-        }
-    }
-    
+    // Startseite der Testversion „Startseite“ (09.12.2026): oben nur, was gerade läuft, darunter Bereiche statt Einzelkacheln.
+    HomeOverview(rooms, lights, devices, floodAlarm, floodKnown, weatherCity, serverUrl, connected, ioClient, panel, text, onTab)
 }
 
 /**
@@ -5588,7 +5541,8 @@ private fun SettingsScreen(dark: Boolean, onDark: (Boolean) -> Unit, panel: Colo
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text("App-Version",color=text,fontWeight=FontWeight.Bold,fontSize=14.sp)
-        GithubUpdateCard(appVersion=BuildConfig.VERSION_NAME)
+        if (BuildConfig.DEBUG) Text("Testversion · Updates nur in der normalen HomePilot-App",color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=12.sp)
+        else GithubUpdateCard(appVersion=BuildConfig.VERSION_NAME)
     }
     if(showOwnPasswordDialog && homePilotAccount!=null) HomePilotDialog(onDismissRequest={showOwnPasswordDialog=false},title={Text("Eigenes HomePilot-Passwort ändern")},text={Column { Text("Neues Passwort (mindestens 8 Zeichen)"); OutlinedTextField(value=ownHomePilotPassword,onValueChange={ownHomePilotPassword=it},singleLine=true,visualTransformation=if(showOwnPassword) androidx.compose.ui.text.input.VisualTransformation.None else androidx.compose.ui.text.input.PasswordVisualTransformation(),trailingIcon={IconButton(onClick={showOwnPassword=!showOwnPassword}) { Icon(if(showOwnPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,contentDescription=if(showOwnPassword) "Passwort verbergen" else "Passwort anzeigen") }}) }},confirmButton={TextButton(onClick={onResetHomePilotPassword(homePilotAccount.username,ownHomePilotPassword);showOwnPasswordDialog=false}) { Text("Speichern") }},dismissButton={TextButton(onClick={showOwnPasswordDialog=false}) { Text("Abbrechen") }})
     if(showNewHomePilotUser) HomePilotDialog(onDismissRequest={showNewHomePilotUser=false},dismissOnClickOutside=false,title={Text("HomePilot-Benutzer anlegen")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -6340,4 +6294,418 @@ private fun FritzBoxScreen(serverUrl: String, connected: Boolean, client: IoBrok
         }) { Text("Neu starten", color = red) } },
         dismissButton = { TextButton(onClick = { confirmReboot = false }) { Text("Abbrechen") } }
     )
+}
+
+// ---------------------------------------------------------------------------------------------
+// Startseite mit „Jetzt aktiv“ und Bereichen, Seite „Mehr“, Haushalt und Medien (Sofabaton)
+// Testversion „Startseite“ (Branch test/startseite, 09.12.2026)
+// ---------------------------------------------------------------------------------------------
+
+private const val SOFABATON = "sofabaton.0"
+
+private fun commonName(obj: JSONObject?): String {
+    val raw = obj?.optJSONObject("common")?.opt("name")
+    return when (raw) {
+        is JSONObject -> raw.optString("de").ifBlank { raw.optString("en") }
+        null, JSONObject.NULL -> ""
+        else -> raw.toString()
+    }
+}
+
+/** Erster Sofabaton-Hub (Gerät direkt unter sofabaton.0); einmal je App-Start gesucht. */
+private object SofabatonHubCache { @Volatile var hubId: String? = null; @Volatile var searched = false }
+
+private fun findSofabatonHub(client: IoBrokerClient, callback: (String?) -> Unit) {
+    if (SofabatonHubCache.hubId != null || SofabatonHubCache.searched) { callback(SofabatonHubCache.hubId); return }
+    client.listDevices(SOFABATON) { list, error ->
+        val id = list.firstOrNull()?.first
+        SofabatonHubCache.hubId = id
+        if (error == null) SofabatonHubCache.searched = true
+        callback(id)
+    }
+}
+
+private data class AreaTileUi(val title: String, val subtitle: String, val icon: ImageVector, val tab: Tab, val alert: Boolean = false)
+
+@Composable
+private fun AreaTile(tile: AreaTileUi, panel: Color, text: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val red = Color(0xFFD62828)
+    val accent = if (tile.alert) red else Blue
+    Row(
+        modifier.height(62.dp).clip(RoundedCornerShape(16.dp))
+            .background(accent.copy(alpha = if (panel == Color.White) 0.13f else 0.24f))
+            .clickable(onClick = onClick).padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(accent), contentAlignment = Alignment.Center) {
+            Icon(tile.icon, null, tint = Color.White, modifier = Modifier.size(19.dp))
+        }
+        Spacer(Modifier.width(9.dp))
+        Column(Modifier.weight(1f)) {
+            Text(tile.title, color = text, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (tile.subtitle.isNotBlank()) Text(tile.subtitle, color = if (tile.alert) red else MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (tile.alert) FontWeight.Bold else FontWeight.Normal)
+        }
+    }
+}
+
+@Composable
+private fun AreaGrid(tiles: List<AreaTileUi>, panel: Color, text: Color, onTab: (Tab) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        tiles.chunked(2).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { tile -> AreaTile(tile, panel, text, Modifier.weight(1f)) { onTab(tile.tab) } }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun NowChip(label: String, icon: ImageVector, alert: Boolean, panel: Color, onClick: () -> Unit) {
+    val accent = if (alert) Color(0xFFD62828) else Blue
+    Row(
+        Modifier.clip(RoundedCornerShape(50)).background(accent.copy(alpha = if (panel == Color.White) 0.13f else 0.26f))
+            .clickable(onClick = onClick).padding(horizontal = 11.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Icon(icon, null, tint = accent, modifier = Modifier.size(15.dp))
+        Text(label, color = accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun HomeOverview(
+    rooms: List<String>, lights: List<DeviceItem>, devices: List<DeviceItem>, floodAlarm: Boolean, floodKnown: Boolean, weatherCity: String,
+    serverUrl: String, connected: Boolean, client: IoBrokerClient, panel: Color, text: Color, onTab: (Tab) -> Unit
+) {
+    val context = LocalContext.current
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val printers = remember { mutableStateMapOf<String, BambuPrinterUi>() }
+    var hub by remember { mutableStateOf(SofabatonHubCache.hubId) }
+    var activity by remember { mutableStateOf(SofabatonHubCache.hubId?.let { client.cachedText("$it.currentActivity") }) }
+    var calls by remember { mutableStateOf(parseFritzCalls(client.cachedText(FRITZ_CALLS_ID))) }
+    var weather by remember { mutableStateOf<String?>(null) }
+    // Drucker, Anrufliste und Sofabaton jede Minute lesen (statt je 30 s für drei Roboterkacheln wie bisher).
+    LaunchedEffect(serverUrl, connected) {
+        if (!connected) return@LaunchedEffect
+        while (true) {
+            findSofabatonHub(client) { id -> hub = id; if (id != null) client.getTextState(serverUrl, "$id.currentActivity") { activity = it } }
+            client.getTextState(serverUrl, FRITZ_CALLS_ID) { calls = parseFritzCalls(it) }
+            loadBambuPrinters(client, serverUrl, printers) { }
+            delay(60_000)
+        }
+    }
+    // Aktivitätswechsel kommen über das ioBroker-Abo in den Zwischenspeicher; nur lokal nachsehen, keine Abfrage.
+    LaunchedEffect(hub) {
+        val id = hub ?: return@LaunchedEffect
+        while (true) { delay(4_000); activity = client.cachedText("$id.currentActivity") }
+    }
+    LaunchedEffect(weatherCity) {
+        if (weatherCity.isBlank()) return@LaunchedEffect
+        weather = runCatching {
+            val parts = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { fetchWeather(weatherCity) }.first.split("|")
+            (parts[1].toDoubleOrNull()?.let { String.format(java.util.Locale.GERMANY, "%.0f °C", it) } ?: "–") + " · " + weatherDescription(parts.getOrNull(2)?.toIntOrNull() ?: -1)
+        }.getOrNull()
+    }
+    val lightsOn = lights.count { it.initialOn }
+    val newMissed = calls?.let { fritzNewMissed(it, fritzSeen(context, it)) } ?: 0
+    val activePrinters = printers.values.filter { bambuActive(it.gcodeState) || bambuHasFault(it) }.sortedBy { it.name.lowercase() }
+
+    // Jetzt aktiv
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Jetzt aktiv", color = muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        val chips = buildList<@Composable () -> Unit> {
+            if (floodAlarm) add { NowChip("Wasseralarm!", Icons.Default.WaterDrop, true, panel) { onTab(Tab.SAFETY) } }
+            activePrinters.forEach { p ->
+                val label = if (bambuHasFault(p)) "${p.name}: Fehler" else p.name + (p.percent?.let { " ${it.roundToInt()} %" } ?: "")
+                add { NowChip(label, Icons.Default.Print, bambuHasFault(p), panel) { onTab(Tab.BAMBU) } }
+            }
+            if (newMissed > 0) add { NowChip(if (newMissed == 1) "1 verpasster Anruf" else "$newMissed verpasste Anrufe", Icons.Default.PhoneMissed, true, panel) { onTab(Tab.FRITZBOX) } }
+            activity?.takeIf { it.isNotBlank() }?.let { name -> add { NowChip(name, Icons.Default.Tv, false, panel) { onTab(Tab.MEDIA) } } }
+            if (lightsOn > 0) add { NowChip(if (lightsOn == 1) "1 Licht an" else "$lightsOn Lichter an", Icons.Default.Lightbulb, false, panel) { onTab(Tab.LIGHTS) } }
+        }
+        if (chips.isEmpty()) Text(if (connected) "Gerade läuft nichts." else "Keine Verbindung zu ioBroker.", color = muted, fontSize = 13.sp)
+        else androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            chips.forEach { it() }
+        }
+    }
+
+    // Bereiche
+    val measured = (devices + lights).filter { it.powerId != null && it.powerWatts != null }
+    val roomCount = rooms.count { it != "Nicht zugeordnet" }
+    val tiles = listOf(
+        AreaTileUi("Licht", if (lights.isEmpty()) "Keine Lampen" else "$lightsOn von ${lights.size} an", Icons.Default.Lightbulb, Tab.LIGHTS),
+        AreaTileUi("Medien", when { hub == null -> "Sofabaton"; activity.isNullOrBlank() -> "Aus"; else -> activity!! }, Icons.Default.Tv, Tab.MEDIA),
+        AreaTileUi("Räume", if (roomCount == 1) "1 Raum" else "$roomCount Räume", Icons.Default.HomeWork, Tab.ROOMS),
+        AreaTileUi("Haushalt", "Saug- und Mähroboter", Icons.Default.CleaningServices, Tab.HOUSEHOLD),
+        AreaTileUi("Energie", if (measured.isEmpty()) "Keine Werte" else String.format(java.util.Locale.GERMANY, "%.0f W gerade", measured.sumOf { it.powerWatts ?: 0.0 }), Icons.Default.Bolt, Tab.ENERGY),
+        AreaTileUi("Sicherheit", when { floodAlarm -> "Wasser erkannt!"; floodKnown -> "Kein Wasser"; else -> "Unbekannt" }, Icons.Default.Shield, Tab.SAFETY, alert = floodAlarm),
+        AreaTileUi("FRITZ!Box", if (newMissed > 0) (if (newMissed == 1) "1 verpasst" else "$newMissed verpasst") else "Anrufe, Neustart", Icons.Default.Router, Tab.FRITZBOX, alert = newMissed > 0),
+        AreaTileUi("Wetter", weather ?: "5 Tage", Icons.Default.WbSunny, Tab.WEATHER)
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Bereiche", color = muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        AreaGrid(tiles, panel, text, onTab)
+    }
+}
+
+@Composable
+private fun MoreScreen(panel: Color, text: Color, onTab: (Tab) -> Unit) {
+    Text("Mehr", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = text)
+    AreaGrid(listOf(
+        AreaTileUi("Licht", "", Icons.Default.Lightbulb, Tab.LIGHTS),
+        AreaTileUi("Geräte", "", Icons.Default.Devices, Tab.DEVICES),
+        AreaTileUi("Räume", "", Icons.Default.HomeWork, Tab.ROOMS),
+        AreaTileUi("Medien", "", Icons.Default.Tv, Tab.MEDIA),
+        AreaTileUi("Haushalt", "", Icons.Default.CleaningServices, Tab.HOUSEHOLD),
+        AreaTileUi("Energie", "", Icons.Default.Bolt, Tab.ENERGY),
+        AreaTileUi("Sicherheit", "", Icons.Default.Shield, Tab.SAFETY),
+        AreaTileUi("FRITZ!Box", "", Icons.Default.Router, Tab.FRITZBOX),
+        AreaTileUi("Wetter", "", Icons.Default.WbSunny, Tab.WEATHER),
+        AreaTileUi("Geräteprobleme", "", Icons.Default.HealthAndSafety, Tab.DEVICE_HEALTH),
+        AreaTileUi("Einstellungen", "", Icons.Default.Settings, Tab.SETTINGS)
+    ), panel, text, onTab)
+}
+
+@Composable
+private fun HouseholdScreen(serverUrl: String, connected: Boolean, client: IoBrokerClient, panel: Color, text: Color, onTab: (Tab) -> Unit) {
+    Text("Haushalt", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = text)
+    X20PlusHomeTile(serverUrl = serverUrl, connected = connected, client = client, panel = panel, text = text) { onTab(Tab.X20PLUS) }
+    RoidmiHomeTile(serverUrl = serverUrl, connected = connected, client = client, panel = panel, text = text) { onTab(Tab.ROIDMI) }
+    MovaHomeTile(serverUrl = serverUrl, connected = connected, client = client, panel = panel, text = text) { onTab(Tab.MOVA) }
+}
+
+// --- Medien: Sofabaton (Adapter ioBroker.sofabaton) ---
+
+private data class SbButton(val id: String, val name: String)
+private data class SbActivity(val name: String, val activeId: String, val macros: List<SbButton>, val favorites: List<SbButton>)
+private data class SbDevice(val name: String, val powerId: String?, val powerWritable: Boolean, val commands: List<SbButton>)
+private data class SbHub(val id: String, val activities: List<SbActivity>, val devices: List<SbDevice>, val remoteKeys: Set<String>)
+
+private fun parseSofabatonHub(hub: String, states: JSONObject, channels: JSONObject): SbHub {
+    val stateIds = states.keys().asSequence().map { it.toString() }.toList()
+    val channelIds = channels.keys().asSequence().map { it.toString() }.toList()
+    fun direct(prefix: String, ids: List<String>) = ids.filter { it.startsWith("$prefix.") && !it.removePrefix("$prefix.").contains('.') }
+    fun buttons(prefix: String) = direct(prefix, stateIds)
+        .map { SbButton(it, commonName(states.optJSONObject(it)).ifBlank { it.substringAfterLast('.').replace('_', ' ') }) }
+        .sortedBy { it.name.lowercase() }
+    val activities = direct("$hub.activities", channelIds).map { ch ->
+        SbActivity(commonName(channels.optJSONObject(ch)).ifBlank { ch.substringAfterLast('.').replace('_', ' ') }, "$ch.active", buttons("$ch.macros"), buttons("$ch.favorites"))
+    }.sortedBy { it.name.lowercase() }
+    val devices = direct("$hub.devices", channelIds).map { ch ->
+        val power = states.optJSONObject("$ch.power")
+        SbDevice(
+            commonName(channels.optJSONObject(ch)).ifBlank { ch.substringAfterLast('.').replace('_', ' ') },
+            if (power != null) "$ch.power" else null,
+            power?.optJSONObject("common")?.optBoolean("write", false) == true,
+            buttons("$ch.commands")
+        )
+    }.sortedBy { it.name.lowercase() }
+    val remote = direct("$hub.remote", stateIds).map { it.substringAfterLast('.') }.toSet()
+    return SbHub(hub, activities, devices, remote)
+}
+
+@Composable
+private fun RemoteKey(icon: ImageVector?, label: String, panel: Color, size: androidx.compose.ui.unit.Dp = 50.dp, tint: Color = Blue, enabled: Boolean = true, onClick: () -> Unit) {
+    Box(
+        Modifier.size(size).clip(androidx.compose.foundation.shape.CircleShape)
+            .background(tint.copy(alpha = if (panel == Color.White) 0.13f else 0.26f))
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        if (icon != null) Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(24.dp))
+        else Text(label, color = tint, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+    }
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun SofabatonScreen(serverUrl: String, connected: Boolean, client: IoBrokerClient, panel: Color, text: Color) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val red = Color(0xFFD62828)
+    var hubId by remember { mutableStateOf(SofabatonHubCache.hubId) }
+    var hub by remember { mutableStateOf<SbHub?>(null) }
+    var loadError by remember { mutableStateOf<String?>(null) }
+    var loaded by remember { mutableStateOf(false) }
+    var current by remember { mutableStateOf(hubId?.let { client.cachedText("$it.currentActivity") }) }
+    var mode by remember { mutableStateOf(hubId?.let { client.cachedText("$it.info.mode") }) }
+    val power = remember { mutableStateMapOf<String, Boolean>() }
+    var feedback by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    var expandedDevice by remember { mutableStateOf<String?>(null) }
+    var reloadToken by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
+
+    fun refreshPower(h: SbHub) = h.devices.mapNotNull { it.powerId }.forEach { id -> client.getState(serverUrl, id) { v, _ -> if (v != null) power[id] = v } }
+    fun refreshActivity(id: String) {
+        client.getTextState(serverUrl, "$id.currentActivity") { current = it }
+        client.getTextState(serverUrl, "$id.info.mode") { mode = it }
+    }
+    fun send(id: String, value: Boolean = true, label: String) {
+        client.setState(serverUrl, id, value) { ok, message ->
+            feedback = (if (ok) "$label gesendet" else message) to ok
+            scope.launch { delay(2_500); feedback = null }
+        }
+    }
+
+    LaunchedEffect(serverUrl, connected, reloadToken) {
+        if (!connected) return@LaunchedEffect
+        findSofabatonHub(client) { id ->
+            hubId = id
+            if (id == null) { loaded = true; return@findSofabatonHub }
+            client.objectsOfType(id, "state") { states, e1 ->
+                client.objectsOfType(id, "channel") { channels, e2 ->
+                    loaded = true
+                    loadError = e1 ?: e2
+                    if (states != null && channels != null) {
+                        val parsed = parseSofabatonHub(id, states, channels)
+                        hub = parsed
+                        refreshPower(parsed)
+                    }
+                }
+            }
+            refreshActivity(id)
+        }
+    }
+    // Läuft-gerade und Modus: Änderungen kommen über das Abo, alle 3 s im Zwischenspeicher nachsehen; Ein/Aus alle 30 s lesen.
+    LaunchedEffect(hubId) {
+        val id = hubId ?: return@LaunchedEffect
+        var round = 0
+        while (true) {
+            delay(3_000)
+            client.cachedText("$id.currentActivity").let { if (it != current) current = it }
+            client.cachedText("$id.info.mode")?.let { mode = it }
+            if (++round % 10 == 0) hub?.let { refreshPower(it) }
+        }
+    }
+
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Medien", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = text, modifier = Modifier.weight(1f))
+        if (hubId != null) IconButton(onClick = { client.setState(serverUrl, "$hubId.refresh", true) { _, _ -> }; reloadToken++ }) {
+            Icon(Icons.Default.Refresh, contentDescription = "Neu laden", tint = Blue)
+        }
+    }
+    when {
+        !connected -> { Text("Bitte zuerst die ioBroker-Verbindung herstellen.", color = muted); return }
+        !loaded -> { Text("Sofabaton wird geladen …", color = muted); return }
+        hubId == null -> { Text("Kein Sofabaton-Hub im Adapter sofabaton.0 gefunden.", color = muted); return }
+        hub == null -> { Text("Sofabaton-Daten konnten nicht gelesen werden." + (loadError?.let { "\n$it" } ?: ""), color = muted); return }
+    }
+    val h = hub!!
+    when (mode) {
+        "observe" -> Text("Die Sofabaton-App ist gerade verbunden. Solange sie offen ist, kann HomePilot nichts steuern – bitte die App ganz schließen.", color = red, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        "disconnected" -> Text("Der Sofabaton-Hub ist gerade nicht verbunden.", color = red, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    }
+    feedback?.let { (msg, ok) -> Text(msg, color = if (ok) Green else red, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
+
+    // Läuft gerade + Aktivitäten
+    val running = current?.takeIf { it.isNotBlank() }
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Blue.copy(alpha = if (panel == Color.White) 0.10f else 0.22f)).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Läuft gerade", color = muted, fontSize = 12.sp)
+                Text(running ?: "Alles aus", color = text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            }
+            if (running != null) OutlinedButton(onClick = { send("${h.id}.allOff", label = "Alles aus") }) {
+                Icon(Icons.Default.PowerSettingsNew, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Alles aus")
+            }
+        }
+        if (h.activities.isNotEmpty()) androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            h.activities.forEach { a ->
+                val active = a.name == running
+                FilterChip(selected = active, onClick = { if (!active) send(a.activeId, label = a.name) },
+                    label = { Text(a.name) },
+                    leadingIcon = if (active) ({ Icon(Icons.Default.PlayArrow, null, modifier = Modifier.size(16.dp)) }) else null)
+            }
+        }
+    }
+
+    // Fernbedienung für die laufende Aktivität
+    if (running != null && h.remoteKeys.isNotEmpty()) {
+        fun key(k: String, label: String) = { send("${h.id}.remote.$k", label = label) }
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(panel).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    RemoteKey(Icons.Default.VolumeUp, "Lauter", panel, onClick = key("volumeUp", "Lauter"))
+                    Text("Ton", color = muted, fontSize = 11.sp)
+                    RemoteKey(Icons.Default.VolumeDown, "Leiser", panel, onClick = key("volumeDown", "Leiser"))
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    RemoteKey(Icons.Default.KeyboardArrowUp, "Hoch", panel, onClick = key("up", "Hoch"))
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        RemoteKey(Icons.Default.KeyboardArrowLeft, "Links", panel, onClick = key("left", "Links"))
+                        RemoteKey(null, "OK", panel, size = 56.dp, onClick = key("ok", "OK"))
+                        RemoteKey(Icons.Default.KeyboardArrowRight, "Rechts", panel, onClick = key("right", "Rechts"))
+                    }
+                    RemoteKey(Icons.Default.KeyboardArrowDown, "Runter", panel, onClick = key("down", "Runter"))
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    RemoteKey(Icons.Default.ExpandLess, "Kanal hoch", panel, onClick = key("channelUp", "Kanal hoch"))
+                    Text("Kanal", color = muted, fontSize = 11.sp)
+                    RemoteKey(Icons.Default.ExpandMore, "Kanal runter", panel, onClick = key("channelDown", "Kanal runter"))
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                RemoteKey(Icons.Default.ArrowBack, "Zurück", panel, onClick = key("back", "Zurück"))
+                RemoteKey(Icons.Default.Home, "Home", panel, onClick = key("home", "Home"))
+                RemoteKey(Icons.Default.Menu, "Menü", panel, onClick = key("menu", "Menü"))
+                RemoteKey(Icons.Default.VolumeOff, "Stumm", panel, onClick = { send("${h.id}.remote.mute", label = "Stumm") })
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                RemoteKey(Icons.Default.FastRewind, "Zurückspulen", panel, onClick = key("rewind", "Zurückspulen"))
+                RemoteKey(Icons.Default.PlayArrow, "Wiedergabe/Pause", panel, onClick = key("playPause", "Wiedergabe/Pause"))
+                RemoteKey(Icons.Default.FastForward, "Vorspulen", panel, onClick = key("forward", "Vorspulen"))
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                listOf(Triple("red", "Rot", Color(0xFFD62828)), Triple("green", "Grün", Color(0xFF16845B)), Triple("yellow", "Gelb", Color(0xFFD9A400)), Triple("blue", "Blau", Blue)).forEach { (k, label, c) ->
+                    Box(Modifier.size(width = 56.dp, height = 22.dp).clip(RoundedCornerShape(11.dp)).background(c).clickable(onClick = key(k, label)))
+                }
+            }
+        }
+        val act = h.activities.firstOrNull { it.name == running }
+        if (act != null && (act.favorites.isNotEmpty() || act.macros.isNotEmpty())) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Favoriten und Makros", color = muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    (act.favorites + act.macros).forEach { b -> OutlinedButton(onClick = { send(b.id, label = b.name) }) { Text(b.name, maxLines = 1) } }
+                }
+            }
+        }
+    }
+
+    // Geräte
+    if (h.devices.isNotEmpty()) {
+        Text("Geräte", color = muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        h.devices.forEach { d ->
+            val open = expandedDevice == d.name
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Blue.copy(alpha = if (panel == Color.White) 0.08f else 0.18f)).padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(Modifier.fillMaxWidth().clickable(enabled = d.commands.isNotEmpty()) { expandedDevice = if (open) null else d.name }, verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(d.name, color = text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        if (d.commands.isNotEmpty()) Text("${d.commands.size} Befehle", color = muted, fontSize = 11.sp)
+                    }
+                    d.powerId?.let { pid ->
+                        Switch(checked = power[pid] == true, enabled = d.powerWritable, onCheckedChange = { on ->
+                            power[pid] = on
+                            send(pid, on, if (on) "${d.name} ein" else "${d.name} aus")
+                        })
+                    }
+                    if (d.commands.isNotEmpty()) Icon(if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, tint = Blue)
+                }
+                if (open) androidx.compose.foundation.layout.FlowRow(Modifier.padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    d.commands.forEach { c -> OutlinedButton(onClick = { send(c.id, label = c.name) }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) { Text(c.name, fontSize = 12.sp, maxLines = 1) } }
+                }
+            }
+        }
+    }
 }

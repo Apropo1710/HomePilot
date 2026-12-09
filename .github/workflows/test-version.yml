@@ -1,0 +1,70 @@
+name: HomePilot Testversion
+
+# Baut aus Branches test/* die Testversion „HomePilot Test“ (Debug-Build: eigene App-ID
+# de.homepilot.app.test, eigenes Icon, kein Updater-Hinweis, keine Push-Nachrichten).
+# Veröffentlicht nichts im Release `latest`; die APK liegt nur als Actions-Artefakt bereit.
+# Wird zusammen mit dem Test-Branch wieder entfernt.
+
+on:
+  push:
+    branches:
+      - 'test/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: homepilot-test-version-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: startsWith(github.ref, 'refs/heads/test/')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Quellcode auschecken
+        uses: actions/checkout@v4
+
+      - name: Java 17 einrichten
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Android SDK einrichten
+        uses: android-actions/setup-android@v4
+
+      - name: Android SDK Pakete installieren
+        run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Gradle 8.9 einrichten
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Signaturschlüssel aus GitHub Secret einrichten
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          test -n "$DEBUG_KEYSTORE_BASE64" || { echo "GitHub Secret DEBUG_KEYSTORE_BASE64 fehlt"; exit 1; }
+          printf '%s' "$DEBUG_KEYSTORE_BASE64" | base64 --decode > .github/debug-keystore
+          chmod 600 .github/debug-keystore
+
+      - name: Testversion bauen
+        run: gradle --no-daemon assembleDebug
+
+      - name: APK prüfen und benennen
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk HomePilot-Test.apk
+          $ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer manifest application-id HomePilot-Test.apk
+          $ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer manifest version-name HomePilot-Test.apk
+          $ANDROID_HOME/build-tools/35.0.0/apksigner verify --print-certs HomePilot-Test.apk
+
+      - name: APK als Download bereitstellen
+        uses: actions/upload-artifact@v4
+        with:
+          name: HomePilot-Test-apk
+          path: HomePilot-Test.apk
+          if-no-files-found: error
+          retention-days: 7
