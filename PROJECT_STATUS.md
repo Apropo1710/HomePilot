@@ -61,7 +61,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 ### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
 
-- (leer – Admin-Einstellungen mit 1.53.0 umgesetzt)
+- Dark Mode (Nutzer 10.12.2026, Screenshot Einstellungen): Hinweistexte unlesbar, weil `Muted` fest `0xFF263746` (dunkel auf dunkel) ist – betrifft u. a. Benutzereinstellungen (Rolle, Kontohinweis, Kontoliste, Koppel-Hinweis), Energiesparen-Hinweis, Wetter-Hinweis, Verbindungsstatus. `Muted` durch `MaterialTheme.colorScheme.onSurfaceVariant` ersetzen und die App nach weiteren fest eingestellten dunklen Textfarben durchsuchen. Außerdem: eingeschalteter Schiebeschalter hat im Dark Mode einen lila Knopf (Material-Standard `onPrimary` im dunklen Farbschema) – Nutzer will keine Lila-/Rosatöne; Farben im App-`Switch` fest auf HomePilot-Blau/Weiß setzen.
 
 ## 4. Funktionsumfang
 
