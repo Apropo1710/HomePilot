@@ -62,6 +62,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 ### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
 
 - Sprachsteuerung, Licht (Nutzer 10.12.2026): „Wohnzimmerlicht 3 mal heller“ – Anzahl bei heller/dunkler auswerten (je Schritt ×1,5 bzw. ×0,67, Grenzen 10–100 %). Außerdem gefunden: zusammengeschriebene Raum-Licht-Wörter („Wohnzimmerlicht“, „Küchenlampe“) werden nicht als Raumgruppe erkannt, weil „licht“ als eigenes Wort fehlt → Wortenden licht/lampe/lampen/beleuchtung auch in Komposita erkennen.
+- Sprachsteuerung, Standardraum (Nutzer 10.12.2026, „wie bei Alexa“): „Licht an/aus“, „Licht dunkler“, „Licht blau“ ohne Raum und ohne Gerätenamen schaltet die Lichter im Wohnzimmer. Standardraum in den Einstellungen änderbar (Vorgabe Wohnzimmer, gemeinsame Einrichtung); Seite „Sprachbefehle“ ergänzen.
 
 ## 4. Funktionsumfang
 
