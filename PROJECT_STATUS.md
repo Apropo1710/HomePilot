@@ -1,14 +1,14 @@
 <!-- AUTO-PRODUCTION-STATUS:START -->
 ## Automatisch gepflegter Produktionsstatus
 
-- Quellcommit des APK-Builds: 16bc6a02fcf66f146b735909c71882187f66d229
-- App-Version / versionCode: **1.51.0 / 239**
-- Build-Zeit: 2026-12-10 14:52:26 UTC
+- Quellcommit des APK-Builds: cdef442dee7b760fbfa0b1c7d50f97d8abcf2dae
+- App-Version / versionCode: **1.52.0 / 240**
+- Build-Zeit: 2026-12-10 16:55:09 UTC
 - APK-Dateiname: **HomePilot.apk**
 - APK-Signaturprüfung: erfolgreich (apksigner verify --print-certs)
 - Build-Artefakt: kein Actions-Artefakt; APK wird im GitHub-Release latest veröffentlicht
-- APK-SHA-256: 90b65085d48671f8ab9969e92433953bfe6ae30c1660c782a945161d057b21d7
-- GitHub-Release: **erfolgreich veröffentlicht**; Asset HomePilot.apk wurde aktualisiert.
+- APK-SHA-256: ab8b354f31e171ce9022c50d75046e8443fb782173f8d62cfa5e0aed27e2fa93
+- GitHub-Release: Veröffentlichung wird in diesem Workflow nach dem Statuscommit abgeschlossen.
 - Smartphone-Test: **nicht durch CI geprüft**; nur separat bestätigte Nutzerberichte gelten als Gerätetest.
 - ChatGPT-Bibliotheksakte: separate Langzeit-/Historienakte; wird durch diesen Workflow nicht verändert.
 
@@ -61,7 +61,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 ### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
 
-- Einstellungen (Nutzer 10.12.2026): „Geräte-Einstellungen“ (Geräte suchen, Licht-/Geräte-/Energie-/Raumseite) sind für jedes Konto sichtbar und bedienbar – nur für Admins anzeigen (`isAdmin`, wie FRITZ!Box/Heizung).
+- (leer – mit 1.52.0 umgesetzt)
 
 ## 4. Funktionsumfang
 
