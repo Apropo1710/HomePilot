@@ -63,6 +63,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 - Sprachsteuerung, Licht (Nutzer 10.12.2026): „Wohnzimmerlicht 3 mal heller“ – Anzahl bei heller/dunkler auswerten (je Schritt ×1,5 bzw. ×0,67, Grenzen 10–100 %). Außerdem gefunden: zusammengeschriebene Raum-Licht-Wörter („Wohnzimmerlicht“, „Küchenlampe“) werden nicht als Raumgruppe erkannt, weil „licht“ als eigenes Wort fehlt → Wortenden licht/lampe/lampen/beleuchtung auch in Komposita erkennen.
 - Sprachsteuerung, Standardraum (Nutzer 10.12.2026, „wie bei Alexa“): „Licht an/aus“, „Licht dunkler“, „Licht blau“ ohne Raum und ohne Gerätenamen schaltet die Lichter im Wohnzimmer. Standardraum in den Einstellungen änderbar (Vorgabe Wohnzimmer, gemeinsame Einrichtung); Seite „Sprachbefehle“ ergänzen.
+- Push, Fehler (Nutzer 10.12.2026, Handy der Frau): Haushaltsgeräte-Nachrichten nutzen immer dieselbe ID (`APPLIANCE_NOTIFICATION_ID`) ohne Zusammenführen → wird kurz nach der Heimkommen-Nachricht („Waschmaschine ist fertig“) ein weiteres Gerät live fertig (z. B. Drucker mit „Auch zu Hause“), ersetzt dessen Nachricht die noch ungelesene alte; die Waschmaschine war danach nicht mehr zu sehen. Neu: noch nicht weggewischte/geöffnete Geräte merken (`setDeleteIntent`/Öffnen leert die Liste) und in die neue Nachricht übernehmen („Waschmaschine und A1 Mini sind fertig“); bei mehreren Zeilen `BigTextStyle`, damit nichts abgeschnitten wird.
 
 ## 4. Funktionsumfang
 
