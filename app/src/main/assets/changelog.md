@@ -2,6 +2,12 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.49.0 – 10.12.2026
+- Neue Seite „Sprachbefehle“ unter „Mehr“: Erklärung und alle Befehle mit Beispielen. „Hilfe“ per Sprache öffnet sie.
+- ToDos per Sprache: Uhrzeit geht jetzt auch ohne „um“, z. B. „morgen 18 Uhr“ oder „18:30“.
+- Fernbedienung: Scrollt man im Display bis ans Ende, bleibt die Seite stehen. Oben gibt es jetzt den Pfeil „im Display zurück“ und die Power-Taste (alles aus).
+- Fernbedienung, Ansicht „Tasten“: Die Tasten stehen jetzt immer da, auch wenn alles aus ist, mit Power-Taste.
+
 ## 1.48.0 – 10.12.2026
 - „Mehr“ sehen jetzt alle. Nur die Heizung darin ist am Anfang für Admins; unter Einstellungen → „Heizung“ legt ein Admin fest, wer sie sieht.
 - Neu: Sprachsteuerung. Oben rechts auf das Mikrofon tippen oder das neue Widget „HomePilot Sprache“ auf den Startbildschirm legen. HomePilot hört nur zu, wenn du tippst.

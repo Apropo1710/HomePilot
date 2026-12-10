@@ -42,6 +42,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.border
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -724,7 +725,8 @@ private enum class Tab(val label: String, val icon: ImageVector) {
     TODO("ToDo", Icons.Default.Checklist),
     FRITZBOX("FRITZ!Box", Icons.Default.Router),
     MEDIA("Fernbedienung", Icons.Default.SettingsRemote),
-    HEATING("Heizung", Icons.Default.Thermostat)
+    HEATING("Heizung", Icons.Default.Thermostat),
+    VOICE_HELP("Sprachbefehle", Icons.Default.Mic)
 }
 
 private data class DeviceItem(
@@ -1887,6 +1889,7 @@ private fun HomePilotApp() {
                         Tab.DEVICE_HEALTH -> DeviceHealthScreen(devices + lights, connected, connectionStatus, floodBattery, floodBatteryKnown, panel, text)
                         Tab.MORE -> MoreScreen(serverUrl, connected, ioClient, panel, text, heatingAllowed, onTab = { navigateTo(it) })
                         Tab.MEDIA -> SofabatonScreen(serverUrl, connected, ioClient, panel, text)
+                        Tab.VOICE_HELP -> VoiceHelpScreen(panel, text, heatingAllowed)
                         Tab.HEATING -> if (heatingAllowed) HeatingScreen(serverUrl, connected, ioClient, panel, text) else Text("Die Heizung ist für dieses Konto nicht freigegeben.", color = text)
                         Tab.ROOMS -> RoomsScreen(rooms, devices, lights, panel, text, connected = connected,
                             onToggle = { item, value ->
@@ -6430,7 +6433,7 @@ private fun FritzBoxScreen(serverUrl: String, connected: Boolean, client: IoBrok
 // ---------------------------------------------------------------------------------------------
 
 /** Seiten, die über „Mehr“ geöffnet werden; sie markieren unten „Mehr“. */
-private val MORE_MENU_TABS = setOf(Tab.MORE, Tab.SETTINGS, Tab.MEDIA, Tab.HEATING)
+private val MORE_MENU_TABS = setOf(Tab.MORE, Tab.SETTINGS, Tab.MEDIA, Tab.HEATING, Tab.VOICE_HELP)
 
 private const val SOFABATON = "sofabaton.0"
 /** Datenpunkte des ioBroker-Skripts tekmar-tav.js (Fußbodenheizung über das tekmar-Portal). */
@@ -6488,6 +6491,7 @@ private fun MoreScreen(serverUrl: String, connected: Boolean, client: IoBrokerCl
     Text("Mehr", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = text)
     MoreTile("Fernbedienung", activity?.let { it.ifBlank { "Alles aus" } } ?: "Sofabaton", Icons.Default.SettingsRemote, panel, text) { onTab(Tab.MEDIA) }
     if (heatingAllowed) MoreTile("Heizung", heatingMode?.let { TEKMAR_MODES[it.toInt()] } ?: "Fußbodenheizung", Icons.Default.Thermostat, panel, text) { onTab(Tab.HEATING) }
+    MoreTile("Sprachbefehle", "Was du sagen kannst", Icons.Default.Mic, panel, text) { onTab(Tab.VOICE_HELP) }
     MoreTile("Einstellungen", "", Icons.Default.Settings, panel, text) { onTab(Tab.SETTINGS) }
 }
 
@@ -6631,6 +6635,12 @@ private fun SofabatonScreen(serverUrl: String, connected: Boolean, client: IoBro
         onReload = { client.setState(serverUrl, "${h.id}.refresh", true) { _, _ -> }; SofabatonHubCache.searched = false; reloadToken++; showAll = false })
 }
 
+/** Schluckt den Rest eines Scrollvorgangs, damit eine innere Liste die Seite nicht mitzieht. */
+private object StopOverscroll : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+    override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource) = available
+    override suspend fun onPostFling(consumed: androidx.compose.ui.unit.Velocity, available: androidx.compose.ui.unit.Velocity) = available
+}
+
 /** Fernbedienung als Bild: dunkles Gehäuse, oben ein scrollbares Display, darunter echte Tasten. */
 @Composable
 private fun RemoteBody(h: SbHub, running: String?, activity: SbActivity?, send: (String, String, Boolean) -> Unit, key: (String) -> () -> Unit) {
@@ -6697,7 +6707,8 @@ private fun RemoteBody(h: SbHub, running: String?, activity: SbActivity?, send: 
                             modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(if (sel) Blue else Color.Transparent).clickable { displayTab = i }.padding(horizontal = 8.dp, vertical = 3.dp))
                     }
                 }
-                Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                // Seit 1.49.0: Am Ende des Displays nicht die ganze Seite weiterscrollen.
+                Column(Modifier.fillMaxWidth().weight(1f).nestedScroll(StopOverscroll).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     @Composable
                     fun Line(label: String, active: Boolean, icon: ImageVector?, onClick: () -> Unit) {
                         Row(
@@ -6719,14 +6730,18 @@ private fun RemoteBody(h: SbHub, running: String?, activity: SbActivity?, send: 
                     }
                 }
             }
+            // Oben wie auf der X1S: Pfeil = im Display zurück (kein Hub-Befehl), Power = alles aus.
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Box(
-                    Modifier.size(48.dp).clip(CircleShape).background(Color(0xFF8E1F1F)).clickable(enabled = running != null) { send("${h.id}.allOff", "Alles aus", true) },
+                    Modifier.size(48.dp).clip(CircleShape).background(keyColor).border(1.dp, Color.White.copy(alpha = 0.08f), CircleShape).clickable { displayTab = 0 },
+                    contentAlignment = Alignment.Center
+                ) { Icon(Icons.Default.Undo, contentDescription = "Im Display zurück", tint = keyText) }
+                Box(
+                    Modifier.size(48.dp).clip(CircleShape).background(Color(0xFF8E1F1F)).clickable { send("${h.id}.allOff", "Alles aus", true) },
                     contentAlignment = Alignment.Center
                 ) { Icon(Icons.Default.PowerSettingsNew, contentDescription = "Alles aus", tint = Color.White) }
-                RKey("mute")
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) { RKey("back"); RKey("home"); RKey("menu") }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) { RKey("back"); RKey("home"); RKey("menu"); RKey("mute") }
             // Steuerkreuz mit OK in der Mitte.
             Box(Modifier.size(184.dp).clip(CircleShape).background(keyColor).border(1.dp, Color.White.copy(alpha = 0.08f), CircleShape)) {
                 @Composable
@@ -6779,9 +6794,6 @@ private fun ButtonsBody(h: SbHub, running: String?, activity: SbActivity?, panel
                 Text("Läuft gerade", color = muted, fontSize = 12.sp)
                 Text(running ?: "Alles aus", color = text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             }
-            if (running != null) OutlinedButton(onClick = { send("${h.id}.allOff", "Alles aus", true) }) {
-                Icon(Icons.Default.PowerSettingsNew, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Alles aus")
-            }
         }
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             h.activities.forEach { a ->
@@ -6791,10 +6803,17 @@ private fun ButtonsBody(h: SbHub, running: String?, activity: SbActivity?, panel
             }
         }
     }
-    if (running != null) Column(
+    // Seit 1.49.0 immer sichtbar (auch bei „Alles aus“), mit Power-Taste wie auf der Fernbedienung.
+    Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(panel).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Box(Modifier.size(50.dp).clip(CircleShape).background(Color(0xFFD62828).copy(alpha = if (panel == Color.White) 0.14f else 0.30f)).clickable { send("${h.id}.allOff", "Alles aus", true) }, contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.PowerSettingsNew, contentDescription = "Alles aus", tint = Color(0xFFD62828), modifier = Modifier.size(24.dp))
+            }
+            K("mute")
+        }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) { K("volumeUp"); Text("Ton", color = muted, fontSize = 11.sp); K("volumeDown") }
             Column(verticalArrangement = Arrangement.spacedBy(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -6802,7 +6821,7 @@ private fun ButtonsBody(h: SbHub, running: String?, activity: SbActivity?, panel
             }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) { K("channelUp"); Text("Kanal", color = muted, fontSize = 11.sp); K("channelDown") }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) { K("back"); K("home"); K("menu"); K("mute") }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) { K("back"); K("home"); K("menu") }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) { K("rewind"); K("playPause"); K("forward") }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
             SB_COLOR_KEYS.forEach { (k, label, c) ->
@@ -7041,6 +7060,8 @@ private val VOICE_NUMBER_WORDS = mapOf(
 /** Kleinschreibung, Satzzeichen weg, typische Schreibweisen der Spracherkennung vereinheitlicht. */
 private fun voiceNorm(raw: String): String {
     var s = " " + raw.lowercase(java.util.Locale.GERMAN) + " "
+    // „18:30“ → „18 uhr 30“, bevor der Doppelpunkt verschwindet.
+    s = s.replace(Regex("(\\d{1,2}):(\\d{2})"), "$1 uhr $2")
     s = s.replace("%", " prozent ").replace(Regex("[.,!?;:„“\"'()]"), " ").replace("-", " ").replace("+", " plus ")
     s = s.replace(Regex("\\s+"), " ")
     listOf(
@@ -7145,7 +7166,7 @@ private suspend fun runVoiceCommand(alternatives: List<String>, env: VoiceEnv): 
 
 private suspend fun handleVoiceCommand(cmd: String, env: VoiceEnv): VoiceReply? {
     val question = voiceIsQuestion(cmd)
-    voiceHelp(cmd)?.let { return it }
+    voiceHelp(cmd, env)?.let { return it }
     voiceNavigation(cmd, env)?.let { return it }
     voiceTodo(cmd, env)?.let { return it }
     voiceHeating(cmd, env)?.let { return it }
@@ -7161,13 +7182,58 @@ private suspend fun handleVoiceCommand(cmd: String, env: VoiceEnv): VoiceReply? 
     return null
 }
 
-private fun voiceHelp(cmd: String): VoiceReply? {
-    if (!(voiceHas(cmd, "hilfe") || cmd.startsWith("was kannst du") || cmd.startsWith("was kann ich sagen"))) return null
-    return VoiceReply(
-        "Zum Beispiel: „Wand blau“, „Wohnzimmer Licht aus“, „Schrank 50 Prozent“, „ToDo Müll rausbringen morgen 18 Uhr dringend“, " +
-            "„Was steht auf meiner Liste?“, „Müll rausbringen erledigt“, „Wie lange druckt der X1C noch?“, „Welche Lichter sind an?“, " +
-            "„Wie viel Strom gerade?“, „Verpasste Anrufe?“, „Wetter morgen?“, „X20 zur Station“, „Küche saugen“, „Fernsehen starten“, " +
-            "„Lauter“, „Gästewlan an“, „Öffne ToDo“, „Heizung Komfort“.", long = true)
+private fun voiceHelp(cmd: String, env: VoiceEnv): VoiceReply? {
+    if (!(voiceHas(cmd, "hilfe", "sprachbefehle") || cmd.startsWith("was kannst du") || cmd.startsWith("was kann ich sagen"))) return null
+    env.navigate(Tab.VOICE_HELP, null)
+    return VoiceReply("Hier sind alle Sprachbefehle.")
+}
+
+/** Liste der Sprachbefehle für die Seite „Sprachbefehle“; bei neuen Befehlen hier ergänzen. */
+private data class VoiceHelpSection(val title: String, val icon: ImageVector, val note: String, val examples: List<String>, val adminOnly: Boolean = false)
+
+private val VOICE_HELP = listOf(
+    VoiceHelpSection("Licht und Geräte", Icons.Default.Lightbulb,
+        "Name wie in HomePilot. Raum + „Licht“ schaltet alle Lampen im Raum. Farben: Warmweiß, Weiß, Kaltweiß, Rot, Orange, Gelb, Grün, Türkis, Blau, Violett, Pink.",
+        listOf("Wand an", "Brunnen aus", "Wohnzimmer Licht aus", "Alle Lichter aus", "Wand blau", "Schrank 50 Prozent", "Schrank heller", "Schrank dunkler")),
+    VoiceHelpSection("ToDos", Icons.Default.Checklist,
+        "Ohne Zusatz persönlich und „Normal“. Mit Uhrzeit gibt es eine Erinnerung zur Fälligkeit, ohne Uhrzeit ist es um 9:00 fällig. Dringlichkeit: dringend, wichtig, niedrig.",
+        listOf("ToDo Müll rausbringen morgen 18 Uhr", "ToDo Arzt anrufen Freitag um 10 Uhr dringend", "Gemeinsames ToDo Milch kaufen", "Erinnere mich in 2 Stunden an die Wäsche",
+            "ToDo Geschenk kaufen am 20. Dezember", "Was steht auf meiner Liste?", "Müll rausbringen erledigt")),
+    VoiceHelpSection("Zeitangaben für ToDos", Icons.Default.Schedule, "Lassen sich kombinieren, z. B. „morgen 18 Uhr“.",
+        listOf("heute, morgen, übermorgen", "Montag … Sonntag", "am 24. Dezember", "18 Uhr, 18:30, um halb 7", "heute Abend (19 Uhr), morgen früh (8 Uhr)", "in 30 Minuten, in 2 Stunden, in 3 Tagen")),
+    VoiceHelpSection("Fragen", Icons.Default.QuestionAnswer, "Die Antwort wird vorgelesen.",
+        listOf("Wie lange druckt der X1C noch?", "Druckt gerade ein Drucker?", "Welche Lichter sind an?", "Ist der Brunnen an?", "Wie viel Strom gerade?",
+            "Verpasste Anrufe?", "Wetter morgen?", "Wie wird das Wetter am Samstag?", "Was läuft im Fernsehen?", "Status X20", "Ist irgendwo Wasser?", "Ist das Gästewlan an?")),
+    VoiceHelpSection("Saugroboter", Icons.Default.CleaningServices, "Räume wie in der Xiaomi-App. Ohne Namen ist der X20+ gemeint.",
+        listOf("X20 starten", "X20 Pause", "X20 zur Station", "Küche saugen", "Küche und Flur putzen", "EVE starten", "EVE laden")),
+    VoiceHelpSection("Fernbedienung", Icons.Default.SettingsRemote, "Aktivitäten mit ihrem Namen aus der Sofabaton-App.",
+        listOf("Fernsehen starten", "FireTV starten", "Lauter", "3 mal leiser", "Stumm", "Pause", "Alles aus")),
+    VoiceHelpSection("FRITZ!Box", Icons.Default.Router, "Vor dem Neustart kommt eine Sicherheitsfrage.",
+        listOf("Gästewlan an", "Gästewlan aus", "FRITZ!Box neu starten")),
+    VoiceHelpSection("Heizung", Icons.Default.Thermostat, "Betriebsarten: Frostschutz, Reduziert, Normal, Komfort, Zeitprogramm. Komfortstufe −3 bis +3.",
+        listOf("Heizung Komfort", "Heizung Zeitprogramm", "Heizung wärmer", "Heizung 2 kühler", "Heizung Stufe minus 1", "Wie ist die Heizung?"), adminOnly = true),
+    VoiceHelpSection("Seiten öffnen", Icons.Default.OpenInNew, "Auch Räume lassen sich öffnen.",
+        listOf("Öffne ToDo", "Öffne Drucker", "Öffne Fernbedienung", "Öffne FRITZ!Box", "Öffne Energie", "Öffne Wohnzimmer", "Hilfe"))
+)
+
+@Composable
+private fun VoiceHelpScreen(panel: Color, text: Color, heatingAllowed: Boolean) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Text("Sprachbefehle", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = text)
+    Text("Oben rechts aufs Mikrofon tippen oder das Widget „HomePilot Sprache“ nutzen. HomePilot hört nur zu, wenn du tippst. Die Wörter müssen nicht genau so fallen – wichtig sind Name und Aktion.", color = muted, fontSize = 13.sp)
+    OutlinedButton(onClick = { VoiceLaunch.request() }, modifier = Modifier.fillMaxWidth()) {
+        Icon(Icons.Default.Mic, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Jetzt ausprobieren")
+    }
+    VOICE_HELP.filter { !it.adminOnly || heatingAllowed }.forEach { section ->
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(panel).padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(section.icon, null, tint = Blue, modifier = Modifier.size(20.dp))
+                Text(section.title, color = text, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            }
+            Text(section.note, color = muted, fontSize = 12.sp)
+            section.examples.forEach { ex -> Text("„$ex“", color = text, fontSize = 14.sp) }
+        }
+    }
 }
 
 // --- Seiten öffnen ---
@@ -7263,7 +7329,12 @@ private suspend fun voiceTodo(cmd: String, env: VoiceEnv): VoiceReply? {
         while (d.dayOfWeek.value != target) d = d.plusDays(1)
         date = d
     }
-    cut(Regex(" (?:um |gegen )(\\d{1,2})(?: uhr)?(?: (\\d{1,2}))?(?: uhr)? ")) { r ->
+    // Seit 1.49.0 auch ohne „um“, sobald „Uhr“ folgt („morgen 18 Uhr“, „18:30“).
+    cut(Regex(" (?:(?:um|gegen) )?(\\d{1,2}) uhr(?: (\\d{1,2}))? ")) { r ->
+        val h = r.groupValues[1].toInt(); val min = r.groupValues[2].toIntOrNull() ?: 0
+        if (h in 0..23 && min in 0..59) time = java.time.LocalTime.of(h, min)
+    }
+    cut(Regex(" (?:um|gegen) (\\d{1,2})(?: (\\d{1,2}))? ")) { r ->
         val h = r.groupValues[1].toInt(); val min = r.groupValues[2].toIntOrNull() ?: 0
         if (h in 0..23 && min in 0..59) time = java.time.LocalTime.of(h, min)
     }
