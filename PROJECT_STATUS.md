@@ -61,7 +61,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 ### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
 
-- (leer – Punkte vom 10.12.2026 mit 1.49.0 umgesetzt)
+- „Mehr“ (Nutzer 10.12.2026): Einträge (Fernbedienung, Heizung, Sprachbefehle, Einstellungen) per Gedrückthalten und Ziehen umsortierbar wie die anderen Seiten (`ReorderableCards`, eigener Schlüssel, mit dem Benutzerprofil synchronisiert).
 
 ## 4. Funktionsumfang
 
