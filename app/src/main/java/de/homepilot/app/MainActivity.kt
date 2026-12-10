@@ -693,6 +693,7 @@ class MainActivity : ComponentActivity() {
         TodoStore.init(this)
         TodoReminders.rescheduleAll(this)
         TodoReminders.handleLaunchIntent(this, intent)
+        VoiceLaunch.handleIntent(intent)
         HomePilotPushService.sync(this)
         setContent { HomePilotApp() }
     }
@@ -700,6 +701,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         TodoReminders.handleLaunchIntent(this, intent)
+        VoiceLaunch.handleIntent(intent)
     }
 }
 
@@ -862,8 +864,8 @@ private fun HomePilotApp() {
     // Gäste-WLAN (seit 1.45.1 in der gemeinsamen Einrichtung; übernimmt einmalig die Werte aus 1.45.0 je Handy).
     var guestWifiSsid by remember { mutableStateOf(prefs.getString("fritzGuestSsid", "").orEmpty()) }
     var guestWifiPassword by remember { mutableStateOf(prefs.getString("fritzGuestPassword", "").orEmpty()) }
-    // Menüpunkt „Mehr“ (seit 1.47.0): wer ihn sieht, steht in der gemeinsamen Einrichtung; nie eingestellt = nur Admins.
-    var moreMenuUsers by remember { mutableStateOf(prefs.getString("moreMenuUsers", null)?.split("|")?.filter { it.isNotBlank() }?.toSet()) }
+    // Heizung unter „Mehr“ (seit 1.48.0): wer sie sieht, steht in der gemeinsamen Einrichtung; nie eingestellt = nur Admins.
+    var heatingUsers by remember { mutableStateOf(prefs.getString("heatingUsers", null)?.split("|")?.filter { it.isNotBlank() }?.toSet()) }
     var hiddenItems by remember { mutableStateOf(readHiddenItems(prefs.getString("hiddenDeviceItems", "[]"))) }
     var confirmRemoveDevice by remember { mutableStateOf<DeviceItem?>(null) }
     var confirmDeleteRoom by remember { mutableStateOf<String?>(null) }
@@ -917,11 +919,11 @@ private fun HomePilotApp() {
     var homePilotAuthenticated by remember { mutableStateOf(false) }
     var homePilotRegistry by remember { mutableStateOf<HomePilotAccountRegistry?>(null) }
     var homePilotAccount by remember { mutableStateOf<HomePilotAccount?>(null) }
-    // „Mehr“ ersetzt unten „Einstellungen“ für die Konten, die ihn sehen; alle anderen behalten „Einstellungen“.
-    val moreMenuVisible = homePilotAccount.let { account ->
-        account == null || (moreMenuUsers?.contains(account.username) ?: (account.role == HomePilotAccount.ADMIN))
+    // „Mehr“ (Fernbedienung, Heizung, Einstellungen) sehen alle; die Heizung darin nur freigegebene Konten.
+    val heatingAllowed = homePilotAccount.let { account ->
+        account == null || (heatingUsers?.contains(account.username) ?: (account.role == HomePilotAccount.ADMIN))
     }
-    val bottomTabs = listOf(Tab.HOME, Tab.FAVORITES, Tab.BAMBU, Tab.TODO, if (moreMenuVisible) Tab.MORE else Tab.SETTINGS)
+    val bottomTabs = listOf(Tab.HOME, Tab.FAVORITES, Tab.BAMBU, Tab.TODO, Tab.MORE)
     var homePilotUsername by remember { mutableStateOf("") }
     var homePilotPassword by remember { mutableStateOf("") }
     var homePilotPasswordConfirmation by remember { mutableStateOf("") }
@@ -1157,7 +1159,7 @@ private fun HomePilotApp() {
         importedDevices = importedDeviceIds,
         guestWifiSsid = guestWifiSsid,
         guestWifiPassword = guestWifiPassword,
-        moreMenuUsers = moreMenuUsers
+        heatingUsers = heatingUsers
     )
 
     /** Ergänzt Hue-Lampen, die auf einem anderen Gerät übernommen wurden. */
@@ -1219,9 +1221,9 @@ private fun HomePilotApp() {
             guestWifiPassword = shared.guestWifiPassword
         }
         // Ältere Stände ohne das Feld lassen die lokale Auswahl stehen.
-        shared.moreMenuUsers?.let { users ->
-            moreMenuUsers = users
-            prefs.edit().putString("moreMenuUsers", users.sorted().joinToString("|")).apply()
+        shared.heatingUsers?.let { users ->
+            heatingUsers = users
+            prefs.edit().putString("heatingUsers", users.sorted().joinToString("|")).apply()
         }
         prefs.edit()
             .putString("fritzGuestSsid", guestWifiSsid)
@@ -1299,9 +1301,9 @@ private fun HomePilotApp() {
         prefs.edit().putString("fritzGuestSsid", ssid).putString("fritzGuestPassword", password).apply()
         saveSharedConfiguration()
     }
-    fun persistMoreMenuUsers(users: Set<String>) {
-        moreMenuUsers = users
-        prefs.edit().putString("moreMenuUsers", users.sorted().joinToString("|")).apply()
+    fun persistHeatingUsers(users: Set<String>) {
+        heatingUsers = users
+        prefs.edit().putString("heatingUsers", users.sorted().joinToString("|")).apply()
         saveSharedConfiguration()
     }
     fun persistHiddenItems() { prefs.edit().putString("hiddenDeviceItems", writeHiddenItems(hiddenItems)).apply(); saveSharedConfiguration() }
@@ -1508,6 +1510,22 @@ private fun HomePilotApp() {
         syncTodosWithIoBroker()
     }
     // Abgleich mit gekoppelten Smartphones im WLAN, solange die App geöffnet ist.
+    // Sprachsteuerung (seit 1.48.0): schaltet über dieselben Wege wie die Knöpfe der App.
+    val voiceEnv = VoiceEnv(
+        context = context, client = ioClient, serverUrl = { serverUrl }, connected = { connected },
+        lights = { lights.toList() }, devices = { devices.toList() }, heatingAllowed = { heatingAllowed },
+        flood = { floodAlarm to floodKnown }, weatherCity = { weatherCity },
+        toggle = { item, value ->
+            val id = item.stateId
+            if (id != null && item.writable) ioClient.setState(serverUrl, id, value) { ok, message ->
+                connectionStatus = message
+                if (ok) ioClient.getState(serverUrl, id) { state, _ -> if (state != null) updateDeviceState(devices, lights, id, state) }
+            }
+        },
+        setNumeric = { _, id, value -> ioClient.setNumericState(serverUrl, id, value) { _, message -> connectionStatus = message } },
+        navigate = { tab, room -> if (tab == Tab.HOME) { tabHistory = emptyList(); selectedTab = Tab.HOME; selectedRoom = room } else { selectedRoom = null; navigateTo(tab) } },
+        confirm = { _, _, action -> action() }
+    )
     HomePilotPeerAutoSync(enabled = homePilotAuthenticated && homePilotAccount != null)
     LaunchedEffect(PeerSyncSignals.dataRevision) {
         if (PeerSyncSignals.dataRevision == 0) return@LaunchedEffect
@@ -1721,7 +1739,7 @@ private fun HomePilotApp() {
             } else Column(Modifier.fillMaxSize()) {
                 Column(
                     Modifier.weight(1f).fillMaxWidth().statusBarsPadding()
-                        .pointerInput(selectedTab, selectedRoom, moreMenuVisible) {
+                        .pointerInput(selectedTab, selectedRoom) {
                             var horizontalDrag = 0f
                             detectHorizontalDragGestures(
                                 onHorizontalDrag = { change, dragAmount ->
@@ -1743,7 +1761,7 @@ private fun HomePilotApp() {
                 ) {
                     // Kopfbereich bleibt beim Scrollen stehen; nur der Inhalt darunter scrollt.
                     Box(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 8.dp)) {
-                        Header(dark = dark, text = text, connected = connected, status = connectionStatus, showBack = selectedTab != Tab.HOME || selectedRoom != null, onBack = { navigateBack() })
+                        Header(dark = dark, text = text, connected = connected, status = connectionStatus, showBack = selectedTab != Tab.HOME || selectedRoom != null, onBack = { navigateBack() }, onVoice = { VoiceLaunch.request() })
                     }
                     Column(
                         Modifier.weight(1f).fillMaxWidth()
@@ -1866,9 +1884,9 @@ private fun HomePilotApp() {
                             onEdit = { item -> editDevice = item; editName = item.name; editRoom = item.room; editKind = deviceKinds[item.stateId] ?: item.kind })
                         Tab.ENERGY -> EnergyScreen(devices + lights, energyPrice, onPrice = { energyPrice = it; prefs.edit().putString("energyPrice", it).apply() }, panel, text)
                         Tab.DEVICE_HEALTH -> DeviceHealthScreen(devices + lights, connected, connectionStatus, floodBattery, floodBatteryKnown, panel, text)
-                        Tab.MORE -> MoreScreen(serverUrl, connected, ioClient, panel, text, onTab = { navigateTo(it) })
+                        Tab.MORE -> MoreScreen(serverUrl, connected, ioClient, panel, text, heatingAllowed, onTab = { navigateTo(it) })
                         Tab.MEDIA -> SofabatonScreen(serverUrl, connected, ioClient, panel, text)
-                        Tab.HEATING -> HeatingScreen(serverUrl, connected, ioClient, panel, text)
+                        Tab.HEATING -> if (heatingAllowed) HeatingScreen(serverUrl, connected, ioClient, panel, text) else Text("Die Heizung ist für dieses Konto nicht freigegeben.", color = text)
                         Tab.ROOMS -> RoomsScreen(rooms, devices, lights, panel, text, connected = connected,
                             onToggle = { item, value ->
                                 val id = item.stateId
@@ -1907,7 +1925,7 @@ private fun HomePilotApp() {
                             status = connectionStatus, connected = connected,
                             onConnect = { connectToIoBroker(manualDeviceSearch = false) },
                             onSearchDevices = { if (connected) connectToIoBroker(manualDeviceSearch = true) else { connectionStatus = "Bitte zuerst die ioBroker-Verbindung herstellen."; showConnectionAlert = true } },
-                            onOpenLights = { navigateTo(Tab.LIGHTS) }, onOpenDevices = { navigateTo(Tab.DEVICES) }, onOpenEnergy = { navigateTo(Tab.ENERGY) }, onOpenRooms = { navigateTo(Tab.ROOMS) }, rooms = rooms, onChooseRoom = { room -> selectedRoom = room; navigateTo(Tab.ROOMS) }, onOpenHealth = { navigateTo(Tab.DEVICE_HEALTH) }, onShowHidden = { showHiddenDevices = true }, onBatterySettings = { openBatterySettings(context) }, guestWifiSsid = guestWifiSsid, guestWifiPassword = guestWifiPassword, onGuestWifi = { ssid, pwd -> persistGuestWifi(ssid, pwd) }, moreMenuUsers = moreMenuUsers, onMoreMenuUsers = { persistMoreMenuUsers(it) }, homePilotAccount = homePilotAccount, homePilotAccounts = homePilotRegistry?.accounts ?: emptyList(), onHomePilotSwitch = { userProfileLoaded = false; userProfileRevision = 0L; prefs.edit().remove("homePilotRememberedUsername").apply(); homePilotAuthenticated = false; homePilotAccount = null; homePilotPassword = ""; homePilotUsername = ""; connectionStatus = "Bitte mit deinem HomePilot-Konto anmelden." }, onAddHomePilotAccount = { uname, display, pwd, role -> val reg = homePilotRegistry; val actor = homePilotAccount; if (reg != null && actor != null) try { val next = reg.addAccount(actor, uname, display, pwd.toCharArray(), role); saveHomePilotRegistry(reg.revision, next) { ok, err -> connectionStatus = if (ok) "HomePilot-Benutzer angelegt." else "Fehler: $err" } } catch (e: Exception) { connectionStatus = e.message ?: "Benutzer konnte nicht angelegt werden." } }, onResetHomePilotPassword = { uname, pwd -> val reg = homePilotRegistry; val actor = homePilotAccount; if (reg != null && actor != null) try { val next = reg.resetPassword(actor, uname, pwd.toCharArray()); saveHomePilotRegistry(reg.revision, next) { ok, err -> connectionStatus = if (ok) "Passwort zurückgesetzt." else "Fehler: $err" } } catch (e: Exception) { connectionStatus = e.message ?: "Passwort konnte nicht geändert werden." } }, onDeleteHomePilotAccount = { uname -> val reg = homePilotRegistry; val actor = homePilotAccount; if (reg != null && actor != null) try { val next = reg.deleteAccount(actor, uname); saveHomePilotRegistry(reg.revision, next) { ok, err -> connectionStatus = if (ok) "Benutzer gelöscht." else "Fehler: $err" } } catch (e: Exception) { connectionStatus = e.message ?: "Benutzer konnte nicht gelöscht werden." } })
+                            onOpenLights = { navigateTo(Tab.LIGHTS) }, onOpenDevices = { navigateTo(Tab.DEVICES) }, onOpenEnergy = { navigateTo(Tab.ENERGY) }, onOpenRooms = { navigateTo(Tab.ROOMS) }, rooms = rooms, onChooseRoom = { room -> selectedRoom = room; navigateTo(Tab.ROOMS) }, onOpenHealth = { navigateTo(Tab.DEVICE_HEALTH) }, onShowHidden = { showHiddenDevices = true }, onBatterySettings = { openBatterySettings(context) }, guestWifiSsid = guestWifiSsid, guestWifiPassword = guestWifiPassword, onGuestWifi = { ssid, pwd -> persistGuestWifi(ssid, pwd) }, heatingUsers = heatingUsers, onHeatingUsers = { persistHeatingUsers(it) }, homePilotAccount = homePilotAccount, homePilotAccounts = homePilotRegistry?.accounts ?: emptyList(), onHomePilotSwitch = { userProfileLoaded = false; userProfileRevision = 0L; prefs.edit().remove("homePilotRememberedUsername").apply(); homePilotAuthenticated = false; homePilotAccount = null; homePilotPassword = ""; homePilotUsername = ""; connectionStatus = "Bitte mit deinem HomePilot-Konto anmelden." }, onAddHomePilotAccount = { uname, display, pwd, role -> val reg = homePilotRegistry; val actor = homePilotAccount; if (reg != null && actor != null) try { val next = reg.addAccount(actor, uname, display, pwd.toCharArray(), role); saveHomePilotRegistry(reg.revision, next) { ok, err -> connectionStatus = if (ok) "HomePilot-Benutzer angelegt." else "Fehler: $err" } } catch (e: Exception) { connectionStatus = e.message ?: "Benutzer konnte nicht angelegt werden." } }, onResetHomePilotPassword = { uname, pwd -> val reg = homePilotRegistry; val actor = homePilotAccount; if (reg != null && actor != null) try { val next = reg.resetPassword(actor, uname, pwd.toCharArray()); saveHomePilotRegistry(reg.revision, next) { ok, err -> connectionStatus = if (ok) "Passwort zurückgesetzt." else "Fehler: $err" } } catch (e: Exception) { connectionStatus = e.message ?: "Passwort konnte nicht geändert werden." } }, onDeleteHomePilotAccount = { uname -> val reg = homePilotRegistry; val actor = homePilotAccount; if (reg != null && actor != null) try { val next = reg.deleteAccount(actor, uname); saveHomePilotRegistry(reg.revision, next) { ok, err -> connectionStatus = if (ok) "Benutzer gelöscht." else "Fehler: $err" } } catch (e: Exception) { connectionStatus = e.message ?: "Benutzer konnte nicht gelöscht werden." } })
                     }
                     }
                     }
@@ -2135,6 +2153,8 @@ private fun HomePilotApp() {
                         TodoReminders.consumeOpenRequest()
                     }
                 }
+                // Sprachsteuerung (seit 1.48.0): Leiste über dem Menü, solange zugehört oder geantwortet wird.
+                VoiceHost(voiceEnv, bias = { (lights + devices).map { it.name } + (lights + devices).map { it.room }.distinct() + listOf("HomePilot", "ToDo", "X20", "Gästewlan", "FRITZ!Box") }, panel = panel, text = text)
                 NavigationBar(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp).height(64.dp),
                     containerColor = panel,
@@ -2167,7 +2187,7 @@ private fun HomePilotApp() {
 }
 
 @Composable
-private fun Header(dark: Boolean, text: Color, connected: Boolean, status: String, showBack: Boolean = false, onBack: () -> Unit = {}) {
+private fun Header(dark: Boolean, text: Color, connected: Boolean, status: String, showBack: Boolean = false, onBack: () -> Unit = {}, onVoice: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         if (showBack) IconButton(onClick = onBack, modifier = Modifier.size(36.dp)) { Icon(Icons.Default.ArrowBack, contentDescription = "Zurück", tint = Blue) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -2178,6 +2198,8 @@ private fun Header(dark: Boolean, text: Color, connected: Boolean, status: Strin
             Text("Smart Home auf einen Blick", color = if (dark) Color(0xFFB2C1D0) else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
             if (!connected && status.startsWith("Verbindung fehlgeschlagen")) Text("Verbindung fehlgeschlagen. Bitte VPN prüfen.", color = Color(0xFFD62828), fontSize = 11.sp, maxLines = 2)
         }
+        // Sprachsteuerung (seit 1.48.0)
+        if (onVoice != null) IconButton(onClick = onVoice, modifier = Modifier.size(40.dp)) { Icon(Icons.Default.Mic, contentDescription = "Sprachbefehl", tint = Blue) }
     }
 }
 
@@ -4577,6 +4599,44 @@ private fun tuyaTempFor(preset: LightColorPreset, min: Double, max: Double): Dou
     else -> min + (max - min) / 2.0
 }
 
+/** Setzt eine Lichtfarbe (Menü und Sprachsteuerung). Wie bei Alexa wird eine ausgeschaltete Lampe mit der Farbe eingeschaltet. */
+private fun applyLightColor(item: DeviceItem, preset: LightColorPreset, onToggle: (DeviceItem, Boolean) -> Unit, onSetNumeric: (DeviceItem, String, Double) -> Unit) {
+    val tuya = item.rgbId != null && item.modeId != null
+    if (!item.initialOn) onToggle(item, true)
+    if (tuya) {
+        val modeId = item.modeId!!
+        val rgbId = item.rgbId!!
+        if (preset.kelvin != null) {
+            LightTextWriter.write(modeId, "white")
+            val temp = item.colorTempId
+            val min = item.tempMin; val max = item.tempMax
+            if (temp != null && min != null && max != null) onSetNumeric(item, temp, tuyaTempFor(preset, min, max))
+        } else if (preset.hueDegrees != null) {
+            LightTextWriter.write(modeId, "colour")
+            val argb = android.graphics.Color.HSVToColor(floatArrayOf(preset.hueDegrees.toFloat(), 1f, 1f))
+            LightTextWriter.write(rgbId, String.format("#%06x", argb and 0xFFFFFF))
+        }
+        return
+    }
+    val ct = item.colorTempId
+    val hue = item.hueId
+    val sat = item.saturationId
+    if (preset.kelvin != null && ct != null) onSetNumeric(item, ct, preset.kelvin.toDouble())
+    if (preset.hueDegrees != null && hue != null && sat != null) {
+        onSetNumeric(item, hue, preset.hueDegrees.toDouble())
+        onSetNumeric(item, sat, 254.0)
+    }
+}
+
+/** Farben, die eine Lampe kann (wie im Menü „Lichtfarbe auswählen“). */
+private fun lightPresetsFor(item: DeviceItem): List<LightColorPreset> {
+    val tuya = item.rgbId != null && item.modeId != null
+    return lightColorPresets.filter { p ->
+        if (tuya) p.hueDegrees != null || p.name == "Weiß" || (p.kelvin != null && item.colorTempId != null)
+        else (p.kelvin != null && item.colorTempId != null) || (p.hueDegrees != null && item.hueId != null && item.saturationId != null)
+    }
+}
+
 @Composable
 private fun LightColorPresetMenu(
     item: DeviceItem, enabled: Boolean,
@@ -4611,31 +4671,7 @@ private fun LightColorPresetMenu(
                     onClick = {
                         expanded = false
                         picked = preset
-                        // Wie bei Alexa: eine ausgeschaltete Lampe wird mit der Farbe eingeschaltet.
-                        if (!item.initialOn) onToggle(item, true)
-                        if (tuya) {
-                            val modeId = item.modeId!!
-                            val rgbId = item.rgbId!!
-                            if (preset.kelvin != null) {
-                                LightTextWriter.write(modeId, "white")
-                                val temp = item.colorTempId
-                                val min = item.tempMin; val max = item.tempMax
-                                if (temp != null && min != null && max != null) onSetNumeric(item, temp, tuyaTempFor(preset, min, max))
-                            } else if (preset.hueDegrees != null) {
-                                LightTextWriter.write(modeId, "colour")
-                                val argb = android.graphics.Color.HSVToColor(floatArrayOf(preset.hueDegrees.toFloat(), 1f, 1f))
-                                LightTextWriter.write(rgbId, String.format("#%06x", argb and 0xFFFFFF))
-                            }
-                            return@DropdownMenuItem
-                        }
-                        val ct = item.colorTempId
-                        val hue = item.hueId
-                        val sat = item.saturationId
-                        if (preset.kelvin != null && ct != null) onSetNumeric(item, ct, preset.kelvin.toDouble())
-                        if (preset.hueDegrees != null && hue != null && sat != null) {
-                            onSetNumeric(item, hue, preset.hueDegrees.toDouble())
-                            onSetNumeric(item, sat, 254.0)
-                        }
+                        applyLightColor(item, preset, onToggle, onSetNumeric)
                     }
                 )
             }
@@ -5395,7 +5431,7 @@ private fun SettingsScreen(dark: Boolean, onDark: (Boolean) -> Unit, panel: Colo
     onSearchDevices: () -> Unit, onOpenLights: () -> Unit, onOpenDevices: () -> Unit, onOpenEnergy: () -> Unit, onOpenRooms: () -> Unit, onOpenHealth: () -> Unit, onShowHidden: () -> Unit,
     onBatterySettings: () -> Unit,
     guestWifiSsid: String, guestWifiPassword: String, onGuestWifi: (String, String) -> Unit,
-    moreMenuUsers: Set<String>?, onMoreMenuUsers: (Set<String>) -> Unit,
+    heatingUsers: Set<String>?, onHeatingUsers: (Set<String>) -> Unit,
     rooms: List<String>, onChooseRoom: (String) -> Unit,
     homePilotAccount: HomePilotAccount?, homePilotAccounts: List<HomePilotAccount>, onHomePilotSwitch: () -> Unit, onAddHomePilotAccount: (String, String, String, String) -> Unit, onResetHomePilotPassword: (String, String) -> Unit, onDeleteHomePilotAccount: (String) -> Unit,
     expandedSetting: String?, onExpandedSettingChange: (String?) -> Unit,
@@ -5409,7 +5445,7 @@ private fun SettingsScreen(dark: Boolean, onDark: (Boolean) -> Unit, panel: Colo
     }
 
     val context = LocalContext.current
-    val settingsSectionIds = listOf("devices", "reminders", "users", "pairing", "app", "weather", "fritzbox", "moremenu")
+    val settingsSectionIds = listOf("devices", "reminders", "users", "pairing", "app", "weather", "fritzbox", "heating")
     val isAdmin = homePilotAccount?.role == HomePilotAccount.ADMIN
     val settingsSectionOrder = remember {
         mutableStateListOf<String>().apply {
@@ -5539,15 +5575,15 @@ private fun SettingsScreen(dark: Boolean, onDark: (Boolean) -> Unit, panel: Colo
         Button(onClick={ onGuestWifi(ssidInput.trim(), passwordInput) },enabled=ssidInput.trim()!=guestWifiSsid||passwordInput!=guestWifiPassword,modifier=Modifier.fillMaxWidth()) { Text("Speichern") }
     }
             }
-            "moremenu" -> if (isAdmin) {
-    // Seit 1.47.0: Wer den Menüpunkt „Mehr“ (Fernbedienung, Heizung, Einstellungen) sieht; nie eingestellt = nur Admins.
-    val visible = moreMenuUsers ?: homePilotAccounts.filter { it.role == HomePilotAccount.ADMIN }.map { it.username }.toSet()
+            "heating" -> if (isAdmin) {
+    // Seit 1.48.0: Wer die Heizung unter „Mehr“ sieht und per Sprache steuern darf; nie eingestellt = nur Admins.
+    val visible = heatingUsers ?: homePilotAccounts.filter { it.role == HomePilotAccount.ADMIN }.map { it.username }.toSet()
     val names = homePilotAccounts.filter { it.username in visible }.joinToString(", ") { it.displayName }
-    SettingsMenuSection(panel,text,"Menü „Mehr“",if(names.isBlank()) "Für niemanden sichtbar" else "Sichtbar für: $names",Icons.Default.MoreHoriz,expandedSetting=="Menü Mehr",{toggle("Menü Mehr")}) {
+    SettingsMenuSection(panel,text,"Heizung",if(names.isBlank()) "Für niemanden sichtbar" else "Sichtbar für: $names",Icons.Default.Thermostat,expandedSetting=="Heizung",{toggle("Heizung")}) {
         homePilotAccounts.forEach { account ->
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                 Text(account.displayName,color=text,fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f))
-                Switch(checked=account.username in visible,onCheckedChange={ on -> onMoreMenuUsers(if(on) visible + account.username else visible - account.username) })
+                Switch(checked=account.username in visible,onCheckedChange={ on -> onHeatingUsers(if(on) visible + account.username else visible - account.username) })
             }
         }
     }
@@ -6440,17 +6476,17 @@ private fun MoreTile(title: String, subtitle: String, icon: ImageVector, panel: 
 }
 
 @Composable
-private fun MoreScreen(serverUrl: String, connected: Boolean, client: IoBrokerClient, panel: Color, text: Color, onTab: (Tab) -> Unit) {
+private fun MoreScreen(serverUrl: String, connected: Boolean, client: IoBrokerClient, panel: Color, text: Color, heatingAllowed: Boolean, onTab: (Tab) -> Unit) {
     var activity by remember { mutableStateOf(SofabatonHubCache.hubId?.let { client.cachedText("$it.currentActivity") }) }
     var heatingMode by remember { mutableStateOf(client.cachedNumber("$TEKMAR.betriebsart")) }
     LaunchedEffect(serverUrl, connected) {
         if (!connected) return@LaunchedEffect
         findSofabatonHub(client) { id -> if (id != null) client.getTextState(serverUrl, "$id.currentActivity") { activity = it ?: "" } }
-        client.getNumericState(serverUrl, "$TEKMAR.betriebsart") { heatingMode = it }
+        if (heatingAllowed) client.getNumericState(serverUrl, "$TEKMAR.betriebsart") { heatingMode = it }
     }
     Text("Mehr", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = text)
     MoreTile("Fernbedienung", activity?.let { it.ifBlank { "Alles aus" } } ?: "Sofabaton", Icons.Default.SettingsRemote, panel, text) { onTab(Tab.MEDIA) }
-    MoreTile("Heizung", heatingMode?.let { TEKMAR_MODES[it.toInt()] } ?: "Fußbodenheizung", Icons.Default.Thermostat, panel, text) { onTab(Tab.HEATING) }
+    if (heatingAllowed) MoreTile("Heizung", heatingMode?.let { TEKMAR_MODES[it.toInt()] } ?: "Fußbodenheizung", Icons.Default.Thermostat, panel, text) { onTab(Tab.HEATING) }
     MoreTile("Einstellungen", "", Icons.Default.Settings, panel, text) { onTab(Tab.SETTINGS) }
 }
 
@@ -6944,3 +6980,781 @@ private fun HeatingScreen(serverUrl: String, connected: Boolean, client: IoBroke
 }
 
 private fun tekmarLevelLabel(v: Int) = if (v > 0) "+$v" else v.toString()
+
+// ---------------------------------------------------------------------------------------------
+// Sprachsteuerung (seit 1.48.0): Mikrofon im Kopfbereich und Homescreen-Widget. Kein Dauerzuhören.
+// Erkennung über die Android-Spracherkennung, Auswertung und Ausführung hier in der App.
+// ---------------------------------------------------------------------------------------------
+
+internal const val ACTION_VOICE = "de.homepilot.app.VOICE"
+
+/** Startwünsche für die Spracheingabe (Mikrofon oben oder Widget). */
+internal object VoiceLaunch {
+    val requests = kotlinx.coroutines.flow.MutableStateFlow(0)
+    var handled = 0
+    fun request() { requests.value = requests.value + 1 }
+    /** Aus MainActivity (onCreate/onNewIntent): App wurde über das Widget geöffnet. */
+    fun handleIntent(intent: Intent?) {
+        if (intent?.action != ACTION_VOICE) return
+        intent.action = null
+        request()
+    }
+}
+
+/** Was die Sprachbefehle brauchen; Getter, damit nach dem Warten auf die Verbindung aktuelle Werte gelesen werden. */
+private class VoiceEnv(
+    val context: Context,
+    val client: IoBrokerClient,
+    val serverUrl: () -> String,
+    val connected: () -> Boolean,
+    val lights: () -> List<DeviceItem>,
+    val devices: () -> List<DeviceItem>,
+    val heatingAllowed: () -> Boolean,
+    val flood: () -> Pair<Boolean, Boolean>,
+    val weatherCity: () -> String,
+    val toggle: (DeviceItem, Boolean) -> Unit,
+    val setNumeric: (DeviceItem, String, Double) -> Unit,
+    val navigate: (Tab, String?) -> Unit,
+    val confirm: (String, String, () -> Unit) -> Unit
+)
+
+private data class VoiceReply(val text: String, val ok: Boolean = true, val speak: Boolean = false, val long: Boolean = false)
+
+// --- kleine Hilfen: ioBroker-Rückrufe als suspend mit Zeitlimit ---
+private suspend fun <T> voiceAwait(block: ((T) -> Unit) -> Unit): T? = kotlinx.coroutines.withTimeoutOrNull(6_000) {
+    kotlinx.coroutines.suspendCancellableCoroutine { c -> block { v -> if (c.isActive) c.resumeWith(Result.success(v)) } }
+}
+private suspend fun VoiceEnv.text(id: String): String? = voiceAwait<String?> { done -> client.getTextState(serverUrl(), id) { done(it) } }
+private suspend fun VoiceEnv.num(id: String): Double? = voiceAwait<Double?> { done -> client.getNumericState(serverUrl(), id) { done(it) } }
+private suspend fun VoiceEnv.bool(id: String): Boolean? = voiceAwait<Boolean?> { done -> client.getState(serverUrl(), id) { v, _ -> done(v) } }
+private suspend fun VoiceEnv.setBool(id: String, value: Boolean = true): Boolean = voiceAwait<Boolean> { done -> client.setState(serverUrl(), id, value) { ok, _ -> done(ok) } } == true
+private suspend fun VoiceEnv.setNum(id: String, value: Double): Boolean = voiceAwait<Boolean> { done -> client.setNumericState(serverUrl(), id, value) { ok, _ -> done(ok) } } == true
+private suspend fun VoiceEnv.setText(id: String, value: String): Boolean = voiceAwait<Boolean> { done -> client.setTextState(serverUrl(), id, value) { ok, _ -> done(ok) } } == true
+
+private val VOICE_NUMBER_WORDS = mapOf(
+    "null" to 0, "eins" to 1, "einen" to 1, "eine" to 1, "zwei" to 2, "drei" to 3, "vier" to 4, "fünf" to 5, "sechs" to 6, "sieben" to 7,
+    "acht" to 8, "neun" to 9, "zehn" to 10, "elf" to 11, "zwölf" to 12, "fünfzehn" to 15, "zwanzig" to 20, "dreißig" to 30,
+    "vierzig" to 40, "fünfzig" to 50, "sechzig" to 60, "siebzig" to 70, "achtzig" to 80, "neunzig" to 90, "hundert" to 100
+)
+
+/** Kleinschreibung, Satzzeichen weg, typische Schreibweisen der Spracherkennung vereinheitlicht. */
+private fun voiceNorm(raw: String): String {
+    var s = " " + raw.lowercase(java.util.Locale.GERMAN) + " "
+    s = s.replace("%", " prozent ").replace(Regex("[.,!?;:„“\"'()]"), " ").replace("-", " ").replace("+", " plus ")
+    s = s.replace(Regex("\\s+"), " ")
+    listOf(
+        " to dos " to " todos ", " to do " to " todo ", " todo's " to " todos ",
+        " warm weiß " to " warmweiß ", " kalt weiß " to " kaltweiß ", " warmes weiß " to " warmweiß ", " kaltes weiß " to " kaltweiß ",
+        " gäste wlan " to " gästewlan ", " gast wlan " to " gästewlan ", " gäste w lan " to " gästewlan ", " gastzugang " to " gästewlan ",
+        " fritz box " to " fritzbox ", " x 20 " to " x20 ", " x zwanzig " to " x20 ", " x20 plus " to " x20 ", " ix 20 " to " x20 ",
+        " 3d drucker " to " drucker ", " 3 d drucker " to " drucker "
+    ).forEach { (a, b) -> s = s.replace(a, b) }
+    return s.trim()
+}
+
+private fun voiceWords(cmd: String) = cmd.split(" ").filter { it.isNotBlank() }
+
+private fun levenshtein(a: String, b: String): Int {
+    if (a == b) return 0
+    val prev = IntArray(b.length + 1) { it }
+    for (i in a.indices) {
+        var last = prev[0]; prev[0] = i + 1
+        for (j in b.indices) {
+            val tmp = prev[j + 1]
+            prev[j + 1] = minOf(prev[j + 1] + 1, prev[j] + 1, last + if (a[i] == b[j]) 0 else 1)
+            last = tmp
+        }
+    }
+    return prev[b.length]
+}
+
+/** Wie gut ein Name im Befehl vorkommt: 0 = gar nicht; ganze Übereinstimmung zählt doppelt. */
+private fun voiceNameScore(cmd: String, name: String): Int {
+    val n = voiceNorm(name)
+    if (n.isBlank()) return 0
+    if (" $cmd ".contains(" $n ")) return n.length * 2
+    if (!n.contains(' ') && n.length >= 5 && " $cmd ".contains(" ${n}s ")) return n.length * 2
+    val words = voiceWords(cmd)
+    val tokens = voiceWords(n).filter { it.length >= 2 }
+    if (tokens.isEmpty()) return 0
+    val all = tokens.all { t -> words.any { w -> w == t || (t.length >= 5 && levenshtein(w, t) <= 1) || (t.length >= 4 && w.startsWith(t) && w.length - t.length <= 2) } }
+    if (all) return n.length
+    // Zusammengesetzte Namen: „Wohnzimmerlicht“ im Befehl als „wohnzimmer licht“.
+    val joined = cmd.replace(" ", "")
+    if (n.length >= 6 && joined.contains(n.replace(" ", ""))) return n.length
+    return 0
+}
+
+private fun <T> voiceBest(cmd: String, items: List<T>, name: (T) -> String, bonus: (T) -> Int = { 0 }): T? =
+    items.map { it to voiceNameScore(cmd, name(it)) }.filter { it.second > 0 }.maxByOrNull { it.second * 10 + bonus(it.first) }?.first
+
+private fun voiceHas(cmd: String, vararg words: String) = words.any { w -> " $cmd ".contains(" $w ") }
+private fun voiceHasPrefix(cmd: String, vararg prefixes: String) = voiceWords(cmd).any { w -> prefixes.any { w.startsWith(it) } }
+
+private fun voiceOn(cmd: String): Boolean? = when {
+    voiceHas(cmd, "aus", "ausschalten", "ausmachen", "abschalten", "abstellen") -> false
+    voiceHas(cmd, "an", "ein", "einschalten", "anschalten", "anmachen", "anstellen") -> true
+    else -> null
+}
+
+/** Fragen erkennt man am Anfang; dann wird nichts geschaltet. */
+private fun voiceIsQuestion(cmd: String): Boolean {
+    val first = voiceWords(cmd).firstOrNull() ?: return false
+    return first in setOf("ist", "sind", "welche", "welcher", "welches", "wie", "was", "wann", "wo", "läuft", "hat", "gibt", "brennt", "brennen", "zeig", "lies", "sag")
+}
+
+private fun voiceColor(cmd: String): LightColorPreset? {
+    val alias = mapOf("lila" to "violett", "rosa" to "pink", "magenta" to "pink", "hellblau" to "türkis", "cyan" to "türkis", "neutralweiß" to "weiß", "neutral" to "weiß")
+    val words = voiceWords(cmd).map { alias[it] ?: it }
+    return lightColorPresets.firstOrNull { p -> voiceNorm(p.name) in words }
+}
+
+private fun voicePercent(cmd: String): Int? {
+    Regex("(\\d{1,3}) prozent").find(cmd)?.let { return it.groupValues[1].toInt().coerceIn(0, 100) }
+    val words = voiceWords(cmd)
+    val i = words.indexOf("prozent")
+    if (i > 0) VOICE_NUMBER_WORDS[words[i - 1]]?.let { return it.coerceIn(0, 100) }
+    return null
+}
+
+private fun voiceNumber(word: String?): Int? = word?.toIntOrNull() ?: VOICE_NUMBER_WORDS[word]
+
+/** Spricht Zahlen mit Dezimalkomma. */
+private fun voiceFmt(v: Double, digits: Int = 0) = String.format(java.util.Locale.GERMANY, "%.${digits}f", v)
+
+private fun voiceListText(items: List<String>): String = when (items.size) {
+    0 -> ""
+    1 -> items[0]
+    else -> items.dropLast(1).joinToString(", ") + " und " + items.last()
+}
+
+/** Probiert die Erkennungsvarianten nacheinander, bis eine verstanden wird. */
+private suspend fun runVoiceCommand(alternatives: List<String>, env: VoiceEnv): VoiceReply {
+    val candidates = alternatives.map { voiceNorm(it) }.filter { it.isNotBlank() }.distinct()
+    if (candidates.isEmpty()) return VoiceReply("Nichts verstanden.", ok = false)
+    // Nach dem Start über das Widget ist die Verbindung oft noch nicht da.
+    var waited = 0
+    while (!env.connected() && waited < 10_000) { delay(250); waited += 250 }
+    for (cmd in candidates) {
+        val reply = try { handleVoiceCommand(cmd, env) } catch (e: Exception) { VoiceReply("Fehler: ${e.message ?: e.javaClass.simpleName}", ok = false) }
+        if (reply != null) return reply
+    }
+    return VoiceReply("Nicht verstanden: „${alternatives.first()}“. Sag „Hilfe“ für Beispiele.", ok = false)
+}
+
+private suspend fun handleVoiceCommand(cmd: String, env: VoiceEnv): VoiceReply? {
+    val question = voiceIsQuestion(cmd)
+    voiceHelp(cmd)?.let { return it }
+    voiceNavigation(cmd, env)?.let { return it }
+    voiceTodo(cmd, env)?.let { return it }
+    voiceHeating(cmd, env)?.let { return it }
+    if (!question) voiceSwitch(cmd, env)?.let { return it }
+    voiceFritz(cmd, env)?.let { return it }
+    voiceRobot(cmd, env, question)?.let { return it }
+    voicePrinter(cmd, env)?.let { return it }
+    voiceRemote(cmd, env, question)?.let { return it }
+    voicePower(cmd, env)?.let { return it }
+    voiceWater(cmd, env)?.let { return it }
+    voiceWeather(cmd, env)?.let { return it }
+    voiceLightQuery(cmd, env)?.let { return it }
+    return null
+}
+
+private fun voiceHelp(cmd: String): VoiceReply? {
+    if (!(voiceHas(cmd, "hilfe") || cmd.startsWith("was kannst du") || cmd.startsWith("was kann ich sagen"))) return null
+    return VoiceReply(
+        "Zum Beispiel: „Wand blau“, „Wohnzimmer Licht aus“, „Schrank 50 Prozent“, „ToDo Müll rausbringen morgen 18 Uhr dringend“, " +
+            "„Was steht auf meiner Liste?“, „Müll rausbringen erledigt“, „Wie lange druckt der X1C noch?“, „Welche Lichter sind an?“, " +
+            "„Wie viel Strom gerade?“, „Verpasste Anrufe?“, „Wetter morgen?“, „X20 zur Station“, „Küche saugen“, „Fernsehen starten“, " +
+            "„Lauter“, „Gästewlan an“, „Öffne ToDo“, „Heizung Komfort“.", long = true)
+}
+
+// --- Seiten öffnen ---
+private suspend fun voiceNavigation(cmd: String, env: VoiceEnv): VoiceReply? {
+    val m = Regex("^(öffne|öffnen|zeig mir|zeige mir|zeig|zeige|geh zu|gehe zu|geh auf|wechsel zu|wechsle zu|navigiere zu)( die| den| das| der)? (.+)$").find(cmd) ?: return null
+    val target = m.groupValues[3].trim()
+    val map = listOf(
+        listOf("startseite", "start", "zuhause", "home", "übersicht") to Tab.HOME,
+        listOf("favoriten") to Tab.FAVORITES,
+        listOf("drucker", "druckerseite") to Tab.BAMBU,
+        listOf("todo", "todos", "todo liste", "aufgaben", "liste") to Tab.TODO,
+        listOf("mehr") to Tab.MORE,
+        listOf("einstellungen") to Tab.SETTINGS,
+        listOf("fernbedienung", "fernseher", "tv", "sofabaton") to Tab.MEDIA,
+        listOf("heizung", "fußbodenheizung") to Tab.HEATING,
+        listOf("fritzbox", "anrufe", "anrufliste", "router") to Tab.FRITZBOX,
+        listOf("energie", "strom", "verbrauch") to Tab.ENERGY,
+        listOf("licht", "lichter", "lampen") to Tab.LIGHTS,
+        listOf("geräte") to Tab.DEVICES,
+        listOf("räume") to Tab.ROOMS,
+        listOf("x20", "saugroboter", "xiaomi") to Tab.X20PLUS,
+        listOf("roidmi", "eve", "eve plus") to Tab.ROIDMI,
+        listOf("mova", "mähroboter", "mäher") to Tab.MOVA,
+        listOf("sicherheit", "wassermelder") to Tab.SAFETY,
+        listOf("geräteprobleme", "probleme") to Tab.DEVICE_HEALTH
+    )
+    map.firstOrNull { (names, _) -> names.any { target == it || target.startsWith("$it ") || target.endsWith(" $it") } }?.let { (_, tab) ->
+        if (tab == Tab.HEATING && !env.heatingAllowed()) return VoiceReply("Die Heizung ist für dieses Konto nicht freigegeben.", ok = false)
+        env.navigate(tab, null)
+        return VoiceReply(tab.label)
+    }
+    val rooms = (env.lights() + env.devices()).map { it.room }.filter { it != "Nicht zugeordnet" }.distinct()
+    voiceBest(target, rooms, { it })?.let { room -> env.navigate(Tab.HOME, room); return VoiceReply(room) }
+    return null
+}
+
+// --- ToDos ---
+private suspend fun voiceTodo(cmd: String, env: VoiceEnv): VoiceReply? {
+    val ctx = env.context
+    // Abfragen
+    if ((voiceHas(cmd, "todo", "todos", "aufgaben", "liste", "todo liste")) &&
+        (voiceIsQuestion(cmd) || voiceHas(cmd, "vorlesen", "offen", "offene"))) {
+        val open = TodoStore.entries.value.filter { !it.item.done }.sortedWith(compareBy<TodoEntry>({ it.item.dueAt ?: Long.MAX_VALUE }, { -it.item.urgency.rank }))
+        if (open.isEmpty()) return VoiceReply("Keine offenen ToDos.", speak = true)
+        val top = open.take(5).map { e -> e.item.title + (e.item.dueAt?.let { " (${formatTodoDue(it)})" } ?: "") }
+        val head = if (open.size == 1) "1 offenes ToDo: " else "${open.size} offene ToDos: "
+        return VoiceReply(head + voiceListText(top) + if (open.size > 5) " …" else "", speak = true, long = true)
+    }
+    // Erledigt
+    val doneMatch = Regex("^(?:erledige|hake|streiche)( das todo| todo)? (.+?)( ab)?$").find(cmd)?.groupValues?.get(2)
+        ?: Regex("^(?:todo )?(.+?) (?:ist )?(?:erledigt|abhaken|fertig)$").find(cmd)?.groupValues?.get(1)
+    if (doneMatch != null && !voiceIsQuestion(cmd)) {
+        val open = TodoStore.entries.value.filter { !it.item.done }
+        val best = voiceBest(doneMatch, open, { it.item.title }) ?: open.firstOrNull { voiceNorm(it.item.title).contains(doneMatch) }
+        if (best != null) {
+            TodoStore.setDone(ctx, best.id, true)
+            return VoiceReply("Erledigt: ${best.item.title}")
+        }
+        if (voiceHas(cmd, "erledigt", "erledige", "abhaken")) return VoiceReply("Kein offenes ToDo „$doneMatch“ gefunden.", ok = false)
+    }
+    // Anlegen
+    val m = Regex("^(?:neues |neue |ein |eine )?(?:gemeinsames |gemeinsame |persönliches |persönliche )?(?:todo|aufgabe|erinnerung)(?: anlegen| hinzufügen| erstellen)?:? (.+)$").find(cmd)
+        ?: Regex("^(?:erinnere mich|erinner mich)(?: daran)?(?: dass ich)? (.+)$").find(cmd)
+        ?: Regex("^(?:schreib|schreibe|setz|setze)(?: mir)? (.+?) auf (?:die |meine )?(?:todo liste|liste|todos)$").find(cmd)
+        ?: return null
+    var rest = " " + m.groupValues[1] + " "
+    val shared = Regex("gemeinsame|gemeinsam|für alle|für uns").containsMatchIn(cmd)
+    rest = rest.replace(Regex(" (gemeinsam|für alle|für uns) "), " ")
+    var urgency = TodoUrgency.NORMAL
+    listOf(Regex(" (sehr dringend|dringend|eilig) ") to TodoUrgency.URGENT, Regex(" (wichtig|hohe priorität|priorität hoch|hoch) ") to TodoUrgency.HIGH,
+        Regex(" (unwichtig|niedrige priorität|priorität niedrig|niedrig) ") to TodoUrgency.LOW).forEach { (re, u) ->
+        if (re.containsMatchIn(rest)) { if (urgency == TodoUrgency.NORMAL) urgency = u; rest = rest.replace(re, " ") }
+    }
+    val now = java.time.LocalDateTime.now()
+    var date: java.time.LocalDate? = null
+    var time: java.time.LocalTime? = null
+    fun cut(re: Regex, use: (MatchResult) -> Unit) { re.find(rest)?.let { use(it); rest = rest.replaceRange(it.range, " ") } }
+    cut(Regex(" in ([\\p{L}\\d]+) (minuten|minute|stunden|stunde|tagen|tag|wochen|woche) ")) { r ->
+        val n = voiceNumber(r.groupValues[1]) ?: 1
+        val t = when { r.groupValues[2].startsWith("minute") -> now.plusMinutes(n.toLong()); r.groupValues[2].startsWith("stunde") -> now.plusHours(n.toLong())
+            r.groupValues[2].startsWith("tag") -> now.plusDays(n.toLong()); else -> now.plusWeeks(n.toLong()) }
+        date = t.toLocalDate(); if (r.groupValues[2].startsWith("minute") || r.groupValues[2].startsWith("stunde")) time = t.toLocalTime().withSecond(0).withNano(0)
+    }
+    cut(Regex(" (heute|morgen früh|morgen abend|morgen|übermorgen|heute abend) ")) { r ->
+        date = when { r.groupValues[1].startsWith("übermorgen") -> now.toLocalDate().plusDays(2); r.groupValues[1].startsWith("morgen") -> now.toLocalDate().plusDays(1); else -> now.toLocalDate() }
+        if (r.groupValues[1].endsWith("abend")) time = time ?: java.time.LocalTime.of(19, 0)
+        if (r.groupValues[1].endsWith("früh")) time = time ?: java.time.LocalTime.of(8, 0)
+    }
+    val weekdays = listOf("montag", "dienstag", "mittwoch", "donnerstag", "freitag", "samstag", "sonntag")
+    cut(Regex(" (?:am |nächsten |kommenden )?(montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag) ")) { r ->
+        val target = weekdays.indexOf(r.groupValues[1]) + 1
+        var d = now.toLocalDate().plusDays(1)
+        while (d.dayOfWeek.value != target) d = d.plusDays(1)
+        date = d
+    }
+    cut(Regex(" (?:um |gegen )(\\d{1,2})(?: uhr)?(?: (\\d{1,2}))?(?: uhr)? ")) { r ->
+        val h = r.groupValues[1].toInt(); val min = r.groupValues[2].toIntOrNull() ?: 0
+        if (h in 0..23 && min in 0..59) time = java.time.LocalTime.of(h, min)
+    }
+    cut(Regex(" (?:um )?halb ([\\p{L}\\d]+) ")) { r ->
+        voiceNumber(r.groupValues[1])?.let { h -> time = java.time.LocalTime.of(((h - 1 + 24) % 24).let { if (it < 7) it + 12 else it }, 30) }
+    }
+    val months = listOf("januar", "februar", "märz", "april", "mai", "juni", "juli", "august", "september", "oktober", "november", "dezember")
+    cut(Regex(" (?:am |zum )?(\\d{1,2}) (\\d{1,2}|${months.joinToString("|")})(?: (\\d{4}))? ")) { r ->
+        val day = r.groupValues[1].toInt()
+        val month = r.groupValues[2].toIntOrNull() ?: (months.indexOf(r.groupValues[2]) + 1)
+        runCatching {
+            var d = java.time.LocalDate.of(r.groupValues[3].toIntOrNull() ?: now.year, month, day)
+            if (r.groupValues[3].isEmpty() && d.isBefore(now.toLocalDate())) d = d.plusYears(1)
+            date = d
+        }
+    }
+    time?.let { t -> if (date == null) date = if (now.toLocalTime().isBefore(t)) now.toLocalDate() else now.toLocalDate().plusDays(1) }
+    val dueAt = date?.let { d -> d.atTime(time ?: java.time.LocalTime.of(9, 0)).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli() }
+    var title = rest.replace(Regex(" (dass ich|daran|bitte|noch|mal|an) $"), " ").replace(Regex("^ (dass ich|daran|an) "), " ").replace(Regex("\\s+"), " ").trim()
+    title = title.removeSuffix(" zu").trim()
+    if (title.isBlank()) return VoiceReply("Wie soll das ToDo heißen?", ok = false)
+    title = title.replaceFirstChar { it.uppercase() }
+    val item = TodoItem(
+        id = java.util.UUID.randomUUID().toString(), title = title, urgency = urgency, dueAt = dueAt,
+        // Mit Uhrzeit (oder „erinnere mich“) gleich eine Erinnerung zur Fälligkeit.
+        reminders = if (dueAt != null && (time != null || cmd.startsWith("erinner"))) listOf(0) else emptyList(),
+        createdBy = TodoStore.activeDisplayName()
+    )
+    TodoStore.save(ctx, item, if (shared) TodoScope.SHARED else TodoScope.PERSONAL)
+    val parts = listOfNotNull(
+        if (shared) "gemeinsam" else null,
+        dueAt?.let { formatTodoDue(it) },
+        if (urgency != TodoUrgency.NORMAL) urgency.label else null
+    )
+    return VoiceReply("ToDo angelegt: $title" + if (parts.isEmpty()) "" else " (${parts.joinToString(", ")})")
+}
+
+// --- Heizung (tekmar) ---
+private suspend fun voiceHeating(cmd: String, env: VoiceEnv): VoiceReply? {
+    if (!voiceHasPrefix(cmd, "heizung", "fußbodenheizung")) return null
+    if (!env.heatingAllowed()) return VoiceReply("Die Heizung ist für dieses Konto nicht freigegeben.", ok = false)
+    val modeWord = mapOf("frostschutz" to 0, "reduziert" to 1, "absenken" to 1, "sparen" to 1, "normal" to 2, "komfort" to 3, "zeitprogramm" to 4, "automatik" to 4, "auto" to 4)
+    val mode = voiceWords(cmd).firstNotNullOfOrNull { modeWord[it] }
+    if (mode != null && !voiceHas(cmd, "stufe", "komfortstufe")) {
+        return if (env.setNum("$TEKMAR.betriebsart", mode.toDouble())) VoiceReply("Heizung: ${TEKMAR_MODES[mode]}") else VoiceReply("Heizung konnte nicht umgestellt werden.", ok = false)
+    }
+    val current = env.num("$TEKMAR.komfortlevel")?.toInt()
+    val words = voiceWords(cmd)
+    val target: Int? = when {
+        voiceHas(cmd, "wärmer") -> (current ?: 0) + (words.firstNotNullOfOrNull { voiceNumber(it) }?.takeIf { it in 1..6 } ?: 1)
+        voiceHas(cmd, "kühler", "kälter") -> (current ?: 0) - (words.firstNotNullOfOrNull { voiceNumber(it) }?.takeIf { it in 1..6 } ?: 1)
+        voiceHas(cmd, "stufe", "komfortstufe") -> {
+            val i = words.indexOfFirst { it == "stufe" || it == "komfortstufe" }
+            val sign = if (words.getOrNull(i + 1) == "minus") -1 else 1
+            val n = voiceNumber(words.getOrNull(i + 1)) ?: voiceNumber(words.getOrNull(i + 2))
+            n?.let { sign * it }
+        }
+        else -> null
+    }
+    if (target != null) {
+        val t = target.coerceIn(-3, 3)
+        return if (env.setNum("$TEKMAR.komfortlevel", t.toDouble())) VoiceReply("Heizung: Komfortstufe ${tekmarLevelLabel(t)}") else VoiceReply("Komfortstufe konnte nicht gesetzt werden.", ok = false)
+    }
+    val m = env.num("$TEKMAR.betriebsart")?.toInt() ?: return VoiceReply("Keine Heizungsdaten in ioBroker.", ok = false, speak = true)
+    return VoiceReply("Heizung: ${TEKMAR_MODES[m] ?: "unbekannt"}, Komfortstufe ${current?.let { tekmarLevelLabel(it) } ?: "unbekannt"}.", speak = true)
+}
+
+// --- Lichter und Geräte schalten ---
+private suspend fun voiceSwitch(cmd: String, env: VoiceEnv): VoiceReply? {
+    val on = voiceOn(cmd)
+    val color = voiceColor(cmd)
+    val percent = voicePercent(cmd)
+    val brighter = voiceHas(cmd, "heller")
+    val darker = voiceHas(cmd, "dunkler")
+    if (on == null && color == null && percent == null && !brighter && !darker) return null
+    val lights = env.lights().filter { it.stateId != null }
+    val all = (lights + env.devices()).filter { it.stateId != null && it.writable }
+    val roomNames = all.map { it.room }.filter { it != "Nicht zugeordnet" }.distinct()
+    val room = voiceBest(cmd, roomNames, { it })
+    val device = voiceBest(cmd, all, { it.name }, { if (room != null && it.room == room) 1 else 0 })
+    val groupWords = voiceHas(cmd, "licht", "lichter", "lampe", "lampen", "beleuchtung")
+    val allLights = voiceHas(cmd, "alle", "überall", "sämtliche") && groupWords
+    val deviceExact = device != null && " $cmd ".contains(" ${voiceNorm(device.name)} ")
+    val targets: List<DeviceItem> = when {
+        device != null && (deviceExact || !(groupWords && (room != null || allLights))) -> listOf(device)
+        allLights -> lights
+        room != null && groupWords -> lights.filter { it.room == room }
+        else -> emptyList()
+    }
+    if (targets.isEmpty()) return null
+    val label = when {
+        targets.size == 1 -> targets[0].name
+        allLights -> "Alle Lichter"
+        else -> "$room: ${targets.size} Lichter"
+    }
+    if (color != null) {
+        val usable = targets.filter { lightPresetsFor(it).any { p -> p.name == color.name } }
+        if (usable.isEmpty()) return VoiceReply("$label kann keine Farbe ${color.name}.", ok = false)
+        usable.forEach { applyLightColor(it, color, env.toggle, env.setNumeric) }
+        return VoiceReply("$label: ${color.name}")
+    }
+    if (percent != null || brighter || darker) {
+        val dimmable = targets.filter { it.brightnessId != null }
+        if (dimmable.isEmpty()) return VoiceReply("$label lässt sich nicht dimmen.", ok = false)
+        dimmable.forEach { item ->
+            val currentPct = item.currentBrightness?.let { brightnessPercent(item, it) } ?: 100.0
+            val pct = (percent?.toDouble() ?: (currentPct + if (brighter) 25 else -25)).coerceIn(1.0, 100.0)
+            if (!item.initialOn) { env.toggle(item, true); delay(400) }
+            env.setNumeric(item, item.brightnessId!!, brightnessRaw(item, pct))
+        }
+        return VoiceReply("$label: ${percent?.let { "$it %" } ?: if (brighter) "heller" else "dunkler"}")
+    }
+    targets.forEach { env.toggle(it, on!!) }
+    return VoiceReply("$label ${if (on == true) "an" else "aus"}")
+}
+
+// --- FRITZ!Box ---
+private suspend fun voiceFritz(cmd: String, env: VoiceEnv): VoiceReply? {
+    if (voiceHas(cmd, "gästewlan")) {
+        val on = voiceOn(cmd)
+        if (on != null && !voiceIsQuestion(cmd)) {
+            return if (env.setBool(FRITZ_GUEST_ID, on)) VoiceReply("Gäste-WLAN ${if (on) "an" else "aus"}") else VoiceReply("Gäste-WLAN konnte nicht geschaltet werden.", ok = false)
+        }
+        val state = env.bool(FRITZ_GUEST_ID) ?: return VoiceReply("Gäste-WLAN-Status unbekannt.", ok = false, speak = true)
+        return VoiceReply("Das Gäste-WLAN ist ${if (state) "an" else "aus"}.", speak = true)
+    }
+    if (voiceHas(cmd, "fritzbox", "router") && (voiceHasPrefix(cmd, "neustart", "neu") || voiceHas(cmd, "starten", "neustarten"))) {
+        env.confirm("FRITZ!Box neu starten?", "Internet und Telefon sind dann einige Minuten weg.") {
+            env.client.setState(env.serverUrl(), FRITZ_REBOOT_ID, true) { _, _ -> }
+        }
+        return VoiceReply("Bitte bestätigen: FRITZ!Box neu starten")
+    }
+    if (voiceHasPrefix(cmd, "anruf", "angerufen")) {
+        val calls = parseFritzCalls(env.text(FRITZ_CALLS_ID)) ?: return VoiceReply("Keine Anrufliste in ioBroker.", ok = false, speak = true)
+        val prefs = env.context.getSharedPreferences("homepilot", Context.MODE_PRIVATE)
+        val seen = prefs.getLong(FRITZ_SEEN_KEY, Long.MAX_VALUE)
+        val missed = calls.filter { it.missed && it.id > seen }
+        if (missed.isEmpty()) {
+            val last = calls.firstOrNull { it.missed }
+            return VoiceReply("Keine neuen verpassten Anrufe." + (last?.let { " Der letzte verpasste war von ${it.name.ifBlank { it.number.ifBlank { "unbekannt" } }}, ${fritzDateLabel(it.date)}." } ?: ""), speak = true)
+        }
+        val who = missed.take(3).map { "${it.name.ifBlank { it.number.ifBlank { "unbekannt" } }} ${fritzDateLabel(it.date)}" }
+        return VoiceReply((if (missed.size == 1) "1 verpasster Anruf: " else "${missed.size} verpasste Anrufe: ") + voiceListText(who) + ".", speak = true)
+    }
+    return null
+}
+
+// --- Saugroboter ---
+private suspend fun voiceRobot(cmd: String, env: VoiceEnv, question: Boolean): VoiceReply? {
+    val x20 = "roidmi.0.x20Plus."
+    val eve = "roidmi.0.evePlus."
+    val mentionsEve = voiceHas(cmd, "roidmi", "eve")
+    val mentionsRobot = mentionsEve || voiceHas(cmd, "x20", "saugroboter", "staubsauger", "sauger", "roboter", "xiaomi")
+    val cleanVerb = voiceHasPrefix(cmd, "saug", "wisch", "putz", "reinig")
+    // Raumreinigung mit dem X20+: „Küche saugen“
+    if (!mentionsEve && cleanVerb && !question) {
+        val roomsRaw = env.text(x20 + "rooms.roomsJson")
+        val rooms = runCatching {
+            val json = org.json.JSONArray(roomsRaw ?: "[]")
+            (0 until json.length()).mapNotNull { i -> json.optJSONObject(i)?.let { o -> o.optInt("segmentId", -1).takeIf { it > 0 }?.let { it to o.optString("name").trim() } } }.filter { it.second.isNotBlank() }
+        }.getOrDefault(emptyList())
+        val picked = rooms.filter { voiceNameScore(cmd, it.second) > 0 }
+        if (picked.isNotEmpty()) {
+            val suction = env.num(x20 + "status.suction")?.toInt() ?: 1
+            val water = env.num(x20 + "status.mopMode")?.toInt() ?: 2
+            val payload = org.json.JSONObject().put("rooms", org.json.JSONArray().apply {
+                picked.forEach { (id, _) -> put(org.json.JSONObject().put("segmentId", id).put("repeat", 1).put("suction", suction).put("water", water)) }
+            }).toString()
+            val names = voiceListText(picked.map { it.second })
+            return if (env.setText(x20 + "control.cleanRooms", payload)) VoiceReply("X20+ reinigt $names") else VoiceReply("Raumreinigung konnte nicht gestartet werden.", ok = false)
+        }
+        if (!mentionsRobot) return null
+    }
+    if (!mentionsRobot) return null
+    val prefix = if (mentionsEve) eve else x20
+    val name = if (mentionsEve) "EVE Plus" else "X20+"
+    if (question || voiceHasPrefix(cmd, "status", "akku", "wasser")) {
+        val battery = env.num(prefix + "status.battery")
+        if (mentionsEve) return VoiceReply("$name: Akku ${battery?.let { voiceFmt(it) + " %" } ?: "unbekannt"}.", speak = true)
+        val status = env.text(prefix + "status.statusText") ?: x20PlusStatusLabel(env.num(prefix + "status.vacuumState")?.toInt())
+        val water = env.num(prefix + "water.percent")
+        val parts = listOfNotNull(status, battery?.let { "Akku ${voiceFmt(it)} %" }, water?.let { "Frischwasser ${voiceFmt(it)} %" })
+        return VoiceReply("$name: ${parts.joinToString(", ")}.", speak = true)
+    }
+    val action = when {
+        voiceHas(cmd, "pause", "pausieren", "anhalten", "stopp", "stop", "stoppen") -> "pause"
+        voiceHasPrefix(cmd, "station", "zurück", "laden", "basis", "heim") || voiceHas(cmd, "nach hause") -> if (mentionsEve) "dock" else "returnToDock"
+        voiceHasPrefix(cmd, "start", "los", "saug", "putz", "reinig", "fortsetzen", "weiter") -> "start"
+        else -> return null
+    }
+    val label = mapOf("pause" to "pausiert", "dock" to "fährt zur Station", "returnToDock" to "fährt zur Station", "start" to "startet")[action]
+    return if (env.setBool(prefix + "control.$action")) VoiceReply("$name $label") else VoiceReply("$name: Befehl fehlgeschlagen.", ok = false)
+}
+
+// --- Fernbedienung (Sofabaton) ---
+private suspend fun voiceRemote(cmd: String, env: VoiceEnv, question: Boolean): VoiceReply? {
+    val remoteWords = voiceHas(cmd, "fernseher", "fernsehen", "tv", "fernbedienung", "lauter", "leiser", "stumm", "alles aus", "ton aus", "ton an")
+    val hub = voiceAwait<String?> { done -> findSofabatonHub(env.client) { done(it) } } ?: return if (remoteWords) VoiceReply("Keine Fernbedienung gefunden.", ok = false) else null
+    val channels = voiceAwait<JSONObject?> { done -> env.client.objectsOfType("$hub.activities", "channel") { o, _ -> done(o) } }
+    val activities = channels?.keys()?.asSequence()?.map { it.toString() }
+        ?.filter { !it.removePrefix("$hub.activities.").contains('.') }
+        ?.map { it to commonName(channels.optJSONObject(it)).ifBlank { it.substringAfterLast('.').replace('_', ' ') } }?.toList().orEmpty()
+    if (question && remoteWords) {
+        val current = env.text("$hub.currentActivity")
+        return VoiceReply(if (current.isNullOrBlank()) "Gerade läuft nichts." else "Es läuft: $current.", speak = true)
+    }
+    val activity = voiceBest(cmd, activities, { it.second })
+    if (activity != null && voiceOn(cmd) != false && (voiceOn(cmd) == true || voiceHasPrefix(cmd, "start"))) {
+        return if (env.setBool("${activity.first}.active")) VoiceReply("${activity.second} startet") else VoiceReply("${activity.second} konnte nicht gestartet werden.", ok = false)
+    }
+    val times = voiceWords(cmd).firstNotNullOfOrNull { voiceNumber(it)?.takeIf { n -> n in 2..10 } } ?: 1
+    val key = when {
+        voiceHas(cmd, "lauter") -> "volumeUp"
+        voiceHas(cmd, "leiser") -> "volumeDown"
+        voiceHas(cmd, "stumm", "ton aus", "ton an") -> "mute"
+        voiceHas(cmd, "pause", "weiter", "abspielen", "play", "wiedergabe") && remoteWords -> "playPause"
+        voiceHas(cmd, "alles aus") || (voiceOn(cmd) == false && (voiceHas(cmd, "fernseher", "fernsehen", "tv") || activity != null)) -> "allOff"
+        else -> return null
+    }
+    if (key == "allOff") return if (env.setBool("$hub.allOff")) VoiceReply("Alles aus") else VoiceReply("Befehl fehlgeschlagen.", ok = false)
+    repeat(times) { i -> if (i > 0) delay(350); env.setBool("$hub.remote.$key") }
+    return VoiceReply(mapOf("volumeUp" to "Lauter", "volumeDown" to "Leiser", "mute" to "Stumm", "playPause" to "Wiedergabe/Pause")[key]!! + if (times > 1) " ×$times" else "")
+}
+
+// --- Abfragen ---
+private suspend fun voicePrinter(cmd: String, env: VoiceEnv): VoiceReply? {
+    val printers = voiceAwait<List<Pair<String, String>>> { done -> env.client.listDevices(BAMBU_ADAPTER) { list, _ -> done(list) } }.orEmpty()
+    val named = voiceBest(cmd, printers, { it.second })
+    if (named == null && !voiceHasPrefix(cmd, "drucker", "druck")) return null
+    if (printers.isEmpty()) return VoiceReply("Keine Drucker gefunden.", ok = false, speak = true)
+    suspend fun describe(p: Pair<String, String>, onlyActive: Boolean): String? {
+        val state = env.text("${p.first}.status.gcode_state")?.uppercase()
+        if (!bambuActive(state)) return if (onlyActive) null else "${p.second} druckt nicht."
+        val percent = env.num("${p.first}.print.mc_percent")
+        val remaining = env.text("${p.first}.print.mc_remaining_time")
+        val finish = env.text("${p.first}.print.finishTime")?.let { runCatching { java.time.Instant.parse(it) }.getOrNull() }
+        val rem = remaining?.let { Regex("(\\d+):(\\d+)").find(it) }?.let { r ->
+            val h = r.groupValues[1].toInt(); val m = r.groupValues[2].toInt()
+            listOfNotNull(if (h > 0) (if (h == 1) "1 Stunde" else "$h Stunden") else null, if (m > 0 || h == 0) "$m Minuten" else null).joinToString(" ")
+        }
+        val pause = if (state == "PAUSE") " (pausiert)" else ""
+        return "${p.second}$pause: ${percent?.let { voiceFmt(it) + " %" } ?: "läuft"}" +
+            (rem?.let { ", noch $it" } ?: "") + (finish?.let { ", fertig um ${bambuLocalTime(it, "HH:mm")}" } ?: "")
+    }
+    val lines = if (named != null) listOfNotNull(describe(named, false)) else printers.mapNotNull { describe(it, true) }
+    return VoiceReply(if (lines.isEmpty()) "Kein Drucker druckt gerade." else lines.joinToString(". ") + ".", speak = true)
+}
+
+private fun voicePower(cmd: String, env: VoiceEnv): VoiceReply? {
+    if (!voiceHasPrefix(cmd, "strom", "verbrauch", "leistung", "watt")) return null
+    val measured = (env.devices() + env.lights()).filter { (it.powerWatts ?: 0.0) > 0.0 }
+    if (measured.isEmpty()) return VoiceReply("Gerade keine Verbrauchswerte.", speak = true)
+    val sum = measured.sumOf { it.powerWatts ?: 0.0 }
+    val top = measured.sortedByDescending { it.powerWatts }.take(3).filter { (it.powerWatts ?: 0.0) >= ACTIVE_POWER_THRESHOLD_W }
+    return VoiceReply("Gerade ${voiceFmt(sum)} Watt." + if (top.isEmpty()) "" else " Am meisten: " + voiceListText(top.map { "${it.name} ${voiceFmt(it.powerWatts ?: 0.0)} Watt" }) + ".", speak = true)
+}
+
+private fun voiceWater(cmd: String, env: VoiceEnv): VoiceReply? {
+    if (!(voiceHasPrefix(cmd, "wassermelder", "wasseralarm") || (voiceHas(cmd, "wasser") && voiceHasPrefix(cmd, "küche", "irgendwo", "alarm", "melder")))) return null
+    val (alarm, known) = env.flood()
+    return VoiceReply(when { !known -> "Der Wassermelder meldet gerade nichts."; alarm -> "Achtung: Der Wassermelder meldet Wasser!"; else -> "Kein Wasser erkannt." }, ok = !alarm, speak = true)
+}
+
+private suspend fun voiceWeather(cmd: String, env: VoiceEnv): VoiceReply? {
+    if (!voiceHasPrefix(cmd, "wetter", "regnet", "regen", "temperatur", "schnee", "schneit", "sonnig") && !(voiceHas(cmd, "warm", "kalt") && voiceIsQuestion(cmd))) return null
+    val city = env.weatherCity()
+    if (city.isBlank()) return VoiceReply("Bitte in den Einstellungen einen Ort fürs Wetter eintragen.", ok = false)
+    val result = runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { fetchWeather(city) } }.getOrElse { return VoiceReply("Wetter nicht verfügbar: ${it.message}", ok = false) }
+    val weekdays = listOf("montag", "dienstag", "mittwoch", "donnerstag", "freitag", "samstag", "sonntag")
+    val today = java.time.LocalDate.now()
+    val index = when {
+        voiceHas(cmd, "übermorgen") -> 2
+        voiceHas(cmd, "morgen") -> 1
+        else -> weekdays.indexOfFirst { voiceHas(cmd, it) }.takeIf { it >= 0 }?.let { wd -> ((wd + 1 - today.dayOfWeek.value + 7) % 7).let { if (it == 0) 7 else it } } ?: 0
+    }
+    val parts = result.first.split("|")
+    if (index == 0) {
+        val day = result.second.firstOrNull()
+        return VoiceReply("Jetzt ${parts.getOrNull(1)?.toDoubleOrNull()?.let { voiceFmt(it) } ?: "–"} Grad, ${weatherDescription(parts.getOrNull(2)?.toIntOrNull() ?: -1)}." +
+            (day?.let { " Heute ${voiceFmt(it.low)} bis ${voiceFmt(it.high)} Grad" + (it.rain?.let { r -> ", Regenwahrscheinlichkeit $r Prozent" } ?: "") + "." } ?: ""), speak = true)
+    }
+    val day = result.second.getOrNull(index) ?: return VoiceReply("Die Vorhersage reicht nur 5 Tage.", ok = false, speak = true)
+    val label = when (index) { 1 -> "Morgen"; 2 -> "Übermorgen"; else -> weekdays[(today.plusDays(index.toLong()).dayOfWeek.value - 1)].replaceFirstChar { it.uppercase() } }
+    return VoiceReply("$label: ${weatherDescription(day.code)}, ${voiceFmt(day.low)} bis ${voiceFmt(day.high)} Grad" + (day.rain?.let { ", Regenwahrscheinlichkeit $it Prozent" } ?: "") + ".", speak = true)
+}
+
+private fun voiceLightQuery(cmd: String, env: VoiceEnv): VoiceReply? {
+    if (!voiceIsQuestion(cmd)) return null
+    if (voiceHas(cmd, "welche", "welches") && voiceHasPrefix(cmd, "licht", "lampe")) {
+        val on = env.lights().filter { it.initialOn }
+        return VoiceReply(if (on.isEmpty()) "Alle Lichter sind aus." else (if (on.size == 1) "An ist: " else "An sind: ") + voiceListText(on.map { it.name }) + ".", speak = true)
+    }
+    if (voiceHas(cmd, "welche", "welches") && voiceHasPrefix(cmd, "gerät", "steckdose")) {
+        val on = env.devices().filter { it.initialOn }
+        return VoiceReply(if (on.isEmpty()) "Alle Geräte sind aus." else (if (on.size == 1) "An ist: " else "An sind: ") + voiceListText(on.map { it.name }) + ".", speak = true)
+    }
+    val item = voiceBest(cmd, env.lights() + env.devices(), { it.name }) ?: return null
+    val power = item.powerWatts?.takeIf { it > 0.0 }?.let { ", ${voiceFmt(it)} Watt" } ?: ""
+    return VoiceReply("${item.name} ist ${if (item.initialOn) "an" else "aus"}$power.", speak = true)
+}
+
+// --- Oberfläche der Spracheingabe: Leiste über der unteren Menüleiste ---
+
+private sealed class VoicePhase {
+    object Idle : VoicePhase()
+    data class Listening(val partial: String) : VoicePhase()
+    data class Working(val heard: String) : VoicePhase()
+    data class Done(val heard: String?, val reply: VoiceReply) : VoicePhase()
+}
+
+@Composable
+private fun VoiceHost(env: VoiceEnv, bias: () -> List<String>, panel: Color, text: Color) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    var phase by remember { mutableStateOf<VoicePhase>(VoicePhase.Idle) }
+    var hideJob by remember { mutableStateOf<Job?>(null) }
+    var confirm by remember { mutableStateOf<Triple<String, String, () -> Unit>?>(null) }
+    val recognizer = remember {
+        if (android.speech.SpeechRecognizer.isRecognitionAvailable(context)) android.speech.SpeechRecognizer.createSpeechRecognizer(context) else null
+    }
+    var tts by remember { mutableStateOf<android.speech.tts.TextToSpeech?>(null) }
+    var ttsReady by remember { mutableStateOf(false) }
+    var pendingSpeech by remember { mutableStateOf<String?>(null) }
+    DisposableEffect(Unit) { onDispose { recognizer?.destroy(); tts?.shutdown() } }
+
+    fun speak(line: String) {
+        val engine = tts
+        if (engine != null && ttsReady) { engine.speak(line, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "homepilot-voice"); return }
+        pendingSpeech = line
+        if (engine == null) {
+            var created: android.speech.tts.TextToSpeech? = null
+            created = android.speech.tts.TextToSpeech(context.applicationContext) { status ->
+                if (status == android.speech.tts.TextToSpeech.SUCCESS) {
+                    created?.language = java.util.Locale.GERMANY
+                    ttsReady = true
+                    pendingSpeech?.let { created?.speak(it, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "homepilot-voice") }
+                    pendingSpeech = null
+                }
+            }
+            tts = created
+        }
+    }
+
+    fun finish(heard: String?, reply: VoiceReply) {
+        phase = VoicePhase.Done(heard, reply)
+        if (reply.speak) speak(reply.text)
+        hideJob?.cancel()
+        hideJob = scope.launch { delay(if (reply.long) 9_000 else if (reply.ok) 3_500 else 5_000); phase = VoicePhase.Idle }
+    }
+
+    fun execute(results: List<String>) {
+        if (results.isEmpty()) { finish(null, VoiceReply("Nichts verstanden.", ok = false)); return }
+        phase = VoicePhase.Working(results.first())
+        val envWithConfirm = VoiceEnv(env.context, env.client, env.serverUrl, env.connected, env.lights, env.devices, env.heatingAllowed, env.flood,
+            env.weatherCity, env.toggle, env.setNumeric, env.navigate) { title, detail, action -> confirm = Triple(title, detail, action) }
+        scope.launch { finish(results.first(), runVoiceCommand(results, envWithConfirm)) }
+    }
+
+    // Ohne eingebaute Erkennung: Dialog der Spracherkennung (z. B. Google) öffnen.
+    val fallbackLauncher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { result ->
+        val list = result.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS).orEmpty()
+        if (result.resultCode == android.app.Activity.RESULT_OK) execute(list) else phase = VoicePhase.Idle
+    }
+
+    fun recognizerIntent() = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+        putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "de-DE")
+        putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+        putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+        putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Was soll HomePilot tun?")
+        // Gerätenamen als Hinweis, damit „Wand“, „X20“ oder Druckernamen besser erkannt werden.
+        if (Build.VERSION.SDK_INT >= 33) putStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_BIASING_STRINGS, ArrayList(bias().distinct().take(100)))
+    }
+
+    fun listen() {
+        hideJob?.cancel()
+        val r = recognizer
+        if (r == null) {
+            try { fallbackLauncher.launch(recognizerIntent()) } catch (_: Exception) { finish(null, VoiceReply("Auf diesem Handy ist keine Spracherkennung vorhanden.", ok = false)) }
+            return
+        }
+        phase = VoicePhase.Listening("")
+        r.setRecognitionListener(object : android.speech.RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) {}
+            override fun onBeginningOfSpeech() {}
+            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onBufferReceived(buffer: ByteArray?) {}
+            override fun onEndOfSpeech() {}
+            override fun onEvent(eventType: Int, params: Bundle?) {}
+            override fun onPartialResults(partialResults: Bundle?) {
+                partialResults?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.let { if (phase is VoicePhase.Listening) phase = VoicePhase.Listening(it) }
+            }
+            override fun onResults(results: Bundle?) {
+                execute(results?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION).orEmpty())
+            }
+            override fun onError(error: Int) {
+                if (phase !is VoicePhase.Listening) return
+                val msg = when (error) {
+                    android.speech.SpeechRecognizer.ERROR_NO_MATCH, android.speech.SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Nichts verstanden."
+                    android.speech.SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Mikrofon nicht erlaubt."
+                    android.speech.SpeechRecognizer.ERROR_NETWORK, android.speech.SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Spracherkennung braucht gerade Internet."
+                    else -> "Spracherkennung nicht verfügbar (Fehler $error)."
+                }
+                finish(null, VoiceReply(msg, ok = false))
+            }
+        })
+        r.startListening(recognizerIntent())
+    }
+
+    val permissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) listen() else finish(null, VoiceReply("Für die Sprachsteuerung braucht HomePilot das Mikrofon.", ok = false))
+    }
+
+    fun start() {
+        if (recognizer != null && context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        else listen()
+    }
+
+    val requests by VoiceLaunch.requests.collectAsState()
+    LaunchedEffect(requests) {
+        if (requests > VoiceLaunch.handled) {
+            VoiceLaunch.handled = requests
+            if (phase is VoicePhase.Listening) { recognizer?.stopListening(); return@LaunchedEffect }
+            start()
+        }
+    }
+
+    confirm?.let { (title, detail, action) ->
+        HomePilotDialog(
+            onDismissRequest = { confirm = null },
+            title = { Text(title) },
+            text = { Text(detail) },
+            confirmButton = { TextButton(onClick = { confirm = null; action(); finish(null, VoiceReply("Ausgeführt: ${title.removeSuffix("?")}")) }) { Text("Ja") } },
+            dismissButton = { TextButton(onClick = { confirm = null; finish(null, VoiceReply("Abgebrochen.", ok = false)) }) { Text("Abbrechen") } }
+        )
+    }
+
+    val current = phase
+    if (current is VoicePhase.Idle) return
+    val red = Color(0xFFD62828)
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clip(RoundedCornerShape(18.dp)).background(panel)
+            .border(1.dp, Blue.copy(alpha = 0.35f), RoundedCornerShape(18.dp))
+            .clickable { if (current is VoicePhase.Listening) recognizer?.stopListening() else { hideJob?.cancel(); phase = VoicePhase.Idle } }
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        when (current) {
+            is VoicePhase.Listening -> {
+                val pulse = androidx.compose.animation.core.rememberInfiniteTransition(label = "mic")
+                val scale by pulse.animateFloat(0.85f, 1.15f, androidx.compose.animation.core.infiniteRepeatable(tween(600), androidx.compose.animation.core.RepeatMode.Reverse), label = "micScale")
+                Box(Modifier.size(38.dp).graphicsLayer { scaleX = scale; scaleY = scale }.clip(CircleShape).background(Blue), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.Mic, contentDescription = null, tint = Color.White)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text("Ich höre zu …", color = muted, fontSize = 12.sp)
+                    Text(current.partial.ifBlank { "Sag z. B. „Wand blau“" }, color = text, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                IconButton(onClick = { recognizer?.cancel(); phase = VoicePhase.Idle }) { Icon(Icons.Default.Close, contentDescription = "Abbrechen", tint = muted) }
+            }
+            is VoicePhase.Working -> {
+                CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp, color = Blue)
+                Column(Modifier.weight(1f)) {
+                    Text("„${current.heard}“", color = text, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            is VoicePhase.Done -> {
+                Icon(if (current.reply.ok) Icons.Default.CheckCircle else Icons.Default.Info, contentDescription = null, tint = if (current.reply.ok) Green else red, modifier = Modifier.size(28.dp))
+                Column(Modifier.weight(1f)) {
+                    current.heard?.let { Text("„$it“", color = muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    Text(current.reply.text, color = text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                }
+                IconButton(onClick = { hideJob?.cancel(); VoiceLaunch.request() }) { Icon(Icons.Default.Mic, contentDescription = "Noch ein Befehl", tint = Blue) }
+            }
+            VoicePhase.Idle -> {}
+        }
+    }
+}
+
+// --- Homescreen-Widget: ein Mikrofon-Knopf, der HomePilot öffnet und sofort zuhört ---
+
+class HomePilotVoiceWidget : android.appwidget.AppWidgetProvider() {
+    override fun onUpdate(context: Context, manager: android.appwidget.AppWidgetManager, ids: IntArray) {
+        val intent = Intent(context, MainActivity::class.java).setAction(ACTION_VOICE)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        val pending = android.app.PendingIntent.getActivity(context, 4711, intent, android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
+        ids.forEach { id ->
+            val views = android.widget.RemoteViews(context.packageName, R.layout.widget_voice)
+            views.setOnClickPendingIntent(R.id.widget_voice_button, pending)
+            manager.updateAppWidget(id, views)
+        }
+    }
+}

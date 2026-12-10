@@ -2,6 +2,13 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.48.0 – 10.12.2026
+- „Mehr“ sehen jetzt alle. Nur die Heizung darin ist am Anfang für Admins; unter Einstellungen → „Heizung“ legt ein Admin fest, wer sie sieht.
+- Neu: Sprachsteuerung. Oben rechts auf das Mikrofon tippen oder das neue Widget „HomePilot Sprache“ auf den Startbildschirm legen. HomePilot hört nur zu, wenn du tippst.
+- Was geht, zum Beispiel: „Wand blau“, „Wohnzimmer Licht aus“, „Schrank 50 Prozent“, „ToDo Müll rausbringen morgen 18 Uhr dringend“, „Was steht auf meiner Liste?“, „Müll rausbringen erledigt“, „Wie lange druckt der X1C noch?“, „Welche Lichter sind an?“, „Wie viel Strom gerade?“, „Verpasste Anrufe?“, „Wetter morgen?“, „X20 zur Station“, „Küche saugen“, „Fernsehen starten“, „Lauter“, „Gästewlan an“, „Öffne ToDo“. „Hilfe“ zeigt Beispiele.
+- Antworten auf Fragen liest HomePilot vor, alles andere steht nur kurz unten. Vor dem FRITZ!Box-Neustart kommt eine Sicherheitsfrage.
+- ToDos per Sprache mit Uhrzeit bekommen automatisch eine Erinnerung zur Fälligkeit.
+
 ## 1.47.0 – 10.12.2026
 - Neuer Menüpunkt „Mehr“ unten (statt „Einstellungen“). Darin: Fernbedienung, Heizung und Einstellungen. Wer „Mehr“ sieht, legt ein Admin unter Einstellungen → „Menü „Mehr““ fest; am Anfang nur Admins. Alle anderen haben unten weiter „Einstellungen“.
 - Fernbedienung (Sofabaton): wahlweise als Bild der Fernbedienung mit echten Tasten oder als einfache Knöpfe. Oben im Display stehen die Aktivitäten und die Favoriten der laufenden Aktivität zum Durchscrollen. Alle übrigen Geräte und Befehle liegen unter „Alle Geräte und Befehle“, mit Suche.
