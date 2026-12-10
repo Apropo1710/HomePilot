@@ -5511,7 +5511,8 @@ private fun SettingsScreen(dark: Boolean, onDark: (Boolean) -> Unit, panel: Colo
     fun renderSettingsSection(sectionId: String) {
         when (sectionId) {
             "reminders" -> TodoReminderSettingsSection(panel, text, expandedSetting == "Erinnerungen") { toggle("Erinnerungen") }
-            "devices" -> {
+            // Seit 1.53.0 nur für Admins (Nutzerwunsch 10.12.2026).
+            "devices" -> if (isAdmin) {
     SettingsMenuSection(panel,text,"Geräte-Einstellungen","Geräte suchen, verwalten und Probleme prüfen",Icons.Default.Tune,expandedSetting=="Geräte-Einstellungen",{toggle("Geräte-Einstellungen")}) {
         Button(onClick=onSearchDevices,modifier=Modifier.fillMaxWidth()) { Icon(Icons.Default.Search,null); Spacer(Modifier.width(8.dp)); Text("Geräte suchen") }
         Button(onClick=onOpenLights,modifier=Modifier.fillMaxWidth()) { Icon(Icons.Default.Lightbulb,null); Spacer(Modifier.width(8.dp)); Text("Lichtseite") }
@@ -5555,7 +5556,7 @@ private fun SettingsScreen(dark: Boolean, onDark: (Boolean) -> Unit, panel: Colo
             }
             "pairing" -> HomePilotPairingSection(panel, text)
             "app" -> {
-    SettingsMenuSection(panel,text,"App-Einstellungen","ioBroker-Verbindung, Hintergrund, Energiesparen und Changelog",Icons.Default.Settings,expandedSetting=="App-Einstellungen",{toggle("App-Einstellungen")}) {
+    SettingsMenuSection(panel,text,"App-Einstellungen",if (isAdmin) "ioBroker-Verbindung, Hintergrund, Energiesparen und Changelog" else "Schriftgröße, Energiesparen und Changelog",Icons.Default.Settings,expandedSetting=="App-Einstellungen",{toggle("App-Einstellungen")}) {
         Text("Schriftgröße",color=text,fontWeight=FontWeight.Bold,fontSize=14.sp)
         Text("Passt die Schrift in der gesamten App an.",color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=12.sp)
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -5577,7 +5578,8 @@ private fun SettingsScreen(dark: Boolean, onDark: (Boolean) -> Unit, panel: Colo
         }
         Divider()
         Text("ioBroker-Verbindung",color=text,fontWeight=FontWeight.Bold,fontSize=14.sp)
-        OutlinedTextField(
+        // Seit 1.53.0: Serveradresse nur für Admins änderbar; Status und „Verbindung herstellen“ für alle.
+        if (isAdmin) OutlinedTextField(
             value=serverUrl,
             onValueChange=onServerUrl,
             label={Text("Serveradresse",fontSize=10.sp)},
@@ -5621,7 +5623,7 @@ private fun SettingsScreen(dark: Boolean, onDark: (Boolean) -> Unit, panel: Colo
         }
     }
             }
-            "weather" -> {
+            "weather" -> if (isAdmin) {
     SettingsMenuSection(panel,text,"Wetter","5-Tage-Prognose auf der Startseite",Icons.Default.WbSunny,expandedSetting=="Wetter",{toggle("Wetter")}) {
         OutlinedTextField(value=weatherCity,onValueChange=onWeatherCity,label={Text("Ort oder Postleitzahl")},singleLine=true,modifier=Modifier.fillMaxWidth(),trailingIcon={InputConfirmIcon()})
         Text("Wetterdaten von Open-Meteo; benötigt eine Internetverbindung.",color=Muted,fontSize=11.sp)

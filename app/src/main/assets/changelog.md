@@ -2,6 +2,9 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.53.0 – 10.12.2026
+- Einstellungen: Geräte-Einstellungen, Wetter-Ort und die ioBroker-Serveradresse sehen nur noch Admins. Schriftgröße, eigenes Passwort, Push-Nachrichten und Stimme kann weiterhin jeder selbst einstellen.
+
 ## 1.52.0 – 10.12.2026
 - Stimme wählbar: unter Mehr → Sprachbefehle → „Stimme“ alle deutschen Stimmen des Handys zum Probehören, dazu Tempo und Tonhöhe. Gilt nur für dieses Handy. HomePilot spricht jetzt etwas flotter.
 - Licht per Sprache: nur „Licht an“ schaltet das Wohnzimmer (Raum unter Sprachbefehle änderbar). „Wohnzimmerlicht“ zusammengeschrieben wird erkannt, „3 mal heller“ geht mehrere Schritte.

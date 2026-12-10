@@ -17,7 +17,7 @@
 
 # HomePilot – verbindlicher Projektstatus
 
-**Letzter Abgleich:** 10.12.2026 (Version 1.52.0)
+**Letzter Abgleich:** 10.12.2026 (Version 1.53.0)
 **Repository:** https://github.com/Apropo1710/HomePilot
 
 Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches, Builds, Tests, Regeln, offene Punkte); es gibt keine weitere Statusdatei. Die README dient als Einstieg. Der aktuelle Code auf GitHub bleibt maßgeblich; diese Datei ersetzt nicht das Lesen des Codes.
@@ -61,7 +61,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 ### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
 
-- Einstellungen nur für Admins (Nutzer 10.12.2026): „Geräte-Einstellungen“ (Geräte suchen, Licht-/Geräte-/Energie-/Raumseite), Wetter-Ort (gemeinsam) und in den App-Einstellungen die ioBroker-Verbindung – Anzeige nur mit `isAdmin` (wie FRITZ!Box/Heizung). Für alle bleiben: Schriftgröße (je Handy), eigenes Passwort, Push-Nachrichten, Stimme.
+- (leer – Admin-Einstellungen mit 1.53.0 umgesetzt)
 
 ## 4. Funktionsumfang
 
@@ -189,6 +189,8 @@ Arbeitsweise:
 - Plugin-System nur als langfristige Idee.
 
 ## 8. Verlauf (kompakt)
+
+- **10.12.2026 – 1.53.0:** Einstellungen nur für Admins: Geräte-Einstellungen, Wetter-Ort, ioBroker-Serveradresse (Status und „Verbindung herstellen“ für alle). Für alle: Schriftgröße, Diagnosetexte, Energiesparen, Changelog, eigenes Passwort, Push, Stimme. Nur CI, nicht am Gerät bestätigt.
 
 - **10.12.2026 – 1.52.0:** Stimmauswahl mit Probehören/Tempo/Tonhöhe, Licht-Standardraum, „Wohnzimmerlicht“, „3 mal heller“, Geräte-Nachrichten zusammenführen (Fehler: Drucker-Nachricht ersetzte ungelesene Waschmaschinen-Nachricht auf dem Handy der Frau). Nur CI, nicht am Gerät bestätigt.
 
