@@ -29,6 +29,8 @@ internal data class HomePilotSharedConfig(
     val guestWifiPassword: String = "",
     /** Konten, die die Heizung unter „Mehr“ sehen (seit 1.48.0); null = nie eingestellt, dann nur Admins. */
     val heatingUsers: Set<String>? = null,
+    /** Raum für „Licht …“ ohne Raumangabe per Sprache (seit 1.52.0); null = nie gespeichert (Wohnzimmer). */
+    val voiceDefaultRoom: String? = null,
     /** „Helligkeit beim Einschalten“ je Lampe (Lampen-ID → Prozent), seit 1.50.0; null = nie gespeichert. */
     val lightOnBrightness: Map<String, Int>? = null
 ) {
@@ -46,6 +48,7 @@ internal data class HomePilotSharedConfig(
         put("guestWifiSsid", guestWifiSsid)
         put("guestWifiPassword", guestWifiPassword)
         heatingUsers?.let { put("heatingUsers", JSONArray(it.sorted())) }
+        voiceDefaultRoom?.let { put("voiceDefaultRoom", it) }
         lightOnBrightness?.let { map -> put("lightOnBrightness", JSONObject().apply { map.toSortedMap().forEach { (k, v) -> put(k, v) } }) }
     }
 
@@ -100,6 +103,7 @@ internal data class HomePilotSharedConfig(
                 heatingUsers = json.optJSONArray("heatingUsers")?.let { arr ->
                     (0 until arr.length()).mapNotNull { arr.optString(it).takeIf(String::isNotBlank) }.toSet()
                 },
+                voiceDefaultRoom = json.optString("voiceDefaultRoom").takeIf { it.isNotBlank() },
                 lightOnBrightness = json.optJSONObject("lightOnBrightness")?.let { obj ->
                     obj.keys().asSequence().mapNotNull { k -> obj.optInt(k, -1).takeIf { it in 1..100 }?.let { k to it } }.toMap()
                 }

@@ -185,6 +185,8 @@ class HomePilotPushService : Service() {
         private const val APPLIANCE_PREFIX = "device-reminder.0."
         private const val APPLIANCE_SUFFIX = ".last operations"
         private const val KEY_HANDLED = "pushApplianceHandled"
+        /** Geräte der gerade angezeigten Geräte-Nachricht (seit 1.52.0, zum Zusammenführen). */
+        private const val KEY_SHOWN = "pushApplianceShown"
         private const val KEY_WATER_ACTIVE = "pushWaterNotifiedActive"
         private val endFormat = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm:ss")
         @Volatile private var running = false
@@ -405,22 +407,36 @@ class HomePilotPushService : Service() {
         postApplianceNotification(wanted, arrival)
     }
 
-    private fun postApplianceNotification(done: Map<String, Long>, arrival: Boolean) {
+    private fun postApplianceNotification(newDone: Map<String, Long>, arrival: Boolean) {
         if (Build.VERSION.SDK_INT >= 33 && this.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val manager = getSystemService(NotificationManager::class.java) ?: return
+        // Seit 1.52.0: Steht die letzte Geräte-Nachricht noch da (nicht weggewischt/geöffnet), ihre Geräte übernehmen,
+        // statt sie zu ersetzen – sonst verschwindet z. B. die Waschmaschine, wenn kurz danach der Drucker fertig wird.
+        val stillShown = runCatching { manager.activeNotifications.any { it.id == APPLIANCE_NOTIFICATION_ID } }.getOrDefault(false)
+        val previous = if (stillShown) runCatching { JSONObject(prefs.getString(KEY_SHOWN, null) ?: "{}") }.getOrDefault(JSONObject()) else JSONObject()
+        val done = previous.keys().asSequence().associateWith { previous.optLong(it) }.toMutableMap()
+        newDone.forEach { (name, end) -> done[name] = maxOf(end, done[name] ?: 0L) }
+        prefs.edit().putString(KEY_SHOWN, JSONObject(done as Map<*, *>).toString()).apply()
         val names = done.keys.sorted()
         val title = when (names.size) {
             1 -> "${names[0]} ist fertig"
             else -> names.dropLast(1).joinToString(", ") + " und " + names.last() + " sind fertig"
         }
         val time = DateTimeFormatter.ofPattern("HH:mm").format(java.time.Instant.ofEpochMilli(done.values.max()).atZone(ZoneId.systemDefault()))
-        val text = if (arrival) "Fertig geworden, während du weg warst (zuletzt $time)." else "Seit $time."
+        val hhmm = DateTimeFormatter.ofPattern("HH:mm")
+        val text = when {
+            names.size > 1 -> names.joinToString(", ") { "$it ${hhmm.format(java.time.Instant.ofEpochMilli(done.getValue(it)).atZone(ZoneId.systemDefault()))}" } +
+                if (arrival) " – fertig geworden, während du weg warst." else "."
+            arrival -> "Fertig geworden, während du weg warst (zuletzt $time)."
+            else -> "Seit $time."
+        }
         manager.notify(APPLIANCE_NOTIFICATION_ID, Notification.Builder(this, HomePilotNotify.CHANNEL_APPLIANCE)
             .setSmallIcon(HomePilotNotify.SMALL_ICON)
             .setLargeIcon(HomePilotNotify.largeIcon(this, HomePilotNotify.Badge.LAUNDRY))
             .setColor(0xFF1769AA.toInt())
             .setContentTitle(title)
             .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
             .setContentIntent(HomePilotNotify.openApp(this, 7310))
             .setAutoCancel(true)
             .build())

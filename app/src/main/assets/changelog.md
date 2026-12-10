@@ -2,6 +2,11 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.52.0 – 10.12.2026
+- Stimme wählbar: unter Mehr → Sprachbefehle → „Stimme“ alle deutschen Stimmen des Handys zum Probehören, dazu Tempo und Tonhöhe. Gilt nur für dieses Handy. HomePilot spricht jetzt etwas flotter.
+- Licht per Sprache: nur „Licht an“ schaltet das Wohnzimmer (Raum unter Sprachbefehle änderbar). „Wohnzimmerlicht“ zusammengeschrieben wird erkannt, „3 mal heller“ geht mehrere Schritte.
+- Fertig-Nachrichten für Waschmaschine, Trockner und Drucker ersetzen eine noch nicht gelesene Nachricht nicht mehr, sondern nehmen deren Geräte mit („Waschmaschine und A1 Mini sind fertig“). Lange Nachrichten lassen sich aufklappen.
+
 ## 1.51.0 – 10.12.2026
 - Saugroboter per Sprache: „unten“ ist der X20+, „oben“ der EVE Plus („Oben saugen“, „Unten wischen“).
 - Die Reinigungsart kommt aus dem Satz: saugen, wischen/putzen, saugen und wischen, „erst saugen, dann wischen“. Der EVE Plus kann nur saugen oder wischen.

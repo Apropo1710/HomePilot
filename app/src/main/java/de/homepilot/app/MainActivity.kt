@@ -868,6 +868,8 @@ private fun HomePilotApp() {
     var guestWifiSsid by remember { mutableStateOf(prefs.getString("fritzGuestSsid", "").orEmpty()) }
     var guestWifiPassword by remember { mutableStateOf(prefs.getString("fritzGuestPassword", "").orEmpty()) }
     // Heizung unter „Mehr“ (seit 1.48.0): wer sie sieht, steht in der gemeinsamen Einrichtung; nie eingestellt = nur Admins.
+    // Standardraum für „Licht …“ per Sprache (seit 1.52.0), gemeinsame Einrichtung.
+    var voiceDefaultRoom by remember { mutableStateOf(prefs.getString("voiceDefaultRoom", "Wohnzimmer") ?: "Wohnzimmer") }
     var heatingUsers by remember { mutableStateOf(prefs.getString("heatingUsers", null)?.split("|")?.filter { it.isNotBlank() }?.toSet()) }
     var hiddenItems by remember { mutableStateOf(readHiddenItems(prefs.getString("hiddenDeviceItems", "[]"))) }
     var confirmRemoveDevice by remember { mutableStateOf<DeviceItem?>(null) }
@@ -1163,6 +1165,7 @@ private fun HomePilotApp() {
         guestWifiSsid = guestWifiSsid,
         guestWifiPassword = guestWifiPassword,
         heatingUsers = heatingUsers,
+        voiceDefaultRoom = voiceDefaultRoom,
         lightOnBrightness = readLightOnBrightness(prefs).takeIf { it.isNotEmpty() }
     )
 
@@ -1230,6 +1233,7 @@ private fun HomePilotApp() {
             heatingUsers = users
             prefs.edit().putString("heatingUsers", users.sorted().joinToString("|")).apply()
         }
+        shared.voiceDefaultRoom?.let { room -> voiceDefaultRoom = room; prefs.edit().putString("voiceDefaultRoom", room).apply() }
         // Einschalthelligkeit (seit 1.50.0) gilt für die Lampe auf allen Handys. Gemeinsame Werte gewinnen;
         // nur lokal vorhandene Werte (z. B. vor dem Update eingestellt) werden danach hochgeladen.
         val localOn = readLightOnBrightness(prefs)
@@ -1312,6 +1316,11 @@ private fun HomePilotApp() {
     fun persistGuestWifi(ssid: String, password: String) {
         guestWifiSsid = ssid; guestWifiPassword = password
         prefs.edit().putString("fritzGuestSsid", ssid).putString("fritzGuestPassword", password).apply()
+        saveSharedConfiguration()
+    }
+    fun persistVoiceDefaultRoom(room: String) {
+        voiceDefaultRoom = room
+        prefs.edit().putString("voiceDefaultRoom", room).apply()
         saveSharedConfiguration()
     }
     fun persistHeatingUsers(users: Set<String>) {
@@ -1545,7 +1554,8 @@ private fun HomePilotApp() {
         setNumeric = { _, id, value -> ioClient.setNumericState(serverUrl, id, value) { _, message -> connectionStatus = message } },
         navigate = { tab, room -> if (tab == Tab.HOME) { tabHistory = emptyList(); selectedTab = Tab.HOME; selectedRoom = room } else { selectedRoom = null; navigateTo(tab) } },
         confirm = { _, _, action -> action() },
-        onMiss = { alternatives -> recordVoiceMiss(ioClient, alternatives) }
+        onMiss = { alternatives -> recordVoiceMiss(ioClient, alternatives) },
+        defaultRoom = { voiceDefaultRoom }
     )
     HomePilotPeerAutoSync(enabled = homePilotAuthenticated && homePilotAccount != null)
     LaunchedEffect(PeerSyncSignals.dataRevision) {
@@ -1907,7 +1917,8 @@ private fun HomePilotApp() {
                         Tab.DEVICE_HEALTH -> DeviceHealthScreen(devices + lights, connected, connectionStatus, floodBattery, floodBatteryKnown, panel, text)
                         Tab.MORE -> MoreScreen(serverUrl, connected, ioClient, panel, text, heatingAllowed, onTab = { navigateTo(it) })
                         Tab.MEDIA -> SofabatonScreen(serverUrl, connected, ioClient, panel, text)
-                        Tab.VOICE_HELP -> VoiceHelpScreen(panel, text, heatingAllowed, ioClient, connected, homePilotAccount?.role == HomePilotAccount.ADMIN)
+                        Tab.VOICE_HELP -> VoiceHelpScreen(panel, text, heatingAllowed, ioClient, connected, homePilotAccount?.role == HomePilotAccount.ADMIN,
+                            rooms.filter { it != "Nicht zugeordnet" }, voiceDefaultRoom) { persistVoiceDefaultRoom(it) }
                         Tab.HEATING -> if (heatingAllowed) HeatingScreen(serverUrl, connected, ioClient, panel, text) else Text("Die Heizung ist für dieses Konto nicht freigegeben.", color = text)
                         Tab.ROOMS -> RoomsScreen(rooms, devices, lights, panel, text, connected = connected,
                             onToggle = { item, value ->
@@ -7085,7 +7096,9 @@ private class VoiceEnv(
     /** Schließt eine offene Sicherheitsfrage (nach Antwort per Sprache). */
     val closeConfirm: () -> Unit = {},
     /** Nicht verstandener Satz (alle Erkennungsvarianten) für die Liste „Nicht verstanden“. */
-    val onMiss: (List<String>) -> Unit = {}
+    val onMiss: (List<String>) -> Unit = {},
+    /** Raum für „Licht …“ ohne Raumangabe (seit 1.52.0, Vorgabe Wohnzimmer). */
+    val defaultRoom: () -> String = { "Wohnzimmer" }
 )
 
 /**
@@ -7253,13 +7266,118 @@ private fun voiceHelp(cmd: String, env: VoiceEnv): VoiceReply? {
     return VoiceReply("Hier sind alle Sprachbefehle.")
 }
 
+/** Stimme, Tempo und Tonhöhe der Sprachausgabe (seit 1.52.0), je Handy. */
+internal object VoiceSpeech {
+    const val DEFAULT_RATE = 1.15f
+    const val DEFAULT_PITCH = 1.0f
+    private fun prefs(context: Context) = context.getSharedPreferences("homepilot", Context.MODE_PRIVATE)
+    fun voiceName(context: Context): String? = prefs(context).getString("ttsVoice", null)
+    fun rate(context: Context) = prefs(context).getFloat("ttsRate", DEFAULT_RATE)
+    fun pitch(context: Context) = prefs(context).getFloat("ttsPitch", DEFAULT_PITCH)
+    fun save(context: Context, voice: String?, rate: Float, pitch: Float) {
+        prefs(context).edit().putString("ttsVoice", voice).putFloat("ttsRate", rate).putFloat("ttsPitch", pitch).apply()
+    }
+    fun apply(tts: android.speech.tts.TextToSpeech, context: Context, voice: String? = voiceName(context), rate: Float = rate(context), pitch: Float = pitch(context)) {
+        runCatching {
+            tts.language = java.util.Locale.GERMANY
+            if (voice != null) tts.voices?.firstOrNull { it.name == voice }?.let { tts.voice = it }
+            tts.setSpeechRate(rate)
+            tts.setPitch(pitch)
+        }
+    }
+    /** Deutsche Stimmen des Handys, auf dem Gerät vorhandene zuerst. */
+    fun germanVoices(tts: android.speech.tts.TextToSpeech): List<android.speech.tts.Voice> = runCatching {
+        tts.voices.orEmpty().filter { it.locale.language == "de" && !it.features.orEmpty().contains(android.speech.tts.TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED) }
+            .sortedWith(compareBy({ it.isNetworkConnectionRequired }, { it.locale.country != "DE" }, { it.name }))
+    }.getOrDefault(emptyList())
+}
+
+@Composable
+private fun VoiceSettingsCard(panel: Color, text: Color) {
+    val context = LocalContext.current
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    var tts by remember { mutableStateOf<android.speech.tts.TextToSpeech?>(null) }
+    var ready by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    var voices by remember { mutableStateOf<List<android.speech.tts.Voice>>(emptyList()) }
+    var selected by remember { mutableStateOf(VoiceSpeech.voiceName(context)) }
+    var rate by remember { mutableFloatStateOf(VoiceSpeech.rate(context)) }
+    var pitch by remember { mutableFloatStateOf(VoiceSpeech.pitch(context)) }
+    var showAll by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) {
+        var engine: android.speech.tts.TextToSpeech? = null
+        engine = android.speech.tts.TextToSpeech(context.applicationContext) { status ->
+            if (status == android.speech.tts.TextToSpeech.SUCCESS) { ready = true; engine?.let { voices = VoiceSpeech.germanVoices(it) } } else failed = true
+        }
+        tts = engine
+        onDispose { engine?.stop(); engine?.shutdown() }
+    }
+    fun preview(voice: String?) {
+        val engine = tts ?: return
+        if (!ready) return
+        VoiceSpeech.apply(engine, context, voice, rate, pitch)
+        engine.speak("Der X1C ist in 42 Minuten fertig. Im Wohnzimmer sind zwei Lichter an.", android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "homepilot-preview")
+    }
+    fun store() = VoiceSpeech.save(context, selected, rate, pitch)
+
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(panel).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(Icons.Default.RecordVoiceOver, null, tint = Blue, modifier = Modifier.size(20.dp))
+            Text("Stimme", color = text, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.weight(1f))
+            Text("nur dieses Handy", color = muted, fontSize = 11.sp)
+        }
+        when {
+            failed -> Text("Keine Sprachausgabe auf diesem Handy gefunden.", color = muted, fontSize = 12.sp)
+            !ready -> Text("Stimmen werden geladen …", color = muted, fontSize = 12.sp)
+            else -> {
+                @Composable
+                fun VoiceRow(label: String, detail: String, value: String?) {
+                    val isSel = selected == value
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (isSel) Blue.copy(alpha = if (panel == Color.White) 0.12f else 0.28f) else Color.Transparent)
+                            .clickable { selected = value; store(); preview(value) }.padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(selected = isSel, onClick = { selected = value; store(); preview(value) })
+                        Column(Modifier.weight(1f)) {
+                            Text(label, color = text, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal, fontSize = 14.sp)
+                            if (detail.isNotBlank()) Text(detail, color = muted, fontSize = 11.sp)
+                        }
+                        IconButton(onClick = { preview(value) }) { Icon(Icons.Default.PlayArrow, contentDescription = "Probehören", tint = Blue) }
+                    }
+                }
+                VoiceRow("Standard des Handys", "Wie in den Android-Einstellungen", null)
+                val shown = if (showAll) voices else voices.take(8)
+                shown.forEachIndexed { i, v ->
+                    val code = v.name.substringAfter("-x-", "").substringBefore("-").ifBlank { v.name.takeLast(12) }
+                    val region = when (v.locale.country) { "DE" -> ""; "AT" -> "Österreich · "; "CH" -> "Schweiz · "; else -> v.locale.country + " · " }
+                    VoiceRow("Stimme ${i + 1}", region + code + if (v.isNetworkConnectionRequired) " · braucht Internet" else "", v.name)
+                }
+                if (voices.size > 8) TextButton(onClick = { showAll = !showAll }) { Text(if (showAll) "Weniger" else "Alle ${voices.size} Stimmen") }
+                if (voices.isEmpty()) Text("Keine deutschen Stimmen installiert.", color = muted, fontSize = 12.sp)
+                Text("Tempo: ${voiceFmt(rate.toDouble(), 2)}×", color = text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Slider(value = rate, onValueChange = { rate = (it * 20).roundToInt() / 20f }, valueRange = 0.7f..1.8f, onValueChangeFinished = { store(); preview(selected) })
+                Text("Tonhöhe: ${voiceFmt(pitch.toDouble(), 2)}", color = text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Slider(value = pitch, onValueChange = { pitch = (it * 20).roundToInt() / 20f }, valueRange = 0.6f..1.6f, onValueChangeFinished = { store(); preview(selected) })
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { rate = VoiceSpeech.DEFAULT_RATE; pitch = VoiceSpeech.DEFAULT_PITCH; store(); preview(selected) }) { Text("Zurücksetzen") }
+                    OutlinedButton(onClick = {
+                        runCatching { context.startActivity(Intent("com.android.settings.TTS_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    }) { Text("Mehr Stimmen") }
+                }
+                Text("Mehr Stimmen: in der Android-Sprachausgabe (z. B. Google) weitere deutsche Stimmen installieren.", color = muted, fontSize = 11.sp)
+            }
+        }
+    }
+}
+
 /** Liste der Sprachbefehle für die Seite „Sprachbefehle“; bei neuen Befehlen hier ergänzen. */
 private data class VoiceHelpSection(val title: String, val icon: ImageVector, val note: String, val examples: List<String>, val adminOnly: Boolean = false)
 
 private val VOICE_HELP = listOf(
     VoiceHelpSection("Licht und Geräte", Icons.Default.Lightbulb,
-        "Name wie in HomePilot. Raum + „Licht“ schaltet alle Lampen im Raum. Einschalten mit der eingestellten „Helligkeit beim Einschalten“; heller/dunkler in Schritten, nie unter 10 %. Farben: Warmweiß, Weiß, Kaltweiß, Rot, Orange, Gelb, Grün, Türkis, Blau, Violett, Pink.",
-        listOf("Wand an", "Brunnen aus", "Wohnzimmer Licht aus", "Alle Lichter aus", "Wand blau", "Schrank 50 Prozent", "Schrank heller", "Schrank dunkler")),
+        "Name wie in HomePilot. Raum + „Licht“ (auch „Wohnzimmerlicht“) schaltet alle Lampen im Raum, nur „Licht“ den Standardraum. „3 mal heller“ geht mehrere Schritte. Einschalten mit der eingestellten „Helligkeit beim Einschalten“; heller/dunkler in Schritten, nie unter 10 %. Farben: Warmweiß, Weiß, Kaltweiß, Rot, Orange, Gelb, Grün, Türkis, Blau, Violett, Pink.",
+        listOf("Licht an", "Licht dunkler", "Wand an", "Brunnen aus", "Wohnzimmerlicht aus", "Wohnzimmerlicht 3 mal heller", "Alle Lichter aus", "Wand blau", "Schrank 50 Prozent", "Schrank heller", "Schrank dunkler")),
     VoiceHelpSection("ToDos", Icons.Default.Checklist,
         "Ohne Zusatz persönlich und „Normal“. Mit Uhrzeit gibt es eine Erinnerung zur Fälligkeit, ohne Uhrzeit ist es um 9:00 fällig. Dringlichkeit: dringend, wichtig, niedrig.",
         listOf("ToDo Müll rausbringen morgen 18 Uhr", "ToDo Arzt anrufen Freitag um 10 Uhr dringend", "Gemeinsames ToDo Milch kaufen", "Erinnere mich in 2 Stunden an die Wäsche",
@@ -7287,13 +7405,32 @@ private val VOICE_HELP = listOf(
 )
 
 @Composable
-private fun VoiceHelpScreen(panel: Color, text: Color, heatingAllowed: Boolean, client: IoBrokerClient, connected: Boolean, isAdmin: Boolean) {
+private fun VoiceHelpScreen(panel: Color, text: Color, heatingAllowed: Boolean, client: IoBrokerClient, connected: Boolean, isAdmin: Boolean,
+    rooms: List<String>, defaultRoom: String, onDefaultRoom: (String) -> Unit) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val context = LocalContext.current
     Text("Sprachbefehle", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = text)
     Text("Oben rechts aufs Mikrofon tippen oder das Widget „HomePilot Sprache“ nutzen. HomePilot hört nur zu, wenn du tippst – oder direkt nach einer Rückfrage. Die Wörter müssen nicht genau so fallen: wichtig sind Name und Aktion, Füllwörter und Reihenfolge sind egal. Fragen beginnen mit wie, was, welche, ist, sind …", color = muted, fontSize = 13.sp)
     OutlinedButton(onClick = { VoiceLaunch.request() }, modifier = Modifier.fillMaxWidth()) {
         Icon(Icons.Default.Mic, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Jetzt ausprobieren")
+    }
+    VoiceSettingsCard(panel, text)
+    // Standardraum für „Licht …“ (seit 1.52.0, gemeinsame Einrichtung; ändern nur Admins).
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(panel).padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(Icons.Default.Lightbulb, null, tint = Blue, modifier = Modifier.size(20.dp))
+            Text("Nur „Licht“ gesagt", color = text, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        }
+        Text("„Licht an“ ohne Raum schaltet die Lichter in: $defaultRoom", color = muted, fontSize = 12.sp)
+        if (isAdmin) {
+            var open by remember { mutableStateOf(false) }
+            Box {
+                OutlinedButton(onClick = { open = true }) { Text(defaultRoom); Icon(Icons.Default.ArrowDropDown, null) }
+                DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                    rooms.forEach { r -> DropdownMenuItem(text = { Text(r) }, onClick = { open = false; onDefaultRoom(r) }) }
+                }
+            }
+        }
     }
     VOICE_HELP.filter { !it.adminOnly || heatingAllowed }.forEach { section ->
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(panel).padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -7599,11 +7736,24 @@ private suspend fun voiceSwitch(cmd: String, env: VoiceEnv): VoiceReply? {
     val lights = env.lights().filter { it.stateId != null }
     val all = (lights + env.devices()).filter { it.stateId != null && it.writable }
     val roomNames = all.map { it.room }.filter { it != "Nicht zugeordnet" }.distinct()
-    val room = voiceBest(cmd, roomNames, { it })
+    val lightWords = listOf("beleuchtung", "lichter", "licht", "lampen", "lampe")
+    // Seit 1.52.0 auch zusammengeschrieben: „Wohnzimmerlicht“, „Küchenlampe“.
+    fun compoundRoom(name: String): Boolean {
+        val n = voiceNorm(name).replace(" ", "")
+        if (n.length < 3) return false
+        return voiceWords(cmd).any { w -> w.startsWith(n) && w.length > n.length && lightWords.any { lw -> w.removePrefix(n).removePrefix("n").removePrefix("s").removePrefix("e") == lw || w.removePrefix(n) == lw } }
+    }
+    val compound = roomNames.firstOrNull { compoundRoom(it) }
+    var room = compound ?: voiceBest(cmd, roomNames, { it })
     val device = voiceBest(cmd, all, { it.name }, { if (room != null && it.room == room) 1 else 0 })
-    val groupWords = voiceHas(cmd, "licht", "lichter", "lampe", "lampen", "beleuchtung")
+    val groupWords = compound != null || voiceHas(cmd, *lightWords.toTypedArray()) || voiceWords(cmd).any { w -> lightWords.any { w.endsWith(it) && w.length > it.length + 2 } }
     val allLights = voiceHas(cmd, "alle", "überall", "sämtliche") && groupWords
     val deviceExact = device != null && " $cmd ".contains(" ${voiceNorm(device.name)} ")
+    // Seit 1.52.0: Nur „Licht …“ ohne Raum und Gerät = Standardraum (Vorgabe Wohnzimmer), wie bei Alexa.
+    if (room == null && groupWords && !allLights && (device == null || !deviceExact)) {
+        val fallback = env.defaultRoom()
+        room = roomNames.firstOrNull { it.equals(fallback, ignoreCase = true) }
+    }
     val targets: List<DeviceItem> = when {
         device != null && (deviceExact || !(groupWords && (room != null || allLights))) -> listOf(device)
         allLights -> lights
@@ -7622,6 +7772,10 @@ private suspend fun voiceSwitch(cmd: String, env: VoiceEnv): VoiceReply? {
         usable.forEach { applyLightColor(it, color, { i, v -> env.toggle(i, v, true) }, env.setNumeric) }
         return VoiceReply("$label: ${color.name}")
     }
+    // „3 mal heller“, „2x dunkler“, „doppelt so hell“ (seit 1.52.0)
+    val steps = (Regex("(\\d+) ?(?:mal|x)\\b").find(cmd)?.groupValues?.get(1)?.toIntOrNull()
+        ?: voiceWords(cmd).zipWithNext().firstOrNull { it.second == "mal" }?.let { voiceNumber(it.first) }
+        ?: if (voiceHas(cmd, "viel", "deutlich")) 2 else 1).coerceIn(1, 6)
     if (percent != null || brighter || darker) {
         val dimmable = targets.filter { it.brightnessId != null }
         if (dimmable.isEmpty()) return VoiceReply("$label lässt sich nicht dimmen.", ok = false)
@@ -7636,15 +7790,16 @@ private suspend fun voiceSwitch(cmd: String, env: VoiceEnv): VoiceReply? {
             // Seit 1.50.0: aktuellen Wert frisch aus ioBroker, Schritte relativ und nie unter 10 % (darunter nur mit Prozentangabe).
             val raw = env.num(item.brightnessId!!) ?: item.currentBrightness
             val currentPct = if (item.initialOn) raw?.let { brightnessPercent(item, it) } ?: 100.0 else 0.0
-            val pct = when {
-                percent != null -> percent.toDouble().coerceIn(1.0, 100.0)
-                brighter -> maxOf(currentPct * 1.5, currentPct + 10.0, 20.0).coerceAtMost(100.0)
-                else -> maxOf(currentPct * 0.67, 10.0).coerceAtMost(currentPct.coerceAtLeast(10.0))
+            var pct = currentPct
+            if (percent != null) pct = percent.toDouble().coerceIn(1.0, 100.0)
+            else repeat(steps) {
+                pct = if (brighter) maxOf(pct * 1.5, pct + 10.0, 20.0).coerceAtMost(100.0)
+                else maxOf(pct * 0.67, 10.0).coerceAtMost(pct.coerceAtLeast(10.0))
             }
             if (!item.initialOn) { env.toggle(item, true, false); delay(600) }
             env.setNumeric(item, item.brightnessId, brightnessRaw(item, pct))
         }
-        return VoiceReply("$label: ${percent?.let { "$it %" } ?: if (brighter) "heller" else "dunkler"}")
+        return VoiceReply("$label: ${percent?.let { "$it %" } ?: ((if (steps > 1) "$steps × " else "") + if (brighter) "heller" else "dunkler")}")
     }
     targets.forEach { env.toggle(it, on!!, true) }
     return VoiceReply("$label ${if (on == true) "an" else "aus"}")
@@ -7958,13 +8113,13 @@ private fun VoiceHost(env: VoiceEnv, bias: () -> List<String>, panel: Color, tex
         afterSpeech = then
         val utterance = if (then != null) "homepilot-followup" else "homepilot-voice"
         val engine = tts
-        if (engine != null && ttsReady) { engine.speak(line, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, utterance); return }
+        if (engine != null && ttsReady) { VoiceSpeech.apply(engine, context); engine.speak(line, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, utterance); return }
         pendingSpeech = line
         if (engine == null) {
             var created: android.speech.tts.TextToSpeech? = null
             created = android.speech.tts.TextToSpeech(context.applicationContext) { status ->
                 if (status == android.speech.tts.TextToSpeech.SUCCESS) {
-                    created?.language = java.util.Locale.GERMANY
+                    created?.let { VoiceSpeech.apply(it, context) }
                     created?.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
                         override fun onStart(utteranceId: String?) {}
                         override fun onDone(utteranceId: String?) { if (utteranceId == "homepilot-followup") mainHandler.post { runAfterSpeech() } }
@@ -7999,7 +8154,7 @@ private fun VoiceHost(env: VoiceEnv, bias: () -> List<String>, panel: Color, tex
         env.weatherCity, env.toggle, env.setNumeric, env.navigate,
         confirm = { title, detail, action -> confirm = Triple(title, detail, action) },
         closeConfirm = { confirm = null },
-        onMiss = env.onMiss)
+        onMiss = env.onMiss, defaultRoom = env.defaultRoom)
 
     fun execute(results: List<String>) {
         val pending = followUp
