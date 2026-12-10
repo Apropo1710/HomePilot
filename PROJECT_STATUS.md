@@ -61,7 +61,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 ### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
 
-- (leer – mit 1.52.0 umgesetzt)
+- Einstellungen nur für Admins (Nutzer 10.12.2026): „Geräte-Einstellungen“ (Geräte suchen, Licht-/Geräte-/Energie-/Raumseite), Wetter-Ort (gemeinsam) und in den App-Einstellungen die ioBroker-Verbindung – Anzeige nur mit `isAdmin` (wie FRITZ!Box/Heizung). Für alle bleiben: Schriftgröße (je Handy), eigenes Passwort, Push-Nachrichten, Stimme.
 
 ## 4. Funktionsumfang
 
