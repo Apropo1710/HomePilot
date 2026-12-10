@@ -69,6 +69,17 @@ internal enum class TodoUrgency(val label: String, val rank: Int, val color: Col
 }
 
 /** Ein ToDo. Wird mit ioBroker und gekoppelten Smartphones abgeglichen (pro Eintrag, neuere Änderung gewinnt). */
+/** Unterpunkt eines ToDos (seit 1.50.0), z. B. „Milch“ im ToDo „Einkaufen“. */
+internal data class TodoSubtask(val id: String, val text: String, val done: Boolean = false) {
+    fun toJson(): JSONObject = JSONObject().put("id", id).put("text", text).put("done", done)
+    companion object {
+        fun fromJson(json: JSONObject?): TodoSubtask? {
+            val text = json?.optString("text")?.takeIf { it.isNotBlank() } ?: return null
+            return TodoSubtask(json.optString("id").ifBlank { UUID.randomUUID().toString() }, text, json.optBoolean("done", false))
+        }
+    }
+}
+
 internal data class TodoItem(
     val id: String,
     val title: String,
@@ -83,7 +94,9 @@ internal data class TodoItem(
     val createdAt: Long = System.currentTimeMillis(),
     /** Anzeigename des Kontos, das das ToDo angelegt hat. */
     val createdBy: String = "",
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    /** Abhakbare Unterpunkte (seit 1.50.0). */
+    val subtasks: List<TodoSubtask> = emptyList()
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
@@ -101,6 +114,7 @@ internal data class TodoItem(
         put("createdAt", createdAt)
         put("createdBy", createdBy)
         put("updatedAt", updatedAt)
+        if (subtasks.isNotEmpty()) put("subtasks", JSONArray().apply { subtasks.forEach { put(it.toJson()) } })
     }
 
     companion object {
@@ -122,7 +136,8 @@ internal data class TodoItem(
                 doneAt = optLong("doneAt"),
                 createdAt = createdAt,
                 createdBy = json.optString("createdBy"),
-                updatedAt = json.optLong("updatedAt", createdAt)
+                updatedAt = json.optLong("updatedAt", createdAt),
+                subtasks = json.optJSONArray("subtasks")?.let { array -> (0 until array.length()).mapNotNull { TodoSubtask.fromJson(array.optJSONObject(it)) } }.orEmpty()
             )
         }
     }
@@ -882,6 +897,13 @@ internal fun TodoScreen(panel: Color, text: Color) {
     var editing by remember { mutableStateOf<TodoEntry?>(null) }
     // Abhaken und Wiederöffnen erst nach Bestätigung (Nutzerwunsch 04.12.2026).
     var confirmToggle by remember { mutableStateOf<TodoEntry?>(null) }
+    var allSubtasksDone by remember { mutableStateOf(false) }
+    /** Unterpunkt umschalten; sind danach alle erledigt, wird gefragt, ob das ganze ToDo erledigt ist. */
+    fun toggleSubtask(entry: TodoEntry, subId: String) {
+        val subs = entry.item.subtasks.map { if (it.id == subId) it.copy(done = !it.done) else it }
+        TodoStore.update(context, entry.id) { it.copy(subtasks = subs) }
+        if (subs.isNotEmpty() && subs.all { it.done } && !entry.item.done) { allSubtasksDone = true; confirmToggle = entry }
+    }
     var creating by remember { mutableStateOf(false) }
     var showDone by remember { mutableStateOf(false) }
     var confirmDeleteDone by remember { mutableStateOf(false) }
@@ -949,11 +971,11 @@ internal fun TodoScreen(panel: Color, text: Color) {
         val byId = sortedOpen.associateBy { it.id }
         if (sort == TodoSort.MANUAL) {
             ReorderableCards(TodoStore.MANUAL_ORDER_KEY, sortedOpen.map { it.id }) { id ->
-                byId[id]?.let { entry -> TodoCard(entry, reminderStates[id], ownName, panel, text, onEdit = { editing = entry }, onToggleDone = { confirmToggle = entry }) }
+                byId[id]?.let { entry -> TodoCard(entry, reminderStates[id], ownName, panel, text, onEdit = { editing = entry }, onToggleDone = { confirmToggle = entry }, onToggleSubtask = { subId -> toggleSubtask(entry, subId) }) }
             }
         } else {
             sortedOpen.forEach { entry ->
-                key(entry.id) { TodoCard(entry, reminderStates[entry.id], ownName, panel, text, onEdit = { editing = entry }, onToggleDone = { confirmToggle = entry }) }
+                key(entry.id) { TodoCard(entry, reminderStates[entry.id], ownName, panel, text, onEdit = { editing = entry }, onToggleDone = { confirmToggle = entry }, onToggleSubtask = { subId -> toggleSubtask(entry, subId) }) }
             }
         }
 
@@ -976,15 +998,15 @@ internal fun TodoScreen(panel: Color, text: Color) {
     confirmToggle?.let { entry ->
         val reopen = entry.item.done
         HomePilotDialog(
-            onDismissRequest = { confirmToggle = null },
-            title = { Text(if (reopen) "ToDo wieder öffnen?" else "ToDo erledigt?") },
+            onDismissRequest = { confirmToggle = null; allSubtasksDone = false },
+            title = { Text(if (reopen) "ToDo wieder öffnen?" else if (allSubtasksDone) "Alle Punkte erledigt" else "ToDo erledigt?") },
             text = { Text(if (reopen) "„${entry.item.title}“ wieder als offen markieren?" else "„${entry.item.title}“ als erledigt markieren?") },
             confirmButton = {
-                TextButton(onClick = { TodoStore.setDone(context, entry.id, !reopen); confirmToggle = null }) {
+                TextButton(onClick = { TodoStore.setDone(context, entry.id, !reopen); confirmToggle = null; allSubtasksDone = false }) {
                     Text(if (reopen) "Wieder öffnen" else "Erledigt")
                 }
             },
-            dismissButton = { TextButton(onClick = { confirmToggle = null }) { Text("Abbrechen") } }
+            dismissButton = { TextButton(onClick = { confirmToggle = null; allSubtasksDone = false }) { Text(if (allSubtasksDone) "Noch nicht" else "Abbrechen") } }
         )
     }
     editing?.let { current ->
@@ -1002,7 +1024,7 @@ internal fun TodoScreen(panel: Color, text: Color) {
 }
 
 @Composable
-private fun TodoCard(entry: TodoEntry, reminderState: TodoStore.ReminderState?, ownName: String, panel: Color, text: Color, onEdit: () -> Unit, onToggleDone: () -> Unit) {
+private fun TodoCard(entry: TodoEntry, reminderState: TodoStore.ReminderState?, ownName: String, panel: Color, text: Color, onEdit: () -> Unit, onToggleDone: () -> Unit, onToggleSubtask: (String) -> Unit = {}) {
     val item = entry.item
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val now = System.currentTimeMillis()
@@ -1069,6 +1091,22 @@ private fun TodoCard(entry: TodoEntry, reminderState: TodoStore.ReminderState?, 
                 }
             }
             if (item.description.isNotBlank()) Text(item.description, color = muted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            // Unterpunkte direkt auf der Karte abhaken (seit 1.50.0).
+            if (item.subtasks.isNotEmpty()) {
+                val doneCount = item.subtasks.count { it.done }
+                Text("$doneCount/${item.subtasks.size} Punkte erledigt", color = if (doneCount == item.subtasks.size) TodoGreen else muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                if (!item.done) item.subtasks.forEach { sub ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { onToggleSubtask(sub.id) }.padding(vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(if (sub.done) Icons.Default.CheckBox else Icons.Default.CheckBoxOutlineBlank, if (sub.done) "Wieder öffnen" else "Abhaken",
+                            tint = if (sub.done) TodoGreen else TodoBlue, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(sub.text, color = if (sub.done) muted else text, fontSize = 14.sp, textDecoration = if (sub.done) TextDecoration.LineThrough else null)
+                    }
+                }
+            }
         }
     }
 }
@@ -1078,6 +1116,8 @@ private fun TodoEditPage(existing: TodoItem?, initialScope: TodoScope, onDismiss
     val context = LocalContext.current
     var title by remember { mutableStateOf(existing?.title.orEmpty()) }
     var description by remember { mutableStateOf(existing?.description.orEmpty()) }
+    val subtasks = remember { mutableStateListOf<TodoSubtask>().apply { addAll(existing?.subtasks.orEmpty()) } }
+    var newSubtask by remember { mutableStateOf("") }
     var urgency by remember { mutableStateOf(existing?.urgency ?: TodoUrgency.NORMAL) }
     var dueAt by remember { mutableStateOf(existing?.dueAt) }
     var reminders by remember { mutableStateOf(existing?.reminders.orEmpty()) }
@@ -1096,6 +1136,7 @@ private fun TodoEditPage(existing: TodoItem?, initialScope: TodoScope, onDismiss
                     onSave(base.copy(
                         title = title.trim(),
                         description = description.trim(),
+                        subtasks = (subtasks.toList() + listOfNotNull(newSubtask.trim().takeIf { it.isNotBlank() }?.let { TodoSubtask(UUID.randomUUID().toString(), it) })),
                         urgency = urgency,
                         dueAt = dueAt,
                         reminders = if (dueAt == null) emptyList() else reminders
@@ -1119,6 +1160,26 @@ private fun TodoEditPage(existing: TodoItem?, initialScope: TodoScope, onDismiss
             }
         }
         OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("Beschreibung (optional)") }, minLines = 2, maxLines = 6, modifier = Modifier.fillMaxWidth())
+        Text("Punkte (optional)", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        subtasks.forEachIndexed { index, sub ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { subtasks[index] = sub.copy(done = !sub.done) }) {
+                    Icon(if (sub.done) Icons.Default.CheckBox else Icons.Default.CheckBoxOutlineBlank, null, tint = if (sub.done) TodoGreen else TodoBlue)
+                }
+                Text(sub.text, modifier = Modifier.weight(1f), textDecoration = if (sub.done) TextDecoration.LineThrough else null)
+                IconButton(onClick = { subtasks.removeAt(index) }) { Icon(Icons.Default.Close, "Punkt löschen", tint = muted) }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(value = newSubtask, onValueChange = { newSubtask = it }, label = { Text("Neuer Punkt") }, singleLine = true, modifier = Modifier.weight(1f),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = {
+                    if (newSubtask.isNotBlank()) { subtasks.add(TodoSubtask(UUID.randomUUID().toString(), newSubtask.trim())); newSubtask = "" }
+                }))
+            IconButton(onClick = { if (newSubtask.isNotBlank()) { subtasks.add(TodoSubtask(UUID.randomUUID().toString(), newSubtask.trim())); newSubtask = "" } }) {
+                Icon(Icons.Default.Add, "Punkt hinzufügen", tint = TodoBlue)
+            }
+        }
         Text("Fälligkeit (optional)", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(onClick = { pickDateTime(context, dueAt) { dueAt = it } }, modifier = Modifier.weight(1f)) {

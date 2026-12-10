@@ -2,6 +2,16 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.50.0 – 10.12.2026
+- ToDos können jetzt Punkte haben (z. B. Einkaufen: Milch, Butter). Abhaken direkt auf der Kachel; sind alle Punkte erledigt, fragt HomePilot, ob das ToDo erledigt ist.
+- Per Sprache Punkte zu einem vorhandenen ToDo hinzufügen: „Zum Einkauf noch Milch“. Ein Wort reicht; passen zwei ToDos, fragt HomePilot nach.
+- Rückfragen (welches ToDo, FRITZ!Box-Neustart) liest HomePilot vor und hört danach von selbst zu – einfach antworten.
+- Licht per Sprache: Lampen gehen mit der eingestellten „Helligkeit beim Einschalten“ an. „Dunkler“/„heller“ ändern in vernünftigen Schritten und gehen nie unter 10 %.
+- Die „Helligkeit beim Einschalten“ gilt jetzt auf allen Handys gleich.
+- „Das habe ich nicht verstanden“ wird jetzt vorgelesen. Mehr Wörter fürs Wetter, z. B. „Wird es morgen regnen?“.
+- Für Admins: Liste „Nicht verstanden“ auf der Seite Sprachbefehle, zum Teilen und Leeren.
+- Die Einträge unter „Mehr“ lassen sich per Gedrückthalten und Ziehen sortieren.
+
 ## 1.49.0 – 10.12.2026
 - Neue Seite „Sprachbefehle“ unter „Mehr“: Erklärung und alle Befehle mit Beispielen. „Hilfe“ per Sprache öffnet sie.
 - ToDos per Sprache: Uhrzeit geht jetzt auch ohne „um“, z. B. „morgen 18 Uhr“ oder „18:30“.
