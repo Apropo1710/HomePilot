@@ -61,7 +61,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 ### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
 
-- (leer – Punkte vom 10.12.2026 nachmittags mit 1.50.0 umgesetzt)
+- Sprachsteuerung, Saugroboter (Nutzer 10.12.2026): (1) Art der Reinigung aus dem Satz übernehmen statt der aktuellen Einstellung: „saugen“ = nur saugen, „wischen/putzen“ = nur wischen, „saugen und wischen“ = beides, „saugen vor wischen“/„erst saugen, dann wischen“ = Saugen vor Wischen – mit denselben Wegen wie die Raumreinigung in HomePilot (die kann alle Varianten; X20+ über `control.cleanRooms`, EVE Plus über seine Raum-/Zonenreinigung). (2) Roboter automatisch wählen: der Roboter, dessen Raumliste den genannten Raum enthält; kennen beide den Raum → Rückfrage („X20 oder EVE?“, ohne Tippen beantwortbar); ein genannter Roboter hat Vorrang. (3) Stockwerke: „unten“/„Erdgeschoss“ = X20+, „oben“/„Obergeschoss“ = EVE Plus. „Oben saugen“ startet den EVE (ganzes Stockwerk), „Unten wischen“ den X20+; „Oben Bad wischen“ = Raum auf diesem Stockwerk. Neue Befehle in „Sprachbefehle“ ergänzen.
 
 ## 4. Funktionsumfang
 
