@@ -53,7 +53,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 14. 1.39.0 am Gerät prüfen (mit Roidmi-Adapter 0.1.92): Knopf „Starten“ für die Selbstreinigung der Station in der X20+-Wartungskarte (Bestätigung mit Schritten, nur in der Station, Rückmeldung grün bei Status 30) und „Letzte: …“. Der Befehl selbst ist im Adapter am Gerät bestätigt (05.12.2026), der Weg über die App nicht.
 15. 1.40.0: Update-Kachel unten, Sprung aus dem Update-Hinweis und Vorschaubild-Zoom am 06.12.2026 am Gerät bestätigt. Kammertemperatur beim A1 Mini ausgeblendet am 06.12.2026 bestätigt (Adapter-PR #34). Offen: kein „Auf MakerWorld suchen“ bei eigenen Modellen. Vorschaubild am H2C am 06.12.2026 bestätigt (Adapter-PR #36).
 16. 1.42.0 am Gerät prüfen: FRITZ!Box-Kachel und -Seite (Anrufliste, Hervorhebung neuer verpasster Anrufe, Neustart), Energie-Ansicht „Verbraucht gerade Strom“, Update-Schalter in der Update-Kachel.
-17. 1.43.0 am Gerät prüfen: Push-Einstellungen, Hintergrunddienst (dauerhafte Anzeige, Start nach Neustart), Nachricht „Auch zu Hause“, Wasseralarm bei geschlossener App, neue Icons (Statusleiste/Nachricht je Hersteller). Version des device-reminder-Adapters beim Nutzer ist unbekannt; erwartet wird `device-reminder.0.<Gerät>.last operations` (JSON mit `end` „TT.MM.JJJJ hh:mm:ss“).
+17. 1.43.0 am Gerät prüfen: Push-Einstellungen, dauerhafte Anzeige des Hintergrunddienstes, Wasseralarm bei geschlossener App, neue Icons (Statusleiste/Nachricht je Hersteller). Version des device-reminder-Adapters beim Nutzer ist unbekannt; erwartet wird `device-reminder.0.<Gerät>.last operations` (JSON mit `end` „TT.MM.JJJJ hh:mm:ss“).
 
 18. 1.47.0/1.48.0 am Gerät prüfen: Menüpunkt „Mehr“ für alle, Heizung nur für freigegebene Konten, Fernbedienung in beiden Ansichten (Tasten, Display-Liste, „Alle Geräte und Befehle“). Heizung bestätigt (Nutzer 10.12.2026): Skript `tekmar-tav.js` läuft, Betriebsart und Komfortstufe kommen in beide Richtungen zwischen Portal und App an.
 
@@ -190,7 +190,7 @@ Arbeitsweise:
 
 ## 8. Verlauf (kompakt)
 
-- **10.12.2026 – Gerätetest:** Sammelnachricht beim Heimkommen am Gerät bestätigt (Nutzer: kam sofort, als das Heim-WLAN im Auto erreichbar war; „Bambu Mini und Waschmaschine sind fertig“, ein Eintrag für mehrere Geräte).
+- **10.12.2026 – Gerätetest:** Start des Hintergrunddienstes nach Handy-Neustart und „Auch zu Hause“ bestätigt; Sammelnachricht beim Heimkommen am Gerät bestätigt (Nutzer: kam sofort, als das Heim-WLAN im Auto erreichbar war; „Bambu Mini und Waschmaschine sind fertig“, ein Eintrag für mehrere Geräte).
 
 - **10.12.2026 – 1.51.0:** Saugroboter per Sprache: Stockwerke (unten X20+, oben EVE Plus), Roboterwahl über den Raum mit Rückfrage, Reinigungsart aus dem Satz. Nur CI, nicht am Gerät bestätigt.
 
