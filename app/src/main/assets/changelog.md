@@ -2,6 +2,11 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.51.0 – 10.12.2026
+- Saugroboter per Sprache: „unten“ ist der X20+, „oben“ der EVE Plus („Oben saugen“, „Unten wischen“).
+- Die Reinigungsart kommt aus dem Satz: saugen, wischen/putzen, saugen und wischen, „erst saugen, dann wischen“. Der EVE Plus kann nur saugen oder wischen.
+- Bei einem Raum („Küche saugen“) nimmt HomePilot den Roboter, der den Raum kennt. Kennen ihn beide, fragt HomePilot nach – einfach „oben“ oder „unten“ antworten.
+
 ## 1.50.0 – 10.12.2026
 - ToDos können jetzt Punkte haben (z. B. Einkaufen: Milch, Butter). Abhaken direkt auf der Kachel; sind alle Punkte erledigt, fragt HomePilot, ob das ToDo erledigt ist.
 - Per Sprache Punkte zu einem vorhandenen ToDo hinzufügen: „Zum Einkauf noch Milch“. Ein Wort reicht; passen zwei ToDos, fragt HomePilot nach.

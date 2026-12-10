@@ -7272,8 +7272,10 @@ private val VOICE_HELP = listOf(
     VoiceHelpSection("Fragen", Icons.Default.QuestionAnswer, "Die Antwort wird vorgelesen.",
         listOf("Wie lange druckt der X1C noch?", "Druckt gerade ein Drucker?", "Welche Lichter sind an?", "Ist der Brunnen an?", "Wie viel Strom gerade?",
             "Verpasste Anrufe?", "Wetter morgen?", "Wird es morgen regnen?", "Wie wird das Wetter am Samstag?", "Was läuft im Fernsehen?", "Status X20", "Ist irgendwo Wasser?", "Ist das Gästewlan an?")),
-    VoiceHelpSection("Saugroboter", Icons.Default.CleaningServices, "Räume wie in der Xiaomi-App. Ohne Namen ist der X20+ gemeint.",
-        listOf("X20 starten", "X20 Pause", "X20 zur Station", "Küche saugen", "Küche und Flur putzen", "EVE starten", "EVE laden")),
+    VoiceHelpSection("Saugroboter", Icons.Default.CleaningServices,
+        "Unten = X20+, oben = EVE Plus. Bei einem Raum nimmt HomePilot den Roboter, der ihn kennt; kennen ihn beide oder fehlt der Raum, fragt HomePilot nach. Reinigungsart aus dem Satz: saugen, wischen/putzen, saugen und wischen, saugen vor wischen (EVE Plus nur saugen oder wischen). Ohne Art gilt die Einstellung am Roboter.",
+        listOf("Oben saugen", "Unten wischen", "Küche saugen", "Wohnzimmer saugen und wischen", "Küche und Flur erst saugen, dann wischen", "Oben Bad wischen",
+            "X20 zur Station", "EVE Pause", "Roboter weiter", "Status X20")),
     VoiceHelpSection("Fernbedienung", Icons.Default.SettingsRemote, "Aktivitäten mit ihrem Namen aus der Sofabaton-App.",
         listOf("Fernsehen starten", "FireTV starten", "Lauter", "3 mal leiser", "Stumm", "Pause", "Alles aus")),
     VoiceHelpSection("FRITZ!Box", Icons.Default.Router, "Vor dem Neustart kommt eine Sicherheitsfrage – „Ja“ oder „Nein“ sagen oder tippen.",
@@ -7685,50 +7687,130 @@ private suspend fun voiceFritz(cmd: String, env: VoiceEnv): VoiceReply? {
 }
 
 // --- Saugroboter ---
+/** Reinigungsart aus dem Satz (seit 1.51.0); Werte wie `x20Plus.control.cleaningMode`. */
+private enum class VoiceCleanMode(val x20: Int, val label: String) {
+    BOTH(0, "Saugen und Wischen"), MOP(1, "Wischen"), VACUUM(2, "Saugen"), VACUUM_THEN_MOP(3, "Saugen vor Wischen")
+}
+
+private fun voiceCleanMode(cmd: String): VoiceCleanMode? {
+    // „Sauger“/„Saugroboter“/„Wischroboter“ sind Gerätenamen, keine Reinigungsart.
+    val nouns = setOf("sauger", "saugroboter", "wischroboter", "staubsauger")
+    val words = voiceWords(cmd).filter { it !in nouns }
+    val vac = words.any { it.startsWith("saug") }
+    val mop = words.any { w -> listOf("wisch", "putz", "mopp", "nass").any { w.startsWith(it) } }
+    return when {
+        vac && mop && (voiceHas(cmd, "vor", "erst", "zuerst", "dann", "danach", "anschließend")) -> VoiceCleanMode.VACUUM_THEN_MOP
+        vac && mop -> VoiceCleanMode.BOTH
+        vac -> VoiceCleanMode.VACUUM
+        mop -> VoiceCleanMode.MOP
+        else -> null
+    }
+}
+
+private enum class VoiceRobot(val label: String) { X20("X20+ (unten)"), EVE("EVE Plus (oben)") }
+
 private suspend fun voiceRobot(cmd: String, env: VoiceEnv, question: Boolean): VoiceReply? {
     val x20 = "roidmi.0.x20Plus."
     val eve = "roidmi.0.evePlus."
-    val mentionsEve = voiceHas(cmd, "roidmi", "eve")
-    val mentionsRobot = mentionsEve || voiceHas(cmd, "x20", "saugroboter", "staubsauger", "sauger", "roboter", "xiaomi")
-    val cleanVerb = voiceHasPrefix(cmd, "saug", "wisch", "putz", "reinig")
-    // Raumreinigung mit dem X20+: „Küche saugen“
-    if (!mentionsEve && cleanVerb && !question) {
-        val roomsRaw = env.text(x20 + "rooms.roomsJson")
-        val rooms = runCatching {
-            val json = org.json.JSONArray(roomsRaw ?: "[]")
-            (0 until json.length()).mapNotNull { i -> json.optJSONObject(i)?.let { o -> o.optInt("segmentId", -1).takeIf { it > 0 }?.let { it to o.optString("name").trim() } } }.filter { it.second.isNotBlank() }
-        }.getOrDefault(emptyList())
-        val picked = rooms.filter { voiceNameScore(cmd, it.second) > 0 }
-        if (picked.isNotEmpty()) {
-            val suction = env.num(x20 + "status.suction")?.toInt() ?: 1
-            val water = env.num(x20 + "status.mopMode")?.toInt() ?: 2
-            val payload = org.json.JSONObject().put("rooms", org.json.JSONArray().apply {
-                picked.forEach { (id, _) -> put(org.json.JSONObject().put("segmentId", id).put("repeat", 1).put("suction", suction).put("water", water)) }
-            }).toString()
-            val names = voiceListText(picked.map { it.second })
-            return if (env.setText(x20 + "control.cleanRooms", payload)) VoiceReply("X20+ reinigt $names") else VoiceReply("Raumreinigung konnte nicht gestartet werden.", ok = false)
-        }
-        if (!mentionsRobot) return null
-    }
-    if (!mentionsRobot) return null
-    val prefix = if (mentionsEve) eve else x20
-    val name = if (mentionsEve) "EVE Plus" else "X20+"
-    if (question || voiceHasPrefix(cmd, "status", "akku", "wasser")) {
+    // Stockwerke (seit 1.51.0): unten = X20+, oben = EVE Plus.
+    val up = voiceHas(cmd, "oben", "obergeschoss", "og", "dachgeschoss")
+    val down = voiceHas(cmd, "unten", "erdgeschoss", "eg")
+    val namedEve = voiceHas(cmd, "roidmi", "eve") || up
+    val namedX20 = voiceHas(cmd, "x20", "xiaomi") || down
+    val named: VoiceRobot? = when { namedEve && !namedX20 -> VoiceRobot.EVE; namedX20 && !namedEve -> VoiceRobot.X20; else -> null }
+    val genericRobot = voiceHas(cmd, "saugroboter", "staubsauger", "sauger", "roboter", "wischroboter")
+    val mode = voiceCleanMode(cmd)
+    val cleanVerb = mode != null || voiceHasPrefix(cmd, "reinig")
+    if (named == null && !genericRobot && !cleanVerb) return null
+
+    // Status und einfache Befehle
+    if (question || voiceHasPrefix(cmd, "status", "akku")) {
+        if (named == null && !genericRobot) return null
+        val robot = named ?: VoiceRobot.X20
+        val prefix = if (robot == VoiceRobot.EVE) eve else x20
         val battery = env.num(prefix + "status.battery")
-        if (mentionsEve) return VoiceReply("$name: Akku ${battery?.let { voiceFmt(it) + " %" } ?: "unbekannt"}.", speak = true)
-        val status = env.text(prefix + "status.statusText") ?: x20PlusStatusLabel(env.num(prefix + "status.vacuumState")?.toInt())
-        val water = env.num(prefix + "water.percent")
-        val parts = listOfNotNull(status, battery?.let { "Akku ${voiceFmt(it)} %" }, water?.let { "Frischwasser ${voiceFmt(it)} %" })
-        return VoiceReply("$name: ${parts.joinToString(", ")}.", speak = true)
+        if (robot == VoiceRobot.EVE) {
+            val status = env.text(eve + "status.stateText")
+            return VoiceReply("EVE Plus: " + listOfNotNull(status, battery?.let { "Akku ${voiceFmt(it)} %" }).joinToString(", ").ifBlank { "keine Daten" } + ".", speak = true)
+        }
+        val status = env.text(x20 + "status.statusText") ?: x20PlusStatusLabel(env.num(x20 + "status.vacuumState")?.toInt())
+        val water = env.num(x20 + "water.percent")
+        return VoiceReply("X20+: ${listOfNotNull(status, battery?.let { "Akku ${voiceFmt(it)} %" }, water?.let { "Frischwasser ${voiceFmt(it)} %" }).joinToString(", ")}.", speak = true)
     }
-    val action = when {
+    val simple = when {
         voiceHas(cmd, "pause", "pausieren", "anhalten", "stopp", "stop", "stoppen") -> "pause"
-        voiceHasPrefix(cmd, "station", "zurück", "laden", "basis", "heim") || voiceHas(cmd, "nach hause") -> if (mentionsEve) "dock" else "returnToDock"
-        voiceHasPrefix(cmd, "start", "los", "saug", "putz", "reinig", "fortsetzen", "weiter") -> "start"
-        else -> return null
+        voiceHasPrefix(cmd, "station", "zurück", "laden", "basis", "heim") || voiceHas(cmd, "nach hause") -> "dock"
+        voiceHasPrefix(cmd, "fortsetzen", "weiter") -> "resume"
+        else -> null
     }
-    val label = mapOf("pause" to "pausiert", "dock" to "fährt zur Station", "returnToDock" to "fährt zur Station", "start" to "startet")[action]
-    return if (env.setBool(prefix + "control.$action")) VoiceReply("$name $label") else VoiceReply("$name: Befehl fehlgeschlagen.", ok = false)
+    if (simple != null) {
+        if (named == null && !genericRobot) return null
+        val robot = named ?: VoiceRobot.X20
+        val id = when { robot == VoiceRobot.EVE -> eve + "control." + simple; simple == "dock" -> x20 + "control.returnToDock"; simple == "resume" -> x20 + "control.start"; else -> x20 + "control.pause" }
+        val label = mapOf("pause" to "pausiert", "dock" to "fährt zur Station", "resume" to "macht weiter")[simple]
+        return if (env.setBool(id)) VoiceReply("${robot.label} $label") else VoiceReply("${robot.label}: Befehl fehlgeschlagen.", ok = false)
+    }
+
+    // Reinigung: Räume beider Roboter lesen
+    val x20Rooms = runCatching {
+        val json = org.json.JSONArray(env.text(x20 + "rooms.roomsJson") ?: "[]")
+        (0 until json.length()).mapNotNull { i -> json.optJSONObject(i)?.let { o -> o.optInt("segmentId", -1).takeIf { it > 0 }?.let { it to o.optString("name").trim() } } }.filter { it.second.isNotBlank() }
+    }.getOrDefault(emptyList())
+    val eveRooms = runCatching {
+        val json = org.json.JSONArray(env.text(eve + "map.roomsJson") ?: "[]")
+        (0 until json.length()).mapNotNull { i -> json.optJSONObject(i)?.let { o -> o.optInt("id", -1).takeIf { it > 0 }?.let { it to o.optString("name").trim() } } }.filter { it.second.isNotBlank() }
+    }.getOrDefault(emptyList())
+    val x20Picked = x20Rooms.filter { voiceNameScore(cmd, it.second) > 0 }
+    val evePicked = eveRooms.filter { voiceNameScore(cmd, it.second) > 0 }
+
+    suspend fun clean(robot: VoiceRobot): VoiceReply {
+        val rooms = if (robot == VoiceRobot.EVE) evePicked else x20Picked
+        val where = if (rooms.isEmpty()) "ganzes Stockwerk" else voiceListText(rooms.map { it.second })
+        if (robot == VoiceRobot.X20) {
+            // Reinigungsart vorher setzen; der Adapter übernimmt sie auch bei der Raumreinigung.
+            if (mode != null) { env.setNum(x20 + "control.cleaningMode", mode.x20.toDouble()); delay(400) }
+            val ok = if (rooms.isEmpty()) env.setBool(x20 + "control.start") else {
+                val suction = env.num(x20 + "status.suction")?.toInt() ?: 1
+                val water = env.num(x20 + "status.mopMode")?.toInt() ?: 2
+                val payload = org.json.JSONObject().put("rooms", org.json.JSONArray().apply {
+                    rooms.forEach { (id, _) -> put(org.json.JSONObject().put("segmentId", id).put("repeat", 1).put("suction", suction).put("water", water)) }
+                }).toString()
+                env.setText(x20 + "control.cleanRooms", payload)
+            }
+            return if (ok) VoiceReply("${robot.label}: $where" + (mode?.let { " – ${it.label}" } ?: "")) else VoiceReply("X20+: Reinigung konnte nicht gestartet werden.", ok = false)
+        }
+        // EVE Plus kennt nur Saugen oder Wischen.
+        if (mode == VoiceCleanMode.BOTH || mode == VoiceCleanMode.VACUUM_THEN_MOP)
+            return VoiceReply("Der EVE Plus kann nur saugen oder wischen, nicht beides in einem Durchgang.", ok = false, speak = true)
+        if (mode != null) { env.setNum(eve + "status.sweepType", if (mode == VoiceCleanMode.MOP) 1.0 else 0.0); delay(400) }
+        val ok = if (rooms.isEmpty()) env.setBool(eve + "control.start") else {
+            val mapId = env.num(eve + "map.mapId")?.toInt()?.takeIf { it > 0 } ?: return VoiceReply("EVE Plus: keine Raumkarte importiert.", ok = false)
+            env.setText(eve + "control.cleanRooms", org.json.JSONObject().put("mapId", mapId).put("roomIds", org.json.JSONArray(rooms.map { it.first }.sorted())).toString())
+        }
+        return if (ok) VoiceReply("${robot.label}: $where" + (mode?.let { " – ${it.label}" } ?: "")) else VoiceReply("EVE Plus: Reinigung konnte nicht gestartet werden.", ok = false)
+    }
+
+    val start = cleanVerb || voiceHasPrefix(cmd, "start", "los")
+    if (!start || question) return null
+    if (named != null) return clean(named)
+    // Roboter automatisch: wer den Raum kennt.
+    val inX20 = x20Picked.isNotEmpty(); val inEve = evePicked.isNotEmpty()
+    return when {
+        inX20 && !inEve -> clean(VoiceRobot.X20)
+        inEve && !inX20 -> clean(VoiceRobot.EVE)
+        inX20 && inEve || genericRobot || cleanVerb -> {
+            val what = if (inX20) voiceListText(x20Picked.map { it.second }) else "das ganze Stockwerk"
+            VoiceReply("Welcher Roboter für $what – unten (X20) oder oben (EVE)?", speak = true, followUp = { answers ->
+                val a = answers.map { voiceNorm(it) }
+                when {
+                    a.any { voiceHas(it, "unten", "x20", "xiaomi", "erdgeschoss", "erste", "ersten") } -> clean(VoiceRobot.X20)
+                    a.any { voiceHas(it, "oben", "eve", "roidmi", "obergeschoss", "zweite", "zweiten") } -> clean(VoiceRobot.EVE)
+                    else -> VoiceReply("Nicht verstanden – kein Roboter gestartet.", ok = false, speak = true)
+                }
+            })
+        }
+        else -> null
+    }
 }
 
 // --- Fernbedienung (Sofabaton) ---
