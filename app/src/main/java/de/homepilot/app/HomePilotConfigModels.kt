@@ -26,7 +26,9 @@ internal data class HomePilotSharedConfig(
     val importedDevices: Set<String> = emptySet(),
     /** Gäste-WLAN der FRITZ!Box für den QR-Code (seit 1.45.1, nur Admins ändern; optional). */
     val guestWifiSsid: String = "",
-    val guestWifiPassword: String = ""
+    val guestWifiPassword: String = "",
+    /** Konten, die den Menüpunkt „Mehr“ sehen (seit 1.47.0); null = nie eingestellt, dann nur Admins. */
+    val moreMenuUsers: Set<String>? = null
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("schemaVersion", schemaVersion)
@@ -41,6 +43,7 @@ internal data class HomePilotSharedConfig(
         put("importedDevices", JSONArray(importedDevices.sorted()))
         put("guestWifiSsid", guestWifiSsid)
         put("guestWifiPassword", guestWifiPassword)
+        moreMenuUsers?.let { put("moreMenuUsers", JSONArray(it.sorted())) }
     }
 
     companion object {
@@ -90,7 +93,10 @@ internal data class HomePilotSharedConfig(
                     (0 until arr.length()).mapNotNull { arr.optString(it).takeIf(String::isNotBlank) }.toSet()
                 } ?: emptySet(),
                 guestWifiSsid = json.optString("guestWifiSsid", ""),
-                guestWifiPassword = json.optString("guestWifiPassword", "")
+                guestWifiPassword = json.optString("guestWifiPassword", ""),
+                moreMenuUsers = json.optJSONArray("moreMenuUsers")?.let { arr ->
+                    (0 until arr.length()).mapNotNull { arr.optString(it).takeIf(String::isNotBlank) }.toSet()
+                }
             )
         }
 

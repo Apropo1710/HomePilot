@@ -2,6 +2,13 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.47.0 – 10.12.2026
+- Neuer Menüpunkt „Mehr“ unten (statt „Einstellungen“). Darin: Fernbedienung, Heizung und Einstellungen. Wer „Mehr“ sieht, legt ein Admin unter Einstellungen → „Menü „Mehr““ fest; am Anfang nur Admins. Alle anderen haben unten weiter „Einstellungen“.
+- Fernbedienung (Sofabaton): wahlweise als Bild der Fernbedienung mit echten Tasten oder als einfache Knöpfe. Oben im Display stehen die Aktivitäten und die Favoriten der laufenden Aktivität zum Durchscrollen. Alle übrigen Geräte und Befehle liegen unter „Alle Geräte und Befehle“, mit Suche.
+- Heizung: Betriebsart und Komfortstufe der Fußbodenheizung anzeigen und ändern.
+- 3D-Drucker: „Noch“ und „Fertig“ großgeschrieben, Schichtangabe mit „·“ abgetrennt.
+- Update-Kachel: Hinweistext unter dem Schalter entfernt.
+
 ## 1.46.1 – 08.12.2026
 - Tuya-Lichter wie der LED-Strip haben jetzt auch einen Helligkeitsschieber, wie bei Hue.
 

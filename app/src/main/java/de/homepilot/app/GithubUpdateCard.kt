@@ -130,7 +130,6 @@ internal fun GithubUpdateCard(appVersion: String) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("Beim App-Start nach Updates suchen", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                    Text("Nur dieses Handy. Diese Kachel zeigt neue Versionen trotzdem immer an.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                 }
                 Switch(checked = checkUpdatesOnStart, onCheckedChange = { value -> StartupUpdateSetting.set(context, value); checkUpdatesOnStart = value })
             }
