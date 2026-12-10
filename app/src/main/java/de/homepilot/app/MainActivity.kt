@@ -23,6 +23,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
@@ -7715,7 +7716,7 @@ private fun VoiceHost(env: VoiceEnv, bias: () -> List<String>, panel: Color, tex
         when (current) {
             is VoicePhase.Listening -> {
                 val pulse = androidx.compose.animation.core.rememberInfiniteTransition(label = "mic")
-                val scale by pulse.animateFloat(0.85f, 1.15f, androidx.compose.animation.core.infiniteRepeatable(tween(600), androidx.compose.animation.core.RepeatMode.Reverse), label = "micScale")
+                val scale by pulse.animateFloat(0.85f, 1.15f, androidx.compose.animation.core.infiniteRepeatable<Float>(tween(600), androidx.compose.animation.core.RepeatMode.Reverse), label = "micScale")
                 Box(Modifier.size(38.dp).graphicsLayer { scaleX = scale; scaleY = scale }.clip(CircleShape).background(Blue), contentAlignment = Alignment.Center) {
                     Icon(Icons.Default.Mic, contentDescription = null, tint = Color.White)
                 }
