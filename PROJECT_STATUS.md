@@ -62,7 +62,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 ### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
 
 - Fernbedienung, Display (Nutzer 10.12.2026): Scrollt man im Display der gezeichneten Fernbedienung bis ans Ende, darf nicht die ganze Seite weiterscrollen (Überlauf im Display abfangen, z. B. per `nestedScroll`).
-- Fernbedienung, Ansicht „Tasten“ (Nutzer 10.12.2026, Screenshot): Tasten fehlen ganz, solange keine Aktivität läuft („Alles aus“) – sie stehen nur bei laufender Aktivität. Gewünscht: alle oft benutzten Tasten immer sichtbar, am besten alle, die physisch auf der X1S sind. Der Adapter liefert bisher nur 19 `remote.*`-Tasten; welche physischen Tasten fehlen, mit dem Nutzer klären (ggf. Adapter erweitern).
+- Fernbedienung, Ansicht „Tasten“ (Nutzer 10.12.2026, Screenshot): Tasten fehlen ganz, solange keine Aktivität läuft („Alles aus“) – sie stehen nur bei laufender Aktivität. Gewünscht: alle oft benutzten Tasten immer sichtbar, am besten alle, die physisch auf der X1S sind. Der Adapter liefert bisher nur 19 `remote.*`-Tasten; Nutzer 10.12.2026: Power-Taste = `allOff`, muss in „Tasten“ immer als Taste dabei sein (bisher nur als Knopf „Alles aus“ bei laufender Aktivität). Die Pfeiltaste oben neben dem Scrollrad ist auf der X1S „im Display zurück“ (kein Hub-Befehl) – in der gezeichneten Fernbedienung als Zurück im Display abbilden (z. B. von „Favoriten“ zurück zu „Aktivitäten“). Weitere fehlende Tasten hat der Nutzer nicht genannt.
 
 ## 4. Funktionsumfang
 
