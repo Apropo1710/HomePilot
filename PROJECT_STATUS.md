@@ -61,7 +61,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 ### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
 
-- (leer – mit 1.52.0 umgesetzt)
+- Einstellungen (Nutzer 10.12.2026): „Geräte-Einstellungen“ (Geräte suchen, Licht-/Geräte-/Energie-/Raumseite) sind für jedes Konto sichtbar und bedienbar – nur für Admins anzeigen (`isAdmin`, wie FRITZ!Box/Heizung).
 
 ## 4. Funktionsumfang
 
