@@ -2,6 +2,12 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.54.0 – 10.12.2026
+- Einstellungen neu sortiert: „Mein Konto“, „App“ (gilt nur auf diesem Handy: Darstellung, Push-Nachrichten, Stimme, Energiesparen), „System“ (nur Admins, gilt für alle Handys) und „Über HomePilot“ mit Update und Changelog.
+- Die Heizungsfreigabe steht jetzt bei jeder Person unter System → „Benutzer & Rechte“. Die Stimme ist von „Sprachbefehle“ nach App → „Stimme“ umgezogen.
+- Diagnosetexte nur noch für Admins.
+- Dark Mode: graue Hinweistexte sind wieder lesbar. Schalter sind überall blau statt lila.
+
 ## 1.53.0 – 10.12.2026
 - Einstellungen: Geräte-Einstellungen, Wetter-Ort und die ioBroker-Serveradresse sehen nur noch Admins. Schriftgröße, eigenes Passwort, Push-Nachrichten und Stimme kann weiterhin jeder selbst einstellen.
 

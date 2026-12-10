@@ -26,6 +26,13 @@ internal fun Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
             enabled = enabled,
+            // Seit 1.54.0 feste HomePilot-Farben: im Dark Mode war der Knopf sonst lila (Nutzer will kein Lila).
+            colors = androidx.compose.material3.SwitchDefaults.colors(
+                checkedThumbColor = androidx.compose.ui.graphics.Color.White,
+                checkedTrackColor = androidx.compose.ui.graphics.Color(0xFF1769AA),
+                checkedBorderColor = androidx.compose.ui.graphics.Color(0xFF1769AA),
+                checkedIconColor = androidx.compose.ui.graphics.Color(0xFF1769AA)
+            ),
             modifier = Modifier.wrapContentSize(unbounded = true).scale(0.8f)
         )
     }

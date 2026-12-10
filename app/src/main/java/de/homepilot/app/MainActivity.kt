@@ -73,7 +73,9 @@ import kotlin.math.roundToInt
 
 internal val Blue = Color(0xFF1769AA)
 private val Green = Color(0xFF16845B)
-private val Muted = Color(0xFF263746)
+private val LightMuted = Color(0xFF263746)
+/** Grau für Hinweistexte – seit 1.54.0 passend zu hell/dunkel (vorher fest dunkel, im Dark Mode unlesbar). */
+private val Muted: Color @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
 private val LightBg = Color(0xFFF3F6FA)
 private val DarkBg = Color(0xFF101923)
 private val LightText = Color(0xFF172334)
@@ -1059,7 +1061,7 @@ private fun HomePilotApp() {
     var applyingRemoteProfile by remember { mutableStateOf(false) }
     val tileOrderPreferenceKeys = listOf(
         "homeCardOrder", "lightCardOrder", "deviceCardOrder", "roomMenuOrder",
-        "roomLampOrder", "roomSwitchOrder", "roomOtherOrder", "settingsSectionOrder",
+        "roomLampOrder", "roomSwitchOrder", "roomOtherOrder",
         "homeRoomCardOrder", "energyCardOrder", "bambuPrinterOrder",
         "movaDetailOrder", "x20DetailOrder", "eveDetailOrder", TodoStore.MANUAL_ORDER_KEY, "moreMenuOrder"
     )
@@ -1692,14 +1694,14 @@ private fun HomePilotApp() {
     val bg = if (dark) DarkBg else LightBg
     val panel = if (dark) Color(0xFF1B2734) else Color.White
     val text = if (dark) DarkText else LightText
-    val scheme = if (dark) darkColorScheme(primary = Color(0xFF78B9F3), secondary = Color(0xFF67D4A5), background = bg, surface = panel, onSurface = text, onBackground = text, surfaceVariant = Color(0xFF293747), onSurfaceVariant = Color(0xFFB2C1D0),
+    val scheme = if (dark) darkColorScheme(primary = Color(0xFF78B9F3), onPrimary = Color(0xFF0B2A44), secondary = Color(0xFF67D4A5), onSecondary = Color(0xFF0B2A44), background = bg, surface = panel, onSurface = text, onBackground = text, surfaceVariant = Color(0xFF293747), onSurfaceVariant = Color(0xFFB2C1D0),
         // Alle übrigen Material-Standardfarben (sonst Lila/Rosa) auf das HomePilot-Blau abgestimmt.
         primaryContainer = Color(0xFF1F4A6E), onPrimaryContainer = Color(0xFFD6E6F5),
         secondaryContainer = Color(0xFF1F4A6E), onSecondaryContainer = Color(0xFFD6E6F5),
         tertiary = Color(0xFF78B9F3), onTertiary = Color(0xFF0B2A44), tertiaryContainer = Color(0xFF1F4A6E), onTertiaryContainer = Color(0xFFD6E6F5),
         inversePrimary = Blue, surfaceTint = Color(0xFF78B9F3), outline = Color(0xFF52657A), outlineVariant = Color(0xFF34465A),
         surfaceBright = Color(0xFF2E3D4E), surfaceDim = Color(0xFF101923), surfaceContainerLowest = Color(0xFF0C141C), surfaceContainerLow = Color(0xFF16212C),
-        surfaceContainer = Color(0xFF1B2734), surfaceContainerHigh = Color(0xFF223040), surfaceContainerHighest = Color(0xFF293747)) else lightColorScheme(primary = Blue, secondary = Green, background = bg, surface = panel, onSurface = text, onBackground = text, surfaceVariant = Color(0xFFE6EDF5), onSurfaceVariant = Muted, outline = Color(0xFFCBD5E1),
+        surfaceContainer = Color(0xFF1B2734), surfaceContainerHigh = Color(0xFF223040), surfaceContainerHighest = Color(0xFF293747)) else lightColorScheme(primary = Blue, secondary = Green, background = bg, surface = panel, onSurface = text, onBackground = text, surfaceVariant = Color(0xFFE6EDF5), onSurfaceVariant = LightMuted, outline = Color(0xFFCBD5E1),
         // Alle übrigen Material-Standardfarben (sonst Lila/Rosa) auf das HomePilot-Blau abgestimmt.
         primaryContainer = Color(0xFFD6E6F5), onPrimaryContainer = Color(0xFF0B3A5E),
         secondaryContainer = Color(0xFFD6E6F5), onSecondaryContainer = Color(0xFF0B3A5E),
@@ -1710,7 +1712,8 @@ private fun HomePilotApp() {
 
     CompositionLocalProvider(
         LocalDensity provides androidx.compose.ui.unit.Density(LocalDensity.current.density, LocalDensity.current.fontScale * appFontScale),
-        LocalDiagnosticsEnabled provides showDiagnostics
+        // Seit 1.54.0 nur für Admins.
+        LocalDiagnosticsEnabled provides (showDiagnostics && homePilotAccount?.role == HomePilotAccount.ADMIN)
     ) {
     MaterialTheme(colorScheme = scheme) {
     HomePilotDialogHost {
@@ -1836,7 +1839,7 @@ private fun HomePilotApp() {
                         Tab.MOVA -> MovaDetailScreen(serverUrl, connected, ioClient, panel, text) { selectedTab = Tab.HOME }
                         Tab.ROIDMI -> RoidmiDetailScreen(serverUrl, connected, ioClient, panel, text) { selectedTab = Tab.HOME }
                         Tab.X20PLUS -> X20PlusDetailScreen(serverUrl, connected, ioClient, panel, text) { selectedTab = Tab.HOME }
-                        Tab.BAMBU -> BambuScreen(serverUrl, connected, ioClient, panel, text, showDiagnostics)
+                        Tab.BAMBU -> BambuScreen(serverUrl, connected, ioClient, panel, text, showDiagnostics && homePilotAccount?.role == HomePilotAccount.ADMIN)
                         Tab.TODO -> TodoScreen(panel, text)
                         Tab.FRITZBOX -> FritzBoxScreen(serverUrl, connected, ioClient, panel, text, guestWifiSsid, guestWifiPassword) { selectedTab = Tab.HOME }
                         Tab.LIGHTS -> LightsScreen(lights, rooms, panel, text, connected, selectedRoom, onSelectRoom = { selectedRoom = it },
@@ -1917,8 +1920,7 @@ private fun HomePilotApp() {
                         Tab.DEVICE_HEALTH -> DeviceHealthScreen(devices + lights, connected, connectionStatus, floodBattery, floodBatteryKnown, panel, text)
                         Tab.MORE -> MoreScreen(serverUrl, connected, ioClient, panel, text, heatingAllowed, onTab = { navigateTo(it) })
                         Tab.MEDIA -> SofabatonScreen(serverUrl, connected, ioClient, panel, text)
-                        Tab.VOICE_HELP -> VoiceHelpScreen(panel, text, heatingAllowed, ioClient, connected, homePilotAccount?.role == HomePilotAccount.ADMIN,
-                            rooms.filter { it != "Nicht zugeordnet" }, voiceDefaultRoom) { persistVoiceDefaultRoom(it) }
+                        Tab.VOICE_HELP -> VoiceHelpScreen(panel, text, heatingAllowed, ioClient, connected, homePilotAccount?.role == HomePilotAccount.ADMIN, voiceDefaultRoom)
                         Tab.HEATING -> if (heatingAllowed) HeatingScreen(serverUrl, connected, ioClient, panel, text) else Text("Die Heizung ist für dieses Konto nicht freigegeben.", color = text)
                         Tab.ROOMS -> RoomsScreen(rooms, devices, lights, panel, text, connected = connected,
                             onToggle = { item, value ->
@@ -1958,7 +1960,7 @@ private fun HomePilotApp() {
                             status = connectionStatus, connected = connected,
                             onConnect = { connectToIoBroker(manualDeviceSearch = false) },
                             onSearchDevices = { if (connected) connectToIoBroker(manualDeviceSearch = true) else { connectionStatus = "Bitte zuerst die ioBroker-Verbindung herstellen."; showConnectionAlert = true } },
-                            onOpenLights = { navigateTo(Tab.LIGHTS) }, onOpenDevices = { navigateTo(Tab.DEVICES) }, onOpenEnergy = { navigateTo(Tab.ENERGY) }, onOpenRooms = { navigateTo(Tab.ROOMS) }, rooms = rooms, onChooseRoom = { room -> selectedRoom = room; navigateTo(Tab.ROOMS) }, onOpenHealth = { navigateTo(Tab.DEVICE_HEALTH) }, onShowHidden = { showHiddenDevices = true }, onBatterySettings = { openBatterySettings(context) }, guestWifiSsid = guestWifiSsid, guestWifiPassword = guestWifiPassword, onGuestWifi = { ssid, pwd -> persistGuestWifi(ssid, pwd) }, heatingUsers = heatingUsers, onHeatingUsers = { persistHeatingUsers(it) }, homePilotAccount = homePilotAccount, homePilotAccounts = homePilotRegistry?.accounts ?: emptyList(), onHomePilotSwitch = { userProfileLoaded = false; userProfileRevision = 0L; prefs.edit().remove("homePilotRememberedUsername").apply(); homePilotAuthenticated = false; homePilotAccount = null; homePilotPassword = ""; homePilotUsername = ""; connectionStatus = "Bitte mit deinem HomePilot-Konto anmelden." }, onAddHomePilotAccount = { uname, display, pwd, role -> val reg = homePilotRegistry; val actor = homePilotAccount; if (reg != null && actor != null) try { val next = reg.addAccount(actor, uname, display, pwd.toCharArray(), role); saveHomePilotRegistry(reg.revision, next) { ok, err -> connectionStatus = if (ok) "HomePilot-Benutzer angelegt." else "Fehler: $err" } } catch (e: Exception) { connectionStatus = e.message ?: "Benutzer konnte nicht angelegt werden." } }, onResetHomePilotPassword = { uname, pwd -> val reg = homePilotRegistry; val actor = homePilotAccount; if (reg != null && actor != null) try { val next = reg.resetPassword(actor, uname, pwd.toCharArray()); saveHomePilotRegistry(reg.revision, next) { ok, err -> connectionStatus = if (ok) "Passwort zurückgesetzt." else "Fehler: $err" } } catch (e: Exception) { connectionStatus = e.message ?: "Passwort konnte nicht geändert werden." } }, onDeleteHomePilotAccount = { uname -> val reg = homePilotRegistry; val actor = homePilotAccount; if (reg != null && actor != null) try { val next = reg.deleteAccount(actor, uname); saveHomePilotRegistry(reg.revision, next) { ok, err -> connectionStatus = if (ok) "Benutzer gelöscht." else "Fehler: $err" } } catch (e: Exception) { connectionStatus = e.message ?: "Benutzer konnte nicht gelöscht werden." } })
+                            onOpenLights = { navigateTo(Tab.LIGHTS) }, onOpenDevices = { navigateTo(Tab.DEVICES) }, onOpenEnergy = { navigateTo(Tab.ENERGY) }, onOpenRooms = { navigateTo(Tab.ROOMS) }, rooms = rooms, onChooseRoom = { room -> selectedRoom = room; navigateTo(Tab.ROOMS) }, onOpenHealth = { navigateTo(Tab.DEVICE_HEALTH) }, onShowHidden = { showHiddenDevices = true }, onBatterySettings = { openBatterySettings(context) }, guestWifiSsid = guestWifiSsid, guestWifiPassword = guestWifiPassword, onGuestWifi = { ssid, pwd -> persistGuestWifi(ssid, pwd) }, heatingUsers = heatingUsers, onHeatingUsers = { persistHeatingUsers(it) }, voiceDefaultRoom = voiceDefaultRoom, onVoiceDefaultRoom = { persistVoiceDefaultRoom(it) }, homePilotAccount = homePilotAccount, homePilotAccounts = homePilotRegistry?.accounts ?: emptyList(), onHomePilotSwitch = { userProfileLoaded = false; userProfileRevision = 0L; prefs.edit().remove("homePilotRememberedUsername").apply(); homePilotAuthenticated = false; homePilotAccount = null; homePilotPassword = ""; homePilotUsername = ""; connectionStatus = "Bitte mit deinem HomePilot-Konto anmelden." }, onAddHomePilotAccount = { uname, display, pwd, role -> val reg = homePilotRegistry; val actor = homePilotAccount; if (reg != null && actor != null) try { val next = reg.addAccount(actor, uname, display, pwd.toCharArray(), role); saveHomePilotRegistry(reg.revision, next) { ok, err -> connectionStatus = if (ok) "HomePilot-Benutzer angelegt." else "Fehler: $err" } } catch (e: Exception) { connectionStatus = e.message ?: "Benutzer konnte nicht angelegt werden." } }, onResetHomePilotPassword = { uname, pwd -> val reg = homePilotRegistry; val actor = homePilotAccount; if (reg != null && actor != null) try { val next = reg.resetPassword(actor, uname, pwd.toCharArray()); saveHomePilotRegistry(reg.revision, next) { ok, err -> connectionStatus = if (ok) "Passwort zurückgesetzt." else "Fehler: $err" } } catch (e: Exception) { connectionStatus = e.message ?: "Passwort konnte nicht geändert werden." } }, onDeleteHomePilotAccount = { uname -> val reg = homePilotRegistry; val actor = homePilotAccount; if (reg != null && actor != null) try { val next = reg.deleteAccount(actor, uname); saveHomePilotRegistry(reg.revision, next) { ok, err -> connectionStatus = if (ok) "Benutzer gelöscht." else "Fehler: $err" } } catch (e: Exception) { connectionStatus = e.message ?: "Benutzer konnte nicht gelöscht werden." } })
                     }
                     }
                     }
@@ -5465,6 +5467,7 @@ private fun SettingsScreen(dark: Boolean, onDark: (Boolean) -> Unit, panel: Colo
     onBatterySettings: () -> Unit,
     guestWifiSsid: String, guestWifiPassword: String, onGuestWifi: (String, String) -> Unit,
     heatingUsers: Set<String>?, onHeatingUsers: (Set<String>) -> Unit,
+    voiceDefaultRoom: String, onVoiceDefaultRoom: (String) -> Unit,
     rooms: List<String>, onChooseRoom: (String) -> Unit,
     homePilotAccount: HomePilotAccount?, homePilotAccounts: List<HomePilotAccount>, onHomePilotSwitch: () -> Unit, onAddHomePilotAccount: (String, String, String, String) -> Unit, onResetHomePilotPassword: (String, String) -> Unit, onDeleteHomePilotAccount: (String) -> Unit,
     expandedSetting: String?, onExpandedSettingChange: (String?) -> Unit,
@@ -5478,18 +5481,7 @@ private fun SettingsScreen(dark: Boolean, onDark: (Boolean) -> Unit, panel: Colo
     }
 
     val context = LocalContext.current
-    val settingsSectionIds = listOf("devices", "reminders", "users", "pairing", "app", "weather", "fritzbox", "heating")
     val isAdmin = homePilotAccount?.role == HomePilotAccount.ADMIN
-    val settingsSectionOrder = remember {
-        mutableStateListOf<String>().apply {
-            val saved = context.getSharedPreferences("homepilot", Context.MODE_PRIVATE)
-                .getString("settingsSectionOrder", null)
-            val stored = saved?.split("|")?.filter { it in settingsSectionIds }.orEmpty()
-            addAll(stored + (settingsSectionIds - stored.toSet()))
-        }
-    }
-    var draggingSettingsSection by remember { mutableStateOf<String?>(null) }
-    var settingsDragOffset by remember { mutableFloatStateOf(0f) }
     var showOwnPasswordDialog by remember { mutableStateOf(false) }
     var ownHomePilotPassword by remember { mutableStateOf("") }
     var showOwnPassword by remember { mutableStateOf(false) }
@@ -5523,40 +5515,43 @@ private fun SettingsScreen(dark: Boolean, onDark: (Boolean) -> Unit, panel: Colo
         Button(onClick=onOpenHealth,modifier=Modifier.fillMaxWidth()) { Icon(Icons.Default.HealthAndSafety,null); Spacer(Modifier.width(8.dp)); Text("Problemübersicht öffnen") }
     }
             }
-            "users" -> {
-    SettingsMenuSection(panel,text,"Benutzereinstellungen","Eigene Kontoeinstellungen und Benutzerverwaltung",Icons.Default.ManageAccounts,expandedSetting=="Benutzereinstellungen",{toggle("Benutzereinstellungen")}) {
-        Text("Eigene Kontoeinstellungen",color=text,fontWeight=FontWeight.Bold,fontSize=14.sp)
-        Text(homePilotAccount?.let { "${it.displayName} · ${if(it.role==HomePilotAccount.ADMIN) "Administrator" else "Benutzer"}" } ?: "Nicht angemeldet",color=Muted,fontSize=12.sp)
-        Text("Konten werden auf diesem Smartphone gespeichert und mit ioBroker und gekoppelten Smartphones abgeglichen.",color=Muted,fontSize=12.sp)
+            "account" -> {
+    SettingsMenuSection(panel,text,"Mein Konto",homePilotAccount?.let { "${it.displayName} · ${if(it.role==HomePilotAccount.ADMIN) "Administrator" else "Benutzer"}" } ?: "Nicht angemeldet",Icons.Default.AccountCircle,expandedSetting=="Mein Konto",{toggle("Mein Konto")}) {
         TextButton(onClick={ownHomePilotPassword="";showOwnPassword=false;showOwnPasswordDialog=true},modifier=Modifier.fillMaxWidth()) { Text("Eigenes Passwort ändern") }
         TextButton(onClick=onHomePilotSwitch,modifier=Modifier.fillMaxWidth()) { Text("HomePilot-Benutzer wechseln") }
-        if(homePilotAccount?.role==HomePilotAccount.ADMIN) {
-            Divider()
-            Text("HomePilot-Benutzerverwaltung · ${homePilotAccounts.size} Konten",color=text,fontWeight=FontWeight.Bold,fontSize=14.sp)
+    }
+            }
+            "users" -> if (isAdmin) {
+    // Seit 1.54.0: Benutzerverwaltung und Rechte (Heizung je Person) in einem Bereich unter „System“.
+    val heatingVisible = heatingUsers ?: homePilotAccounts.filter { it.role == HomePilotAccount.ADMIN }.map { it.username }.toSet()
+    SettingsMenuSection(panel,text,"Benutzer & Rechte","${homePilotAccounts.size} Konten · wer was sehen darf",Icons.Default.ManageAccounts,expandedSetting=="Benutzer & Rechte",{toggle("Benutzer & Rechte")}) {
+        Text("Konten werden mit ioBroker und gekoppelten Smartphones abgeglichen.",color=Muted,fontSize=12.sp)
+        run {
             homePilotAccounts.forEach { account ->
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) { Text(account.displayName,color=text,fontWeight=FontWeight.SemiBold); Text("${account.username} · ${if(account.role==HomePilotAccount.ADMIN) "Admin" else "Benutzer"}",color=Muted,fontSize=11.sp) }
                     TextButton(onClick={resetHomePilotUser=account;resetHomePilotPasswordValue="";showResetPassword=false}) { Text("Passwort") }
-                    if(account.username!=homePilotAccount.username) TextButton(onClick={deleteHomePilotUser=account}) { Text("Löschen") }
+                    if(account.username!=homePilotAccount?.username) TextButton(onClick={deleteHomePilotUser=account}) { Text("Löschen") }
                 }
+                Row(Modifier.fillMaxWidth().padding(start=12.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Icon(Icons.Default.Thermostat,null,tint=Blue,modifier=Modifier.size(16.dp)); Spacer(Modifier.width(6.dp))
+                    Text("Heizung sehen und steuern",color=Muted,fontSize=12.sp,modifier=Modifier.weight(1f))
+                    Switch(checked=account.username in heatingVisible,onCheckedChange={ on -> onHeatingUsers(if(on) heatingVisible + account.username else heatingVisible - account.username) })
+                }
+                HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
             }
-            Divider()
-            Text("Anderes Smartphone einrichten",color=text,fontWeight=FontWeight.Bold,fontSize=14.sp)
-            Text("Zeigt einen QR-Code mit allen Konten und der ioBroker-Adresse. Das neue Smartphone scannt ihn auf dem Anmeldebildschirm. Gültig 10 Minuten.",color=Muted,fontSize=11.sp)
-            OutlinedButton(onClick={
-                val registry = HomePilotAccountStore(context).loadedRegistry()
-                val payload = registry?.takeIf { it.accounts.isNotEmpty() }?.let { HomePilotSetupTransfer.create(it, IoBrokerAddress.saved(context.getSharedPreferences("homepilot", Context.MODE_PRIVATE))) }
-                setupQrBitmap = payload?.let { runCatching { de.homepilot.app.sync.HomePilotPairingQrCode.encode(it, 720).toSetupBitmap() }.getOrNull() }
-                setupQrError = if (setupQrBitmap == null) "QR-Code konnte nicht erzeugt werden." else ""
-            },modifier=Modifier.fillMaxWidth()) { Icon(Icons.Default.QrCode,null); Spacer(Modifier.width(8.dp)); Text("QR-Code anzeigen") }
-            if(setupQrError.isNotBlank()) Text(setupQrError,color=Color(0xFFD32F2F),fontSize=12.sp)
             Button(onClick={showNewHomePilotUser=true;newHomePilotUsername="";newHomePilotDisplayName="";newHomePilotPassword="";newHomePilotPasswordConfirmation="";newHomePilotRole=HomePilotAccount.USER},modifier=Modifier.fillMaxWidth()) { Text("Benutzer hinzufügen") }
         }
     }
             }
             "pairing" -> HomePilotPairingSection(panel, text)
-            "app" -> {
-    SettingsMenuSection(panel,text,"App-Einstellungen",if (isAdmin) "ioBroker-Verbindung, Hintergrund, Energiesparen und Changelog" else "Schriftgröße, Energiesparen und Changelog",Icons.Default.Settings,expandedSetting=="App-Einstellungen",{toggle("App-Einstellungen")}) {
+            "display" -> {
+    SettingsMenuSection(panel,text,"Darstellung",(if(dark) "Dark Mode" else "Hell") + " · Schrift ${(fontScale*100).toInt()} %",Icons.Default.Palette,expandedSetting=="Darstellung",{toggle("Darstellung")}) {
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+            Text("Dark Mode",color=text,fontWeight=FontWeight.Bold,fontSize=14.sp,modifier=Modifier.weight(1f))
+            Switch(checked=dark,onCheckedChange=onDark)
+        }
+        Divider()
         Text("Schriftgröße",color=text,fontWeight=FontWeight.Bold,fontSize=14.sp)
         Text("Passt die Schrift in der gesamten App an.",color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=12.sp)
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -5568,18 +5563,22 @@ private fun SettingsScreen(dark: Boolean, onDark: (Boolean) -> Unit, panel: Colo
                 }
             }
         }
-        Divider()
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Diagnosetexte anzeigen", color = text, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                Text("Technische Rückmeldungen und Adapterdetails bei Bedarf einblenden.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+    }
             }
-            Switch(checked = showDiagnostics, onCheckedChange = onShowDiagnostics)
-        }
-        Divider()
-        Text("ioBroker-Verbindung",color=text,fontWeight=FontWeight.Bold,fontSize=14.sp)
-        // Seit 1.53.0: Serveradresse nur für Admins änderbar; Status und „Verbindung herstellen“ für alle.
-        if (isAdmin) OutlinedTextField(
+            "voice" -> {
+    SettingsMenuSection(panel,text,"Stimme","Wie HomePilot vorliest",Icons.Default.RecordVoiceOver,expandedSetting=="Stimme",{toggle("Stimme")}) {
+        VoiceSettingsContent(panel, text)
+    }
+            }
+            "power" -> {
+    SettingsMenuSection(panel,text,"Energiesparen","Damit HomePilot im Hintergrund nicht pausiert wird",Icons.Default.BatteryChargingFull,expandedSetting=="Energiesparen",{toggle("Energiesparen")}) {
+        Text("Android darf HomePilot nicht pausieren, wenn du kurz zu einer anderen App wechselst.",color=Muted,fontSize=11.sp)
+        Button(onClick=onBatterySettings,modifier=Modifier.fillMaxWidth(),contentPadding=PaddingValues(vertical=8.dp)) { Text("Android-App-Einstellungen öffnen") }
+    }
+            }
+            "connection" -> if (isAdmin) {
+    SettingsMenuSection(panel,text,"ioBroker-Verbindung",if(connected) "Verbunden" else "Nicht verbunden",Icons.Default.Hub,expandedSetting=="ioBroker-Verbindung",{toggle("ioBroker-Verbindung")}) {
+        OutlinedTextField(
             value=serverUrl,
             onValueChange=onServerUrl,
             label={Text("Serveradresse",fontSize=10.sp)},
@@ -5593,11 +5592,37 @@ private fun SettingsScreen(dark: Boolean, onDark: (Boolean) -> Unit, panel: Colo
         Text(if(connected && !statusHasError) "ioBroker verbunden" else status,color=statusColor,fontSize=12.sp)
         if(!connected) Button(onClick=onConnect,modifier=Modifier.fillMaxWidth()) { Text("Verbindung herstellen") }
         Divider()
-        Text("Energiesparen für HomePilot ausschalten",color=text,fontWeight=FontWeight.Bold,fontSize=14.sp)
-        Text("Android darf HomePilot nicht pausieren, wenn du kurz zu einer anderen App wechselst.",color=Muted,fontSize=11.sp)
-        Button(onClick=onBatterySettings,modifier=Modifier.fillMaxWidth(),contentPadding=PaddingValues(vertical=8.dp)) { Text("Android-App-Einstellungen öffnen") }
-        Divider()
-        ChangelogSection(text)
+        Text("Anderes Smartphone einrichten",color=text,fontWeight=FontWeight.Bold,fontSize=14.sp)
+        Text("Zeigt einen QR-Code mit allen Konten und der ioBroker-Adresse. Das neue Smartphone scannt ihn auf dem Anmeldebildschirm. Gültig 10 Minuten.",color=Muted,fontSize=11.sp)
+        OutlinedButton(onClick={
+            val registry = HomePilotAccountStore(context).loadedRegistry()
+            val payload = registry?.takeIf { it.accounts.isNotEmpty() }?.let { HomePilotSetupTransfer.create(it, IoBrokerAddress.saved(context.getSharedPreferences("homepilot", Context.MODE_PRIVATE))) }
+            setupQrBitmap = payload?.let { runCatching { de.homepilot.app.sync.HomePilotPairingQrCode.encode(it, 720).toSetupBitmap() }.getOrNull() }
+            setupQrError = if (setupQrBitmap == null) "QR-Code konnte nicht erzeugt werden." else ""
+        },modifier=Modifier.fillMaxWidth()) { Icon(Icons.Default.QrCode,null); Spacer(Modifier.width(8.dp)); Text("QR-Code anzeigen") }
+        if(setupQrError.isNotBlank()) Text(setupQrError,color=Color(0xFFD32F2F),fontSize=12.sp)
+    }
+            }
+            "diagnostics" -> if (isAdmin) {
+    SettingsMenuSection(panel,text,"Diagnosetexte",if(showDiagnostics) "Werden angezeigt" else "Aus",Icons.Default.BugReport,expandedSetting=="Diagnosetexte",{toggle("Diagnosetexte")}) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Diagnosetexte anzeigen", color = text, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text("Technische Rückmeldungen und Adapterdetails bei Bedarf einblenden.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+            }
+            Switch(checked = showDiagnostics, onCheckedChange = onShowDiagnostics)
+        }
+    }
+            }
+            "voiceroom" -> if (isAdmin) {
+    var open by remember { mutableStateOf(false) }
+    SettingsMenuSection(panel,text,"Sprache: nur „Licht“","„Licht an“ ohne Raum schaltet: $voiceDefaultRoom",Icons.Default.Lightbulb,expandedSetting=="Sprache Licht",{toggle("Sprache Licht")}) {
+        Box {
+            OutlinedButton(onClick = { open = true }) { Text(voiceDefaultRoom); Icon(Icons.Default.ArrowDropDown, null) }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                rooms.filter { it != "Nicht zugeordnet" }.forEach { r -> DropdownMenuItem(text = { Text(r) }, onClick = { open = false; onVoiceDefaultRoom(r) }) }
+            }
+        }
     }
             }
             "fritzbox" -> if (isAdmin) {
@@ -5610,19 +5635,6 @@ private fun SettingsScreen(dark: Boolean, onDark: (Boolean) -> Unit, panel: Colo
         Button(onClick={ onGuestWifi(ssidInput.trim(), passwordInput) },enabled=ssidInput.trim()!=guestWifiSsid||passwordInput!=guestWifiPassword,modifier=Modifier.fillMaxWidth()) { Text("Speichern") }
     }
             }
-            "heating" -> if (isAdmin) {
-    // Seit 1.48.0: Wer die Heizung unter „Mehr“ sieht und per Sprache steuern darf; nie eingestellt = nur Admins.
-    val visible = heatingUsers ?: homePilotAccounts.filter { it.role == HomePilotAccount.ADMIN }.map { it.username }.toSet()
-    val names = homePilotAccounts.filter { it.username in visible }.joinToString(", ") { it.displayName }
-    SettingsMenuSection(panel,text,"Heizung",if(names.isBlank()) "Für niemanden sichtbar" else "Sichtbar für: $names",Icons.Default.Thermostat,expandedSetting=="Heizung",{toggle("Heizung")}) {
-        homePilotAccounts.forEach { account ->
-            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                Text(account.displayName,color=text,fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f))
-                Switch(checked=account.username in visible,onCheckedChange={ on -> onHeatingUsers(if(on) visible + account.username else visible - account.username) })
-            }
-        }
-    }
-            }
             "weather" -> if (isAdmin) {
     SettingsMenuSection(panel,text,"Wetter","5-Tage-Prognose auf der Startseite",Icons.Default.WbSunny,expandedSetting=="Wetter",{toggle("Wetter")}) {
         OutlinedTextField(value=weatherCity,onValueChange=onWeatherCity,label={Text("Ort oder Postleitzahl")},singleLine=true,modifier=Modifier.fillMaxWidth(),trailingIcon={InputConfirmIcon()})
@@ -5631,62 +5643,29 @@ private fun SettingsScreen(dark: Boolean, onDark: (Boolean) -> Unit, panel: Colo
             }
         }
     }
-    settingsSectionOrder.filter { it != "fritzbox" || isAdmin }.forEach { sectionId ->
-        val isDragging = draggingSettingsSection == sectionId
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .then(
-                    if (isDragging) Modifier
-                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f))
-                        .border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(18.dp))
-                    else Modifier
-                )
-                .pointerInput(sectionId, settingsSectionOrder.toList()) {
-                    detectDragGesturesAfterLongPress(
-                        onDragStart = {
-                            draggingSettingsSection = sectionId
-                            settingsDragOffset = 0f
-                        },
-                        onDrag = { change, amount ->
-                            change.consume()
-                            settingsDragOffset += amount.y
-                            val index = settingsSectionOrder.indexOf(sectionId)
-                            val threshold = 120.dp.toPx()
-                            val shift = (settingsDragOffset / threshold).toInt()
-                            val target = (index + shift).coerceIn(0, settingsSectionOrder.lastIndex)
-                            if (index >= 0 && target != index) {
-                                val moved = settingsSectionOrder.removeAt(index)
-                                settingsSectionOrder.add(target, moved)
-                                settingsDragOffset -= shift * threshold
-                            }
-                        },
-                        onDragEnd = {
-                            context.getSharedPreferences("homepilot", Context.MODE_PRIVATE).edit()
-                                .putString("settingsSectionOrder", settingsSectionOrder.joinToString("|")).apply()
-                            draggingSettingsSection = null
-                            settingsDragOffset = 0f
-                        },
-                        onDragCancel = {
-                            draggingSettingsSection = null
-                            settingsDragOffset = 0f
-                        }
-                    )
-                }
-        ) {
-            renderSettingsSection(sectionId)
-            if (isDragging) {
-                Text(
-                    "Verschieben …",
-                    color = MaterialTheme.colorScheme.primary,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 10.dp)
-                )
-            }
+    // Seit 1.54.0 nach Geltung gruppiert (Nutzerwunsch 10.12.2026): Mein Konto · App (dieses Handy) · System (nur Admins, alle Handys) · Über HomePilot.
+    @Composable
+    fun GroupTitle(title: String, subtitle: String) {
+        Column(Modifier.fillMaxWidth().padding(top = 10.dp, start = 4.dp)) {
+            Text(title, color = text, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Text(subtitle, color = Muted, fontSize = 12.sp)
         }
     }
+    renderSettingsSection("account")
+    GroupTitle("App", "Gilt nur auf diesem Handy")
+    if (!isAdmin && !connected) {
+        // Ohne Admin-Bereich: Verbindungsstatus und Neu-Verbinden hier.
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(panel).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(status.ifBlank { "Nicht mit ioBroker verbunden" }, color = Color(0xFFD32F2F), fontSize = 12.sp, modifier = Modifier.weight(1f))
+            Button(onClick = onConnect) { Text("Verbinden") }
+        }
+    }
+    listOf("display", "reminders", "voice", "power").forEach { renderSettingsSection(it) }
+    if (isAdmin) {
+        GroupTitle("System", "Gilt für alle Handys · nur für Admins")
+        listOf("users", "devices", "connection", "pairing", "weather", "fritzbox", "voiceroom", "diagnostics").forEach { renderSettingsSection(it) }
+    }
+    GroupTitle("Über HomePilot", "Version, Updates und Änderungen")
     // Update-Kachel steht seit 1.40.0 außerhalb der aufklappbaren Bereiche ganz unten, damit ein
     // anstehendes Update sofort sichtbar ist (Nutzerwunsch 05.12.2026). Nur die Position ist neu,
     // GithubUpdateCard selbst ist unverändert.
@@ -5707,6 +5686,7 @@ private fun SettingsScreen(dark: Boolean, onDark: (Boolean) -> Unit, panel: Colo
         Text("App-Version",color=text,fontWeight=FontWeight.Bold,fontSize=14.sp)
         GithubUpdateCard(appVersion=BuildConfig.VERSION_NAME)
     }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(panel).padding(12.dp)) { ChangelogSection(text) }
     if(showOwnPasswordDialog && homePilotAccount!=null) HomePilotDialog(onDismissRequest={showOwnPasswordDialog=false},title={Text("Eigenes HomePilot-Passwort ändern")},text={Column { Text("Neues Passwort (mindestens 8 Zeichen)"); OutlinedTextField(value=ownHomePilotPassword,onValueChange={ownHomePilotPassword=it},singleLine=true,visualTransformation=if(showOwnPassword) androidx.compose.ui.text.input.VisualTransformation.None else androidx.compose.ui.text.input.PasswordVisualTransformation(),trailingIcon={IconButton(onClick={showOwnPassword=!showOwnPassword}) { Icon(if(showOwnPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,contentDescription=if(showOwnPassword) "Passwort verbergen" else "Passwort anzeigen") }}) }},confirmButton={TextButton(onClick={onResetHomePilotPassword(homePilotAccount.username,ownHomePilotPassword);showOwnPasswordDialog=false}) { Text("Speichern") }},dismissButton={TextButton(onClick={showOwnPasswordDialog=false}) { Text("Abbrechen") }})
     if(showNewHomePilotUser) HomePilotDialog(onDismissRequest={showNewHomePilotUser=false},dismissOnClickOutside=false,title={Text("HomePilot-Benutzer anlegen")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(value=newHomePilotUsername,onValueChange={newHomePilotUsername=it},label={Text("Benutzername")},singleLine=true,modifier=Modifier.fillMaxWidth())
@@ -7294,8 +7274,9 @@ internal object VoiceSpeech {
     }.getOrDefault(emptyList())
 }
 
+/** Inhalt des Bereichs „Stimme“ (seit 1.54.0 in Einstellungen → App). */
 @Composable
-private fun VoiceSettingsCard(panel: Color, text: Color) {
+private fun VoiceSettingsContent(panel: Color, text: Color) {
     val context = LocalContext.current
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     var tts by remember { mutableStateOf<android.speech.tts.TextToSpeech?>(null) }
@@ -7322,12 +7303,7 @@ private fun VoiceSettingsCard(panel: Color, text: Color) {
     }
     fun store() = VoiceSpeech.save(context, selected, rate, pitch)
 
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(panel).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Icon(Icons.Default.RecordVoiceOver, null, tint = Blue, modifier = Modifier.size(20.dp))
-            Text("Stimme", color = text, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.weight(1f))
-            Text("nur dieses Handy", color = muted, fontSize = 11.sp)
-        }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         when {
             failed -> Text("Keine Sprachausgabe auf diesem Handy gefunden.", color = muted, fontSize = 12.sp)
             !ready -> Text("Stimmen werden geladen …", color = muted, fontSize = 12.sp)
@@ -7407,8 +7383,7 @@ private val VOICE_HELP = listOf(
 )
 
 @Composable
-private fun VoiceHelpScreen(panel: Color, text: Color, heatingAllowed: Boolean, client: IoBrokerClient, connected: Boolean, isAdmin: Boolean,
-    rooms: List<String>, defaultRoom: String, onDefaultRoom: (String) -> Unit) {
+private fun VoiceHelpScreen(panel: Color, text: Color, heatingAllowed: Boolean, client: IoBrokerClient, connected: Boolean, isAdmin: Boolean, defaultRoom: String) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val context = LocalContext.current
     Text("Sprachbefehle", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = text)
@@ -7416,24 +7391,7 @@ private fun VoiceHelpScreen(panel: Color, text: Color, heatingAllowed: Boolean, 
     OutlinedButton(onClick = { VoiceLaunch.request() }, modifier = Modifier.fillMaxWidth()) {
         Icon(Icons.Default.Mic, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Jetzt ausprobieren")
     }
-    VoiceSettingsCard(panel, text)
-    // Standardraum für „Licht …“ (seit 1.52.0, gemeinsame Einrichtung; ändern nur Admins).
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(panel).padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Icon(Icons.Default.Lightbulb, null, tint = Blue, modifier = Modifier.size(20.dp))
-            Text("Nur „Licht“ gesagt", color = text, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-        }
-        Text("„Licht an“ ohne Raum schaltet die Lichter in: $defaultRoom", color = muted, fontSize = 12.sp)
-        if (isAdmin) {
-            var open by remember { mutableStateOf(false) }
-            Box {
-                OutlinedButton(onClick = { open = true }) { Text(defaultRoom); Icon(Icons.Default.ArrowDropDown, null) }
-                DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                    rooms.forEach { r -> DropdownMenuItem(text = { Text(r) }, onClick = { open = false; onDefaultRoom(r) }) }
-                }
-            }
-        }
-    }
+    Text("Stimme und Tempo: Einstellungen → App → Stimme. „Licht an“ ohne Raum schaltet: $defaultRoom.", color = muted, fontSize = 12.sp)
     VOICE_HELP.filter { !it.adminOnly || heatingAllowed }.forEach { section ->
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(panel).padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
