@@ -55,13 +55,14 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 16. 1.42.0 am Gerät prüfen: FRITZ!Box-Kachel und -Seite (Anrufliste, Hervorhebung neuer verpasster Anrufe, Neustart), Energie-Ansicht „Verbraucht gerade Strom“, Update-Schalter in der Update-Kachel.
 17. 1.43.0 am Gerät prüfen: Push-Einstellungen, Hintergrunddienst (dauerhafte Anzeige, Start nach Neustart), Waschmaschinen-Nachricht beim Heimkommen und mit „Auch zu Hause“, Wasseralarm bei geschlossener App, neue Icons (Statusleiste/Nachricht je Hersteller). Version des device-reminder-Adapters beim Nutzer ist unbekannt; erwartet wird `device-reminder.0.<Gerät>.last operations` (JSON mit `end` „TT.MM.JJJJ hh:mm:ss“).
 
-18. 1.47.0/1.48.0 am Gerät prüfen: Menüpunkt „Mehr“ für alle, Heizung nur für freigegebene Konten, Fernbedienung in beiden Ansichten (Tasten, Display-Liste, „Alle Geräte und Befehle“), Heizung (braucht das laufende Skript `tekmar-tav.js`; Login und angezeigte Betriebsart des Skripts waren beim Bau noch ungetestet).
+18. 1.47.0/1.48.0 am Gerät prüfen: Menüpunkt „Mehr“ für alle, Heizung nur für freigegebene Konten, Fernbedienung in beiden Ansichten (Tasten, Display-Liste, „Alle Geräte und Befehle“). Heizung bestätigt (Nutzer 10.12.2026): Skript `tekmar-tav.js` läuft, Betriebsart und Komfortstufe kommen in beide Richtungen zwischen Portal und App an.
 
 19. 1.48.0 am Gerät prüfen: Sprachsteuerung (Mikrofon-Berechtigung, Erkennung auf beiden Handys, Widget startet App und Zuhören auch aus dem Hintergrund, Vorlesen, alle Befehlsgruppen in Abschnitt 4).
 
 ### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
 
 - „Mehr“ (Nutzer 10.12.2026): Einträge (Fernbedienung, Heizung, Sprachbefehle, Einstellungen) per Gedrückthalten und Ziehen umsortierbar wie die anderen Seiten (`ReorderableCards`, eigener Schlüssel, mit dem Benutzerprofil synchronisiert).
+- Heizung (Nutzer 10.12.2026): Hinweis „Wird aktualisiert …“ bleibt stehen. Ursache: Der Aktualisieren-Knopf in `HeatingScreen` setzt `feedback`, räumt es aber nie weg (nur `write()` löscht nach 3 s). Lösung: Hinweis nach dem zweiten Nachlesen in `readSoon()` entfernen; Lösch-Timer als eigener Job, damit ein alter Timer keine neuere Meldung wegnimmt.
 
 ## 4. Funktionsumfang
 
