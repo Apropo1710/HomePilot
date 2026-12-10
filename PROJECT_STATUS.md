@@ -61,7 +61,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 ### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
 
-- (leer – Saugroboter per Sprache mit 1.51.0 umgesetzt)
+- Sprachsteuerung, Licht (Nutzer 10.12.2026): „Wohnzimmerlicht 3 mal heller“ – Anzahl bei heller/dunkler auswerten (je Schritt ×1,5 bzw. ×0,67, Grenzen 10–100 %). Außerdem gefunden: zusammengeschriebene Raum-Licht-Wörter („Wohnzimmerlicht“, „Küchenlampe“) werden nicht als Raumgruppe erkannt, weil „licht“ als eigenes Wort fehlt → Wortenden licht/lampe/lampen/beleuchtung auch in Komposita erkennen.
 
 ## 4. Funktionsumfang
 
