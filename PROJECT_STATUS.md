@@ -61,7 +61,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 ### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
 
-- (leer – Einstellungen neu geordnet und Dark-Mode-Fix mit 1.54.0 umgesetzt)
+- Stimme (Nutzer 10.12.2026, Screenshot): Liste zeigt dieselbe Stimme mehrfach – „Standard des Handys“, der Google-Verweis „de-DE-language“ und „dea“ klingen gleich; zudem jede Stimme doppelt (lokal und „braucht Internet“). Neu: Verweis-Einträge (`-language`) ausblenden, je Stimmcode nur eine Zeile, Internet-Variante als Schalter „bessere Qualität (braucht Internet)“ in derselben Zeile, bei „Standard des Handys“ anzeigen, welche Stimme das gerade ist.
 
 ## 4. Funktionsumfang
 
