@@ -1523,5 +1523,13 @@ private fun PushTypeSettings(text: Color, revision: Int, expanded: Boolean, onCh
                 SwitchRow(name, deviceOn, indent = true) { PushSettings.setDeviceOn(context, name, it) }
             }
         }
+        if (type == PushType.ENERGY && master && on) {
+            val full = remember(revision) { PushSettings.energyFull(context) }
+            val surplus = remember(revision) { PushSettings.energySurplus(context) }
+            val morning = remember(revision) { PushSettings.energyMorning(context) }
+            SwitchRow("Hausakku voll", full, indent = true) { PushSettings.setEnergyFull(context, it) }
+            SwitchRow("Strom-Überschuss (ab ${PushSettings.surplusWatts(context)} W, ${PushSettings.surplusMinutes(context)} Min.)", surplus, indent = true) { PushSettings.setEnergySurplus(context, it) }
+            SwitchRow("Sonnenprognose am Morgen", morning, indent = true) { PushSettings.setEnergyMorning(context, it) }
+        }
     }
 }

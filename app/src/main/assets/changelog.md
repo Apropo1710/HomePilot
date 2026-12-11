@@ -2,6 +2,14 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.55.0 – 11.12.2026
+- Hausakku (SENEC) in HomePilot: Die Energie-Kachel auf der Startseite zeigt PV, Akku, Haus und Netz auf einen Blick.
+- Die Energieseite zeigt oben den Energiefluss (PV, Netz, Akku, Haus) und die Tageswerte aus dem SENEC-Portal.
+- „Aktuelle Gesamtleistung“ ist jetzt der echte Hausverbrauch. Neu ist die Zeile „Nicht zugeordnet“: alles, was keine eigene Messung hat.
+- Neue Seite „Hausakku“ (Akku im Energiefluss antippen oder „Öffne Hausakku“): Ladestand, Temperatur, Gesundheit, Ladezyklen und Zellspannungen.
+- Sprache: „Wie voll ist der Akku?“, „Was erzeugt die PV?“, „Speisen wir ein?“, „Wie viel haben wir heute erzeugt?“.
+- Neue Push-Nachrichten „Hausakku & Sonne“ (Standard aus): Akku voll, Strom-Überschuss und auf Wunsch morgens die Sonnenprognose. Der Überschuss wird erst gemeldet, wenn er eine Weile anhält und laut Wetterprognose die Sonne noch bleibt; Schwelle und Dauer stellen Admins unter System → „Strom-Überschuss“ ein.
+
 ## 1.54.0 – 10.12.2026
 - Einstellungen neu sortiert: „Mein Konto“, „App“ (gilt nur auf diesem Handy: Darstellung, Push-Nachrichten, Stimme, Energiesparen), „System“ (nur Admins, gilt für alle Handys) und „Über HomePilot“ mit Update und Changelog.
 - Die Heizungsfreigabe steht jetzt bei jeder Person unter System → „Benutzer & Rechte“. Die Stimme ist von „Sprachbefehle“ nach App → „Stimme“ umgezogen.

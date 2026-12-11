@@ -32,7 +32,10 @@ internal data class HomePilotSharedConfig(
     /** Raum für „Licht …“ ohne Raumangabe per Sprache (seit 1.52.0); null = nie gespeichert (Wohnzimmer). */
     val voiceDefaultRoom: String? = null,
     /** „Helligkeit beim Einschalten“ je Lampe (Lampen-ID → Prozent), seit 1.50.0; null = nie gespeichert. */
-    val lightOnBrightness: Map<String, Int>? = null
+    val lightOnBrightness: Map<String, Int>? = null,
+    /** Überschuss-Meldung (seit 1.55.0, nur Admins): Mindest-Einspeisung in Watt und Mindestdauer in Minuten. */
+    val surplusMinWatts: Int? = null,
+    val surplusMinMinutes: Int? = null
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("schemaVersion", schemaVersion)
@@ -50,6 +53,8 @@ internal data class HomePilotSharedConfig(
         heatingUsers?.let { put("heatingUsers", JSONArray(it.sorted())) }
         voiceDefaultRoom?.let { put("voiceDefaultRoom", it) }
         lightOnBrightness?.let { map -> put("lightOnBrightness", JSONObject().apply { map.toSortedMap().forEach { (k, v) -> put(k, v) } }) }
+        surplusMinWatts?.let { put("surplusMinWatts", it) }
+        surplusMinMinutes?.let { put("surplusMinMinutes", it) }
     }
 
     companion object {
@@ -106,7 +111,9 @@ internal data class HomePilotSharedConfig(
                 voiceDefaultRoom = json.optString("voiceDefaultRoom").takeIf { it.isNotBlank() },
                 lightOnBrightness = json.optJSONObject("lightOnBrightness")?.let { obj ->
                     obj.keys().asSequence().mapNotNull { k -> obj.optInt(k, -1).takeIf { it in 1..100 }?.let { k to it } }.toMap()
-                }
+                },
+                surplusMinWatts = json.optInt("surplusMinWatts", -1).takeIf { it in 100..30000 },
+                surplusMinMinutes = json.optInt("surplusMinMinutes", -1).takeIf { it in 5..240 }
             )
         }
 

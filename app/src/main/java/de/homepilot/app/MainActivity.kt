@@ -48,6 +48,8 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
@@ -70,6 +72,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
+import kotlin.math.abs
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
 
 internal val Blue = Color(0xFF1769AA)
 private val Green = Color(0xFF16845B)
@@ -249,6 +255,26 @@ private class IoBrokerClient(private val credentialStore: IoBrokerCredentialsSto
     fun cachedText(id: String): String? {
         val raw = stateCache[id]?.opt("val")
         return when (raw) { is String -> raw.trim().takeIf { it.isNotBlank() }; is Number, is Boolean -> raw.toString(); else -> null }
+    }
+
+    /** Rohwert aus dem Zwischenspeicher (auch JSON-Arrays), ohne Abfrage. */
+    fun cachedRaw(id: String): Any? = stateCache[id]?.opt("val")
+
+    /** Alle Zustands-IDs im Zwischenspeicher mit diesem Anfang (seit 1.55.0, z. B. SENEC-Zellspannungen). */
+    fun cachedIds(prefix: String): List<String> = stateCache.keys.filter { it.startsWith(prefix) }
+
+    /**
+     * Liest alle Zustände eines Musters (ws.0 `getStates`) in den Zwischenspeicher. Liest nur ioBroker,
+     * fragt kein Gerät ab (seit 1.55.0 für den SENEC-Adapter).
+     */
+    fun getStatesPattern(pattern: String, callback: (Map<String, JSONObject>) -> Unit) {
+        val client = try { requireSocket() } catch (_: Exception) { post { callback(emptyMap()) }; return }
+        client.emit("getStates", pattern, IoBrokerAck { args ->
+            val states = (args.getOrNull(1) as? JSONObject) ?: (args.getOrNull(0) as? JSONObject)
+            val result = mutableMapOf<String, JSONObject>()
+            states?.keys()?.forEach { id -> (states.opt(id) as? JSONObject)?.let { result[id] = it; stateCache[id] = it } }
+            post { callback(result) }
+        })
     }
 
     private fun requireSocket(): IoBrokerSocket =
@@ -728,7 +754,8 @@ private enum class Tab(val label: String, val icon: ImageVector) {
     FRITZBOX("FRITZ!Box", Icons.Default.Router),
     MEDIA("Fernbedienung", Icons.Default.SettingsRemote),
     HEATING("Heizung", Icons.Default.Thermostat),
-    VOICE_HELP("Sprachbefehle", Icons.Default.Mic)
+    VOICE_HELP("Sprachbefehle", Icons.Default.Mic),
+    BATTERY("Hausakku", Icons.Default.BatteryChargingFull)
 }
 
 private data class DeviceItem(
@@ -872,6 +899,8 @@ private fun HomePilotApp() {
     // Heizung unter „Mehr“ (seit 1.48.0): wer sie sieht, steht in der gemeinsamen Einrichtung; nie eingestellt = nur Admins.
     // Standardraum für „Licht …“ per Sprache (seit 1.52.0), gemeinsame Einrichtung.
     var voiceDefaultRoom by remember { mutableStateOf(prefs.getString("voiceDefaultRoom", "Wohnzimmer") ?: "Wohnzimmer") }
+    var surplusMinWatts by remember { mutableStateOf(prefs.getInt("surplusMinWatts", PushSettings.DEFAULT_SURPLUS_WATTS)) }
+    var surplusMinMinutes by remember { mutableStateOf(prefs.getInt("surplusMinMinutes", PushSettings.DEFAULT_SURPLUS_MINUTES)) }
     var heatingUsers by remember { mutableStateOf(prefs.getString("heatingUsers", null)?.split("|")?.filter { it.isNotBlank() }?.toSet()) }
     var hiddenItems by remember { mutableStateOf(readHiddenItems(prefs.getString("hiddenDeviceItems", "[]"))) }
     var confirmRemoveDevice by remember { mutableStateOf<DeviceItem?>(null) }
@@ -1168,7 +1197,9 @@ private fun HomePilotApp() {
         guestWifiPassword = guestWifiPassword,
         heatingUsers = heatingUsers,
         voiceDefaultRoom = voiceDefaultRoom,
-        lightOnBrightness = readLightOnBrightness(prefs).takeIf { it.isNotEmpty() }
+        lightOnBrightness = readLightOnBrightness(prefs).takeIf { it.isNotEmpty() },
+        surplusMinWatts = if (prefs.contains("surplusMinWatts")) surplusMinWatts else null,
+        surplusMinMinutes = if (prefs.contains("surplusMinMinutes")) surplusMinMinutes else null
     )
 
     /** Ergänzt Hue-Lampen, die auf einem anderen Gerät übernommen wurden. */
@@ -1236,6 +1267,8 @@ private fun HomePilotApp() {
             prefs.edit().putString("heatingUsers", users.sorted().joinToString("|")).apply()
         }
         shared.voiceDefaultRoom?.let { room -> voiceDefaultRoom = room; prefs.edit().putString("voiceDefaultRoom", room).apply() }
+        shared.surplusMinWatts?.let { w -> surplusMinWatts = w; prefs.edit().putInt("surplusMinWatts", w).apply() }
+        shared.surplusMinMinutes?.let { m -> surplusMinMinutes = m; prefs.edit().putInt("surplusMinMinutes", m).apply() }
         // Einschalthelligkeit (seit 1.50.0) gilt für die Lampe auf allen Handys. Gemeinsame Werte gewinnen;
         // nur lokal vorhandene Werte (z. B. vor dem Update eingestellt) werden danach hochgeladen.
         val localOn = readLightOnBrightness(prefs)
@@ -1318,6 +1351,11 @@ private fun HomePilotApp() {
     fun persistGuestWifi(ssid: String, password: String) {
         guestWifiSsid = ssid; guestWifiPassword = password
         prefs.edit().putString("fritzGuestSsid", ssid).putString("fritzGuestPassword", password).apply()
+        saveSharedConfiguration()
+    }
+    fun persistSurplus(watts: Int, minutes: Int) {
+        surplusMinWatts = watts; surplusMinMinutes = minutes
+        prefs.edit().putInt("surplusMinWatts", watts).putInt("surplusMinMinutes", minutes).apply()
         saveSharedConfiguration()
     }
     fun persistVoiceDefaultRoom(room: String) {
@@ -1916,7 +1954,8 @@ private fun HomePilotApp() {
                             },
                             onSetNumeric = { _, id, value -> ioClient.setNumericState(serverUrl, id, value) { _, message -> connectionStatus = message } },
                             onEdit = { item -> editDevice = item; editName = item.name; editRoom = item.room; editKind = deviceKinds[item.stateId] ?: item.kind })
-                        Tab.ENERGY -> EnergyScreen(devices + lights, energyPrice, onPrice = { energyPrice = it; prefs.edit().putString("energyPrice", it).apply() }, panel, text)
+                        Tab.ENERGY -> EnergyScreen(devices + lights, energyPrice, onPrice = { energyPrice = it; prefs.edit().putString("energyPrice", it).apply() }, panel, text, connected, ioClient, onBattery = { navigateTo(Tab.BATTERY) })
+                        Tab.BATTERY -> SenecBatteryScreen(connected, ioClient, panel, text)
                         Tab.DEVICE_HEALTH -> DeviceHealthScreen(devices + lights, connected, connectionStatus, floodBattery, floodBatteryKnown, panel, text)
                         Tab.MORE -> MoreScreen(serverUrl, connected, ioClient, panel, text, heatingAllowed, onTab = { navigateTo(it) })
                         Tab.MEDIA -> SofabatonScreen(serverUrl, connected, ioClient, panel, text)
@@ -1960,7 +1999,7 @@ private fun HomePilotApp() {
                             status = connectionStatus, connected = connected,
                             onConnect = { connectToIoBroker(manualDeviceSearch = false) },
                             onSearchDevices = { if (connected) connectToIoBroker(manualDeviceSearch = true) else { connectionStatus = "Bitte zuerst die ioBroker-Verbindung herstellen."; showConnectionAlert = true } },
-                            onOpenLights = { navigateTo(Tab.LIGHTS) }, onOpenDevices = { navigateTo(Tab.DEVICES) }, onOpenEnergy = { navigateTo(Tab.ENERGY) }, onOpenRooms = { navigateTo(Tab.ROOMS) }, rooms = rooms, onChooseRoom = { room -> selectedRoom = room; navigateTo(Tab.ROOMS) }, onOpenHealth = { navigateTo(Tab.DEVICE_HEALTH) }, onShowHidden = { showHiddenDevices = true }, onBatterySettings = { openBatterySettings(context) }, guestWifiSsid = guestWifiSsid, guestWifiPassword = guestWifiPassword, onGuestWifi = { ssid, pwd -> persistGuestWifi(ssid, pwd) }, heatingUsers = heatingUsers, onHeatingUsers = { persistHeatingUsers(it) }, voiceDefaultRoom = voiceDefaultRoom, onVoiceDefaultRoom = { persistVoiceDefaultRoom(it) }, homePilotAccount = homePilotAccount, homePilotAccounts = homePilotRegistry?.accounts ?: emptyList(), onHomePilotSwitch = { userProfileLoaded = false; userProfileRevision = 0L; prefs.edit().remove("homePilotRememberedUsername").apply(); homePilotAuthenticated = false; homePilotAccount = null; homePilotPassword = ""; homePilotUsername = ""; connectionStatus = "Bitte mit deinem HomePilot-Konto anmelden." }, onAddHomePilotAccount = { uname, display, pwd, role -> val reg = homePilotRegistry; val actor = homePilotAccount; if (reg != null && actor != null) try { val next = reg.addAccount(actor, uname, display, pwd.toCharArray(), role); saveHomePilotRegistry(reg.revision, next) { ok, err -> connectionStatus = if (ok) "HomePilot-Benutzer angelegt." else "Fehler: $err" } } catch (e: Exception) { connectionStatus = e.message ?: "Benutzer konnte nicht angelegt werden." } }, onResetHomePilotPassword = { uname, pwd -> val reg = homePilotRegistry; val actor = homePilotAccount; if (reg != null && actor != null) try { val next = reg.resetPassword(actor, uname, pwd.toCharArray()); saveHomePilotRegistry(reg.revision, next) { ok, err -> connectionStatus = if (ok) "Passwort zurückgesetzt." else "Fehler: $err" } } catch (e: Exception) { connectionStatus = e.message ?: "Passwort konnte nicht geändert werden." } }, onDeleteHomePilotAccount = { uname -> val reg = homePilotRegistry; val actor = homePilotAccount; if (reg != null && actor != null) try { val next = reg.deleteAccount(actor, uname); saveHomePilotRegistry(reg.revision, next) { ok, err -> connectionStatus = if (ok) "Benutzer gelöscht." else "Fehler: $err" } } catch (e: Exception) { connectionStatus = e.message ?: "Benutzer konnte nicht gelöscht werden." } })
+                            onOpenLights = { navigateTo(Tab.LIGHTS) }, onOpenDevices = { navigateTo(Tab.DEVICES) }, onOpenEnergy = { navigateTo(Tab.ENERGY) }, onOpenRooms = { navigateTo(Tab.ROOMS) }, rooms = rooms, onChooseRoom = { room -> selectedRoom = room; navigateTo(Tab.ROOMS) }, onOpenHealth = { navigateTo(Tab.DEVICE_HEALTH) }, onShowHidden = { showHiddenDevices = true }, onBatterySettings = { openBatterySettings(context) }, guestWifiSsid = guestWifiSsid, guestWifiPassword = guestWifiPassword, onGuestWifi = { ssid, pwd -> persistGuestWifi(ssid, pwd) }, heatingUsers = heatingUsers, onHeatingUsers = { persistHeatingUsers(it) }, voiceDefaultRoom = voiceDefaultRoom, onVoiceDefaultRoom = { persistVoiceDefaultRoom(it) }, surplusWatts = surplusMinWatts, surplusMinutes = surplusMinMinutes, onSurplus = { w, m -> persistSurplus(w, m) }, homePilotAccount = homePilotAccount, homePilotAccounts = homePilotRegistry?.accounts ?: emptyList(), onHomePilotSwitch = { userProfileLoaded = false; userProfileRevision = 0L; prefs.edit().remove("homePilotRememberedUsername").apply(); homePilotAuthenticated = false; homePilotAccount = null; homePilotPassword = ""; homePilotUsername = ""; connectionStatus = "Bitte mit deinem HomePilot-Konto anmelden." }, onAddHomePilotAccount = { uname, display, pwd, role -> val reg = homePilotRegistry; val actor = homePilotAccount; if (reg != null && actor != null) try { val next = reg.addAccount(actor, uname, display, pwd.toCharArray(), role); saveHomePilotRegistry(reg.revision, next) { ok, err -> connectionStatus = if (ok) "HomePilot-Benutzer angelegt." else "Fehler: $err" } } catch (e: Exception) { connectionStatus = e.message ?: "Benutzer konnte nicht angelegt werden." } }, onResetHomePilotPassword = { uname, pwd -> val reg = homePilotRegistry; val actor = homePilotAccount; if (reg != null && actor != null) try { val next = reg.resetPassword(actor, uname, pwd.toCharArray()); saveHomePilotRegistry(reg.revision, next) { ok, err -> connectionStatus = if (ok) "Passwort zurückgesetzt." else "Fehler: $err" } } catch (e: Exception) { connectionStatus = e.message ?: "Passwort konnte nicht geändert werden." } }, onDeleteHomePilotAccount = { uname -> val reg = homePilotRegistry; val actor = homePilotAccount; if (reg != null && actor != null) try { val next = reg.deleteAccount(actor, uname); saveHomePilotRegistry(reg.revision, next) { ok, err -> connectionStatus = if (ok) "Benutzer gelöscht." else "Fehler: $err" } } catch (e: Exception) { connectionStatus = e.message ?: "Benutzer konnte nicht gelöscht werden." } })
                     }
                     }
                     }
@@ -4321,8 +4360,11 @@ private fun HomeScreen(
                 "x20plus" -> X20PlusHomeTile(serverUrl = serverUrl, connected = connected, client = ioClient, panel = panel, text = text, onOpen = onOpenX20Plus)
                 "energy" -> {
                     val measured = (devices + lights).filter { it.powerId != null && it.powerWatts != null }
-                    CardBlock(panel, text, "Energie", "Leistung und Verbrauch öffnen", Icons.Default.Bolt, action = { onTab(Tab.ENERGY) }, modifier = Modifier.clickable { onTab(Tab.ENERGY) }) {
-                        if (measured.isEmpty()) Text("Aktuell keine Leistungswerte verfügbar.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                    val senec = rememberSenec(ioClient, connected)
+                    CardBlock(panel, text, "Energie", if (senec.available) "PV, Hausakku und Verbrauch" else "Leistung und Verbrauch öffnen", Icons.Default.Bolt, action = { onTab(Tab.ENERGY) }, modifier = Modifier.clickable { onTab(Tab.ENERGY) }) {
+                        if (senec.available) SenecMiniGrid(senec, text)
+                        if (measured.isEmpty()) { if (!senec.available) Text("Aktuell keine Leistungswerte verfügbar.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp) }
+                        else if (senec.available) Text(String.format(java.util.Locale.GERMANY, "Gemessene Geräte: %.1f W · %d Geräte", measured.sumOf { it.powerWatts ?: 0.0 }, measured.size), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                         else Text(String.format(java.util.Locale.GERMANY, "Aktuell %.1f W · %d Geräte", measured.sumOf { it.powerWatts ?: 0.0 }, measured.size), color = text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
@@ -4421,18 +4463,27 @@ private fun FavoritesScreen(items: List<DeviceItem>, favoriteIds: Set<String>, f
 }
 
 @Composable
-private fun EnergyScreen(items: List<DeviceItem>, price: String, onPrice: (String) -> Unit, panel: Color, text: Color) {
+private fun EnergyScreen(items: List<DeviceItem>, price: String, onPrice: (String) -> Unit, panel: Color, text: Color,
+    connected: Boolean, client: IoBrokerClient, onBattery: () -> Unit) {
     Text("Energie", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = text)
+    val senec = rememberSenec(client, connected)
+    if (senec.available) {
+        SenecFlowCard(senec, panel, text, onBattery)
+        senec.today?.let { SenecTodayCard(it, panel, text) }
+    }
     val measured = items.filter { it.powerId != null && it.powerWatts != null }
     val watts = measured.sumOf { it.powerWatts ?: 0.0 }
     var showActive by remember { mutableStateOf(false) }
     val activeCount = measured.count { (it.powerWatts ?: 0.0) >= ACTIVE_POWER_THRESHOLD_W }
+    val house = senec.house
     CardBlock(panel, text, "Aktuelle Gesamtleistung", "Antippen: Geräte, die gerade Strom verbrauchen", Icons.Default.Bolt,
         action = { showActive = true }, modifier = Modifier.clickable { showActive = true }) {
-        Text(String.format(java.util.Locale.GERMANY, "%.1f W", watts), fontSize = 25.sp, fontWeight = FontWeight.Bold, color = Blue)
+        Text(String.format(java.util.Locale.GERMANY, "%.1f W", house ?: watts), fontSize = 25.sp, fontWeight = FontWeight.Bold, color = Blue)
+        if (house != null) Text(String.format(java.util.Locale.GERMANY, "Hausverbrauch laut SENEC · gemessen %.1f W · nicht zugeordnet %.1f W", watts, (house - watts).coerceAtLeast(0.0)),
+            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
         Text("${measured.size} Geräte mit aktuellem Leistungswert · $activeCount verbrauchen gerade Strom", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
     }
-    if (showActive) ActivePowerPage(measured, text) { showActive = false }
+    if (showActive) ActivePowerPage(measured, text, house) { showActive = false }
     if (measured.isEmpty()) Text("Aktuell sind keine echten Leistungswerte verfügbar.", color = MaterialTheme.colorScheme.onSurfaceVariant)
     val energyItems = items.filter { it.powerId != null }
     val energyItemById = energyItems.associateBy { it.stateId ?: it.name }
@@ -4463,7 +4514,7 @@ private const val ACTIVE_POWER_THRESHOLD_W = 2.0
  * Gesamtleistung passt. Geräte ohne eigene Messung können hier nicht erscheinen.
  */
 @Composable
-private fun ActivePowerPage(measured: List<DeviceItem>, text: Color, onClose: () -> Unit) {
+private fun ActivePowerPage(measured: List<DeviceItem>, text: Color, houseWatts: Double? = null, onClose: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("homepilot", Context.MODE_PRIVATE) }
     var byName by remember { mutableStateOf(prefs.getString("activePowerSort", "power") == "name") }
@@ -4473,7 +4524,7 @@ private fun ActivePowerPage(measured: List<DeviceItem>, text: Color, onClose: ()
     val standby = measured.filter { (it.powerWatts ?: 0.0) < ACTIVE_POWER_THRESHOLD_W }
     fun w(value: Double) = String.format(java.util.Locale.GERMANY, "%.1f W", value)
     HomePilotFullScreenPage(title = "Verbraucht gerade Strom", onClose = onClose) {
-        Text("Gesamt: " + w(measured.sumOf { it.powerWatts ?: 0.0 }), color = Blue, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+        Text(if (houseWatts != null) "Haus gesamt: " + w(houseWatts) else "Gesamt: " + w(measured.sumOf { it.powerWatts ?: 0.0 }), color = Blue, fontWeight = FontWeight.Bold, fontSize = 20.sp)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Sortieren:", color = muted, fontSize = 13.sp)
             TodoChoice("Verbrauch", !byName, Blue, Modifier.weight(1f)) { byName = false; prefs.edit().putString("activePowerSort", "power").apply() }
@@ -4493,7 +4544,11 @@ private fun ActivePowerPage(measured: List<DeviceItem>, text: Color, onClose: ()
             Text("Standby unter 2 W (${standby.size} Geräte)", color = muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
             Text(w(standby.sumOf { it.powerWatts ?: 0.0 }), color = muted, fontSize = 12.sp)
         }
-        Text("Geräte ohne eigene Leistungsmessung fehlen hier.", color = muted, fontSize = 11.sp)
+        if (houseWatts != null) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+            Text("Nicht zugeordnet (Geräte ohne eigene Messung)", color = muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+            Text(w((houseWatts - measured.sumOf { it.powerWatts ?: 0.0 }).coerceAtLeast(0.0)), color = muted, fontSize = 12.sp)
+        }
+        Text(if (houseWatts != null) "Der Hausverbrauch kommt vom SENEC-Speicher; „Nicht zugeordnet“ ist alles, was keine eigene Messung hat." else "Geräte ohne eigene Leistungsmessung fehlen hier.", color = muted, fontSize = 11.sp)
     }
 }
 
@@ -5468,6 +5523,7 @@ private fun SettingsScreen(dark: Boolean, onDark: (Boolean) -> Unit, panel: Colo
     guestWifiSsid: String, guestWifiPassword: String, onGuestWifi: (String, String) -> Unit,
     heatingUsers: Set<String>?, onHeatingUsers: (Set<String>) -> Unit,
     voiceDefaultRoom: String, onVoiceDefaultRoom: (String) -> Unit,
+    surplusWatts: Int, surplusMinutes: Int, onSurplus: (Int, Int) -> Unit,
     rooms: List<String>, onChooseRoom: (String) -> Unit,
     homePilotAccount: HomePilotAccount?, homePilotAccounts: List<HomePilotAccount>, onHomePilotSwitch: () -> Unit, onAddHomePilotAccount: (String, String, String, String) -> Unit, onResetHomePilotPassword: (String, String) -> Unit, onDeleteHomePilotAccount: (String) -> Unit,
     expandedSetting: String?, onExpandedSettingChange: (String?) -> Unit,
@@ -5625,6 +5681,26 @@ private fun SettingsScreen(dark: Boolean, onDark: (Boolean) -> Unit, panel: Colo
         }
     }
             }
+            "surplus" -> if (isAdmin) {
+    // Seit 1.55.0: Schwelle und Mindestdauer der Überschuss-Meldung, gilt für alle Handys.
+    var wattsInput by remember(surplusWatts) { mutableStateOf(surplusWatts.toString()) }
+    var minutesInput by remember(surplusMinutes) { mutableStateOf(surplusMinutes) }
+    var minutesOpen by remember { mutableStateOf(false) }
+    val wattsValue = wattsInput.trim().toIntOrNull()?.takeIf { it in 100..30000 }
+    SettingsMenuSection(panel,text,"Strom-Überschuss","Meldung ab $surplusWatts W für $surplusMinutes Min.",Icons.Default.SolarPower,expandedSetting=="Überschuss",{toggle("Überschuss")}) {
+        OutlinedTextField(value=wattsInput,onValueChange={wattsInput=it.filter(Char::isDigit).take(5)},label={Text("Mindest-Einspeisung in Watt")},singleLine=true,
+            keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),isError=wattsValue==null,modifier=Modifier.fillMaxWidth())
+        Box {
+            OutlinedButton(onClick = { minutesOpen = true }) { Text("Mindestens $minutesInput Minuten am Stück"); Icon(Icons.Default.ArrowDropDown, null) }
+            DropdownMenu(expanded = minutesOpen, onDismissRequest = { minutesOpen = false }) {
+                PushSettings.SURPLUS_MINUTE_CHOICES.forEach { m -> DropdownMenuItem(text = { Text("$m Minuten") }, onClick = { minutesOpen = false; minutesInput = m }) }
+            }
+        }
+        Text("Geprüft wird alle 5 Minuten. Jede Messung muss über der Schwelle liegen, sonst beginnt die Zeit neu. Danach höchstens eine Meldung, bis die Einspeisung 30 Minuten darunter war. Vorher prüft die Wetterprognose, ob die Sonne noch hält.",
+            color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=11.sp)
+        Button(onClick={ wattsValue?.let { onSurplus(it, minutesInput) } },enabled=wattsValue!=null&&(wattsValue!=surplusWatts||minutesInput!=surplusMinutes),modifier=Modifier.fillMaxWidth()) { Text("Speichern") }
+    }
+            }
             "fritzbox" -> if (isAdmin) {
     // Seit 1.45.1: Zugangsdaten des Gäste-WLANs nur für Admins, gelten über die gemeinsame Einrichtung für alle Handys.
     var ssidInput by remember(guestWifiSsid) { mutableStateOf(guestWifiSsid) }
@@ -5663,7 +5739,7 @@ private fun SettingsScreen(dark: Boolean, onDark: (Boolean) -> Unit, panel: Colo
     listOf("display", "reminders", "voice", "power").forEach { renderSettingsSection(it) }
     if (isAdmin) {
         GroupTitle("System", "Gilt für alle Handys · nur für Admins")
-        listOf("users", "devices", "connection", "pairing", "weather", "fritzbox", "voiceroom", "diagnostics").forEach { renderSettingsSection(it) }
+        listOf("users", "devices", "connection", "pairing", "weather", "fritzbox", "surplus", "voiceroom", "diagnostics").forEach { renderSettingsSection(it) }
     }
     GroupTitle("Über HomePilot", "Version, Updates und Änderungen")
     // Update-Kachel steht seit 1.40.0 außerhalb der aufklappbaren Bereiche ganz unten, damit ein
@@ -7235,6 +7311,7 @@ private suspend fun handleVoiceCommand(cmd: String, env: VoiceEnv): VoiceReply? 
     voiceRobot(cmd, env, question)?.let { return it }
     voicePrinter(cmd, env)?.let { return it }
     voiceRemote(cmd, env, question)?.let { return it }
+    voiceSenec(cmd, env)?.let { return it }
     voicePower(cmd, env)?.let { return it }
     voiceWater(cmd, env)?.let { return it }
     voiceWeather(cmd, env)?.let { return it }
@@ -7368,6 +7445,8 @@ private val VOICE_HELP = listOf(
     VoiceHelpSection("Fragen", Icons.Default.QuestionAnswer, "Die Antwort wird vorgelesen.",
         listOf("Wie lange druckt der X1C noch?", "Druckt gerade ein Drucker?", "Welche Lichter sind an?", "Ist der Brunnen an?", "Wie viel Strom gerade?",
             "Verpasste Anrufe?", "Wetter morgen?", "Wird es morgen regnen?", "Wie wird das Wetter am Samstag?", "Was läuft im Fernsehen?", "Status X20", "Ist irgendwo Wasser?", "Ist das Gästewlan an?")),
+    VoiceHelpSection("Strom, PV und Hausakku", Icons.Default.SolarPower, "Werte vom SENEC-Speicher. „Heute“ kommt aus dem SENEC-Portal und ist nicht ganz minutengenau.",
+        listOf("Wie voll ist der Akku?", "Was erzeugt die PV?", "Speisen wir ein?", "Wie viel kommt aus dem Netz?", "Wie viel haben wir heute erzeugt?", "Autarkie heute?", "Wie viel Strom gerade?", "Öffne Hausakku")),
     VoiceHelpSection("Saugroboter", Icons.Default.CleaningServices,
         "Unten = X20+, oben = EVE Plus. Bei einem Raum nimmt HomePilot den Roboter, der ihn kennt; kennen ihn beide oder fehlt der Raum, fragt HomePilot nach. Reinigungsart aus dem Satz: saugen, wischen/putzen, saugen und wischen, saugen vor wischen (EVE Plus nur saugen oder wischen). Ohne Art gilt die Einstellung am Roboter.",
         listOf("Oben saugen", "Unten wischen", "Küche saugen", "Wohnzimmer saugen und wischen", "Küche und Flur erst saugen, dann wischen", "Oben Bad wischen",
@@ -7379,7 +7458,7 @@ private val VOICE_HELP = listOf(
     VoiceHelpSection("Heizung", Icons.Default.Thermostat, "Betriebsarten: Frostschutz, Reduziert, Normal, Komfort, Zeitprogramm. Komfortstufe −3 bis +3.",
         listOf("Heizung Komfort", "Heizung Zeitprogramm", "Heizung wärmer", "Heizung 2 kühler", "Heizung Stufe minus 1", "Wie ist die Heizung?"), adminOnly = true),
     VoiceHelpSection("Seiten öffnen", Icons.Default.OpenInNew, "Auch Räume lassen sich öffnen.",
-        listOf("Öffne ToDo", "Öffne Drucker", "Öffne Fernbedienung", "Öffne FRITZ!Box", "Öffne Energie", "Öffne Wohnzimmer", "Hilfe"))
+        listOf("Öffne ToDo", "Öffne Drucker", "Öffne Fernbedienung", "Öffne FRITZ!Box", "Öffne Energie", "Öffne Hausakku", "Öffne Wohnzimmer", "Hilfe"))
 )
 
 @Composable
@@ -7462,6 +7541,7 @@ private suspend fun voiceNavigation(cmd: String, env: VoiceEnv): VoiceReply? {
         listOf("fernbedienung", "fernseher", "tv", "sofabaton") to Tab.MEDIA,
         listOf("heizung", "fußbodenheizung") to Tab.HEATING,
         listOf("fritzbox", "anrufe", "anrufliste", "router") to Tab.FRITZBOX,
+        listOf("hausakku", "akku", "speicher", "stromspeicher") to Tab.BATTERY,
         listOf("energie", "strom", "verbrauch") to Tab.ENERGY,
         listOf("licht", "lichter", "lampen") to Tab.LIGHTS,
         listOf("geräte") to Tab.DEVICES,
@@ -7988,7 +8068,9 @@ private fun voicePower(cmd: String, env: VoiceEnv): VoiceReply? {
     if (measured.isEmpty()) return VoiceReply("Gerade keine Verbrauchswerte.", speak = true)
     val sum = measured.sumOf { it.powerWatts ?: 0.0 }
     val top = measured.sortedByDescending { it.powerWatts }.take(3).filter { (it.powerWatts ?: 0.0) >= ACTIVE_POWER_THRESHOLD_W }
-    return VoiceReply("Gerade ${voiceFmt(sum)} Watt." + if (top.isEmpty()) "" else " Am meisten: " + voiceListText(top.map { "${it.name} ${voiceFmt(it.powerWatts ?: 0.0)} Watt" }) + ".", speak = true)
+    val house = env.client.cachedNumber(SenecIds.HOUSE)
+    val head = if (house != null) "Das Haus braucht gerade ${voiceWatt(house)}, davon gemessen ${voiceWatt(sum)}." else "Gerade ${voiceFmt(sum)} Watt."
+    return VoiceReply(head + if (top.isEmpty()) "" else " Am meisten: " + voiceListText(top.map { "${it.name} ${voiceFmt(it.powerWatts ?: 0.0)} Watt" }) + ".", speak = true)
 }
 
 private fun voiceWater(cmd: String, env: VoiceEnv): VoiceReply? {
@@ -8272,4 +8354,293 @@ class HomePilotVoiceWidget : android.appwidget.AppWidgetProvider() {
             manager.updateAppWidget(id, views)
         }
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// SENEC-Hausakku (seit 1.55.0): nur Werte, die der Adapter senec.0 ohnehin in ioBroker schreibt.
+// HomePilot fragt den Speicher nie selbst ab; Live-Werte kommen über das bestehende subscribe("*").
+// ---------------------------------------------------------------------------------------------
+
+private object SenecIds {
+    const val PV = "senec.0.ENERGY.GUI_INVERTER_POWER"
+    const val HOUSE = "senec.0.ENERGY.GUI_HOUSE_POW"
+    /** Positiv = Netzbezug, negativ = Einspeisung. */
+    const val GRID = "senec.0.ENERGY.GUI_GRID_POW"
+    /** Positiv = Akku lädt, negativ = Akku entlädt. */
+    const val BATTERY = "senec.0.ENERGY.GUI_BAT_DATA_POWER"
+    const val SOC = "senec.0.ENERGY.GUI_BAT_DATA_FUEL_CHARGE"
+    const val STATUS = "senec.0.ENERGY.STAT_STATE_Text"
+    const val BATTERY_TEMP = "senec.0.TEMPMEASURE.BATTERY_TEMP"
+    const val ENERGY_PATTERN = "senec.0.ENERGY.*"
+    /** Tageswerte aus dem SENEC-Portal (App-API des Adapters). */
+    const val TODAY_PATTERN = "senec.0._api.Anlagen.*.Dashboard.today.*"
+    val TODAY = Regex("""^senec\.0\._api\.Anlagen\.[^.]+\.Dashboard\.today\.([A-Za-z]+)$""")
+}
+
+private data class SenecToday(val generatedWh: Double?, val consumedWh: Double?, val gridDrawWh: Double?, val gridFeedWh: Double?,
+    val batteryChargeWh: Double?, val batteryDischargeWh: Double?, val selfSufficiency: Double?)
+
+private data class SenecSnapshot(val pv: Double?, val house: Double?, val grid: Double?, val battery: Double?, val soc: Double?,
+    val status: String?, val today: SenecToday?) {
+    val available: Boolean get() = soc != null || pv != null || house != null
+}
+
+/** „LADEN (14)“ → „Laden“: Statuscode des Adapters weg, normale Schreibweise. */
+private fun senecStatusText(raw: String?): String? = raw
+    ?.replace(Regex("""\s*\(\d+\)\s*$"""), "")?.trim()
+    ?.lowercase(java.util.Locale.GERMANY)
+    ?.replaceFirstChar { it.titlecase(java.util.Locale.GERMANY) }
+    ?.takeIf { it.isNotBlank() }
+
+private fun readSenec(client: IoBrokerClient): SenecSnapshot {
+    val todayIds = client.cachedIds("senec.0._api.Anlagen.").mapNotNull { id -> SenecIds.TODAY.find(id)?.groupValues?.get(1)?.let { it to id } }.toMap()
+    fun t(key: String) = todayIds[key]?.let { client.cachedNumber(it) }
+    val today = if (todayIds.isEmpty()) null else SenecToday(t("powerGenerationInWh"), t("powerConsumptionInWh"), t("gridDrawInWh"), t("gridFeedInInWh"),
+        t("batteryChargeInWh"), t("batteryDischargeInWh"), t("selfSufficiencyInPercent"))
+    return SenecSnapshot(client.cachedNumber(SenecIds.PV), client.cachedNumber(SenecIds.HOUSE), client.cachedNumber(SenecIds.GRID),
+        client.cachedNumber(SenecIds.BATTERY), client.cachedNumber(SenecIds.SOC), senecStatusText(client.cachedText(SenecIds.STATUS)),
+        today?.takeIf { listOf(it.generatedWh, it.consumedWh, it.gridDrawWh, it.gridFeedWh).any { v -> v != null } })
+}
+
+/**
+ * Aktuelle SENEC-Werte. Beim ersten Mal einmal aus ioBroker gelesen, danach nur aus dem Zwischenspeicher,
+ * den die laufende ioBroker-Verbindung ohnehin aktuell hält (alle 3 s neu angezeigt, keine Abfragen).
+ */
+@Composable
+private fun rememberSenec(client: IoBrokerClient, connected: Boolean): SenecSnapshot {
+    var snap by remember { mutableStateOf(readSenec(client)) }
+    LaunchedEffect(connected) {
+        if (!connected) return@LaunchedEffect
+        if (client.cachedNumber(SenecIds.SOC) == null) client.getStatesPattern(SenecIds.ENERGY_PATTERN) { snap = readSenec(client) }
+        if (snap.today == null) client.getStatesPattern(SenecIds.TODAY_PATTERN) { snap = readSenec(client) }
+        while (true) { snap = readSenec(client); delay(3_000) }
+    }
+    return snap
+}
+
+private fun senecW(value: Double?): String = when {
+    value == null -> "–"
+    abs(value) >= 1000 -> String.format(java.util.Locale.GERMANY, "%.1f kW", value / 1000.0)
+    else -> String.format(java.util.Locale.GERMANY, "%.0f W", value)
+}
+private fun senecKwh(wh: Double?): String = wh?.let { String.format(java.util.Locale.GERMANY, "%.1f kWh", it / 1000.0) } ?: "–"
+private fun senecPercent(v: Double?): String = v?.let { String.format(java.util.Locale.GERMANY, "%.0f %%", it) } ?: "–"
+private const val SENEC_FLOW_MIN_W = 5.0
+
+/** Kompakte Werte für die Energie-Kachel der Startseite. */
+@Composable
+private fun SenecMiniGrid(s: SenecSnapshot, text: Color) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val red = Color(0xFFD62828)
+    @Composable
+    fun Cell(modifier: Modifier, icon: ImageVector, label: String, value: String, color: Color = text) {
+        Row(modifier.clip(RoundedCornerShape(12.dp)).background(Blue.copy(alpha = 0.08f)).padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, tint = Blue, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Column {
+                Text(label, color = muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(value, color = color, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
+            }
+        }
+    }
+    val grid = s.grid
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 2.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Cell(Modifier.weight(1f), Icons.Default.SolarPower, "PV", senecW(s.pv))
+            Cell(Modifier.weight(1f), Icons.Default.BatteryChargingFull, "Akku" + (s.status?.let { " · $it" } ?: ""), senecPercent(s.soc))
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Cell(Modifier.weight(1f), Icons.Default.Home, "Haus", senecW(s.house))
+            when {
+                grid == null -> Cell(Modifier.weight(1f), Icons.Default.ElectricalServices, "Netz", "–")
+                grid > SENEC_FLOW_MIN_W -> Cell(Modifier.weight(1f), Icons.Default.ElectricalServices, "Netzbezug", senecW(grid), red)
+                grid < -SENEC_FLOW_MIN_W -> Cell(Modifier.weight(1f), Icons.Default.ElectricalServices, "Einspeisung", senecW(-grid), Green)
+                else -> Cell(Modifier.weight(1f), Icons.Default.ElectricalServices, "Netz", "0 W")
+            }
+        }
+    }
+}
+
+/** Energiefluss: PV oben, Netz links, Akku rechts, Haus unten; aktive Wege kräftig, ruhende blass. */
+@Composable
+private fun SenecFlowCard(s: SenecSnapshot, panel: Color, text: Color, onBattery: () -> Unit) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val red = Color(0xFFD62828)
+    val pv = s.pv ?: 0.0
+    val grid = s.grid ?: 0.0
+    val bat = s.battery ?: 0.0
+    val house = s.house ?: 0.0
+    @Composable
+    fun Node(modifier: Modifier, icon: ImageVector, title: String, value: String, valueColor: Color = text) {
+        Column(modifier.width(112.dp).clip(RoundedCornerShape(14.dp)).background(panel).padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(icon, null, tint = Blue, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(4.dp))
+                Text(title, color = muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Text(value, color = valueColor, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
+        }
+    }
+    CardBlock(panel, text, "Energiefluss", s.status?.let { "Hausakku: $it" } ?: "Live vom SENEC-Speicher", Icons.Default.SolarPower) {
+        Box(Modifier.fillMaxWidth().height(206.dp).padding(vertical = 4.dp)) {
+            Canvas(Modifier.fillMaxSize()) {
+                val center = Offset(size.width / 2f, size.height / 2f)
+                fun line(to: Offset, color: Color, active: Boolean) =
+                    drawLine(color.copy(alpha = if (active) 0.9f else 0.2f), center, to, strokeWidth = if (active) 6f else 3f, cap = StrokeCap.Round)
+                line(Offset(size.width / 2f, 20f), Green, pv >= SENEC_FLOW_MIN_W)
+                line(Offset(40f, size.height / 2f), if (grid > 0) red else Green, abs(grid) >= SENEC_FLOW_MIN_W)
+                line(Offset(size.width - 40f, size.height / 2f), Green, abs(bat) >= SENEC_FLOW_MIN_W)
+                line(Offset(size.width / 2f, size.height - 20f), Blue, house >= SENEC_FLOW_MIN_W)
+                drawCircle(Blue, 9f, center)
+            }
+            Node(Modifier.align(Alignment.TopCenter), Icons.Default.SolarPower, "PV", senecW(s.pv))
+            Node(Modifier.align(Alignment.CenterStart), Icons.Default.ElectricalServices,
+                when { grid > SENEC_FLOW_MIN_W -> "Netzbezug"; grid < -SENEC_FLOW_MIN_W -> "Einspeisung"; else -> "Netz" },
+                if (s.grid == null) "–" else senecW(abs(grid)), when { grid > SENEC_FLOW_MIN_W -> red; grid < -SENEC_FLOW_MIN_W -> Green; else -> text })
+            Node(Modifier.align(Alignment.CenterEnd).clip(RoundedCornerShape(14.dp)).clickable(onClick = onBattery), Icons.Default.BatteryChargingFull,
+                "Akku " + senecPercent(s.soc),
+                when { s.battery == null -> "–"; bat > SENEC_FLOW_MIN_W -> "+" + senecW(bat); bat < -SENEC_FLOW_MIN_W -> "−" + senecW(-bat); else -> "ruht" })
+            Node(Modifier.align(Alignment.BottomCenter), Icons.Default.Home, "Haus", senecW(s.house))
+        }
+        Text("Akku antippen für Details. + lädt, − gibt Strom ab.", color = muted, fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun SenecTodayCard(t: SenecToday, panel: Color, text: Color) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    @Composable
+    fun Pair2(l1: String, v1: String, l2: String, v2: String) {
+        Row(Modifier.fillMaxWidth()) {
+            Row(Modifier.weight(1f)) { Text("$l1 ", color = muted, fontSize = 13.sp); Text(v1, color = text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp) }
+            Row(Modifier.weight(1f)) { Text("$l2 ", color = muted, fontSize = 13.sp); Text(v2, color = text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp) }
+        }
+    }
+    CardBlock(panel, text, "Heute", "Stand laut SENEC-Portal, nicht minutengenau", Icons.Default.Today) {
+        Pair2("Erzeugt", senecKwh(t.generatedWh), "Verbraucht", senecKwh(t.consumedWh))
+        Pair2("Netzbezug", senecKwh(t.gridDrawWh), "Eingespeist", senecKwh(t.gridFeedWh))
+        Pair2("Akku geladen", senecKwh(t.batteryChargeWh), "Akku entladen", senecKwh(t.batteryDischargeWh))
+        if (t.selfSufficiency != null) Pair2("Autarkie", senecPercent(t.selfSufficiency), "", "")
+    }
+}
+
+private data class SenecBattery(val tempC: Double?, val soh: List<Double>, val cycles: List<Double>, val cellsMv: List<Double>)
+
+/** Zahlen eines Datenpunkts: Einzelwert, JSON-Array oder Unterpunkte `.0`, `.1` … (so legt der Adapter Arrays an). */
+private fun senecNumbers(client: IoBrokerClient, base: String): List<Double> {
+    fun fromArray(arr: JSONArray) = (0 until arr.length()).mapNotNull { i -> if (arr.isNull(i)) null else arr.optDouble(i).takeIf { it.isFinite() } }
+    when (val raw = client.cachedRaw(base)) {
+        is JSONArray -> return fromArray(raw)
+        is Number -> return listOf(raw.toDouble())
+        is String -> if (raw.trim().startsWith("[")) runCatching { JSONArray(raw) }.getOrNull()?.let { return fromArray(it) }
+            else raw.toDoubleOrNull()?.let { return listOf(it) }
+    }
+    return client.cachedIds("$base.").mapNotNull { id -> id.removePrefix("$base.").toIntOrNull()?.let { it to id } }
+        .sortedBy { it.first }.mapNotNull { client.cachedNumber(it.second) }
+}
+
+private fun readSenecBattery(client: IoBrokerClient): SenecBattery {
+    val cells = listOf("A", "B", "C", "D").flatMap { m -> senecNumbers(client, "senec.0.BMS.CELL_VOLTAGES_MODULE_$m") }.filter { it > 0 }
+        .let { list -> if (list.isNotEmpty() && list.all { it < 10 }) list.map { it * 1000 } else list }
+    return SenecBattery(
+        tempC = client.cachedNumber(SenecIds.BATTERY_TEMP),
+        soh = senecNumbers(client, "senec.0.BMS.SOH").filter { it > 0 },
+        cycles = senecNumbers(client, "senec.0.BMS.CYCLES").filter { it > 0 },
+        cellsMv = cells
+    )
+}
+
+/** Seite „Hausakku“ (Tab.BATTERY): Ladestand, Zustand und Zellspannungen; BMS-Werte einmal je Minute aus ioBroker. */
+@Composable
+private fun SenecBatteryScreen(connected: Boolean, client: IoBrokerClient, panel: Color, text: Color) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val s = rememberSenec(client, connected)
+    var details by remember { mutableStateOf(readSenecBattery(client)) }
+    LaunchedEffect(connected) {
+        if (connected) while (true) {
+            client.getStatesPattern("senec.0.BMS.*") { details = readSenecBattery(client) }
+            client.getStatesPattern("senec.0.TEMPMEASURE.*") { details = readSenecBattery(client) }
+            delay(60_000)
+        }
+    }
+    Text("Hausakku", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = text)
+    if (!s.available) {
+        Text(if (connected) "Keine Werte vom SENEC-Adapter (senec.0) gefunden." else "Keine Verbindung zu ioBroker.", color = muted)
+        return
+    }
+    val bat = s.battery ?: 0.0
+    CardBlock(panel, text, "Ladestand", s.status ?: "", Icons.Default.BatteryChargingFull) {
+        Text(senecPercent(s.soc), fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Blue)
+        val fraction = ((s.soc ?: 0.0) / 100.0).coerceIn(0.0, 1.0).toFloat()
+        Box(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp)).background(Blue.copy(alpha = 0.15f))) {
+            Box(Modifier.fillMaxWidth(fraction).height(10.dp).clip(RoundedCornerShape(5.dp)).background(Green))
+        }
+        Text(when { s.battery == null -> "Leistung unbekannt"; bat > SENEC_FLOW_MIN_W -> "Lädt mit ${senecW(bat)}"; bat < -SENEC_FLOW_MIN_W -> "Gibt ${senecW(-bat)} ans Haus ab"; else -> "Ruht" },
+            color = text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+    }
+    CardBlock(panel, text, "Zustand", "Werte des Batteriemanagements", Icons.Default.HealthAndSafety) {
+        @Composable
+        fun Line(label: String, value: String) {
+            Row(Modifier.fillMaxWidth()) { Text(label, color = muted, fontSize = 13.sp, modifier = Modifier.weight(1f)); Text(value, color = text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+        }
+        Line("Temperatur", details.tempC?.let { String.format(java.util.Locale.GERMANY, "%.1f °C", it) } ?: "–")
+        Line("Gesundheit", if (details.soh.isEmpty()) "–" else details.soh.joinToString(" · ") { senecPercent(it) })
+        Line("Ladezyklen", if (details.cycles.isEmpty()) "–" else details.cycles.joinToString(" · ") { String.format(java.util.Locale.GERMANY, "%.0f", it) })
+    }
+    val cells = details.cellsMv
+    if (cells.isNotEmpty()) CardBlock(panel, text, "Zellspannungen", "${cells.size} Zellen", Icons.Default.BarChart) {
+        val min = cells.min(); val max = cells.max()
+        Row(Modifier.fillMaxWidth().height(70.dp), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom) {
+            cells.forEach { mv ->
+                val share = if (max - min < 1.0) 1f else (0.25 + 0.75 * (mv - min) / (max - min)).toFloat()
+                val color = when (mv) { min -> Color(0xFFE29A25); max -> Green; else -> Blue.copy(alpha = 0.6f) }
+                Box(Modifier.weight(1f).fillMaxHeight(share).clip(RoundedCornerShape(3.dp)).background(color))
+            }
+        }
+        Text(String.format(java.util.Locale.GERMANY, "Niedrigste %.0f mV · höchste %.0f mV · Abweichung %.0f mV", min, max, max - min), color = text, fontSize = 12.sp)
+        Text("Aussagekräftig bei mittlerem Ladestand (30–70 %). Leer oder voll gehen die Zellen naturgemäß weiter auseinander.", color = muted, fontSize = 11.sp)
+    }
+}
+
+// --- Sprache: Strom, PV und Hausakku (seit 1.55.0) ---
+private fun voiceWatt(v: Double): String = if (abs(v) >= 1000) voiceFmt(v / 1000.0, 1) + " Kilowatt" else voiceFmt(v) + " Watt"
+private fun voiceKwh(wh: Double?): String? = wh?.let { voiceFmt(it / 1000.0, 1) + " Kilowattstunden" }
+
+private suspend fun voiceSenec(cmd: String, env: VoiceEnv): VoiceReply? {
+    val akku = voiceHasPrefix(cmd, "akku", "hausakku", "speicher", "stromspeicher")
+    val pv = voiceHasPrefix(cmd, "pv", "solar", "photovoltaik", "erzeug")
+    val grid = voiceHasPrefix(cmd, "einspeis", "netzbezug", "speisen") || voiceHas(cmd, "netz")
+    val autark = voiceHasPrefix(cmd, "autark")
+    if (!(akku || pv || grid || autark)) return null
+    val soc = env.num(SenecIds.SOC)
+    val pvNow = env.num(SenecIds.PV)
+    if (soc == null && pvNow == null) return null // kein SENEC-Adapter: anderen Befehlen überlassen
+    if (voiceHas(cmd, "heute") || autark) {
+        var today = readSenec(env.client).today
+        if (today == null) {
+            voiceAwait<Map<String, JSONObject>> { done -> env.client.getStatesPattern(SenecIds.TODAY_PATTERN) { done(it) } }
+            today = readSenec(env.client).today
+        }
+        if (today == null) return VoiceReply("Für heute liegen noch keine Werte vom SENEC-Portal vor.", speak = true)
+        val parts = listOfNotNull(
+            voiceKwh(today.generatedWh)?.let { "erzeugt $it" },
+            voiceKwh(today.consumedWh)?.let { "verbraucht $it" },
+            voiceKwh(today.gridDrawWh)?.let { "aus dem Netz $it" },
+            voiceKwh(today.gridFeedWh)?.let { "eingespeist $it" })
+        val self = today.selfSufficiency?.let { " Autarkie ${voiceFmt(it)} Prozent." } ?: ""
+        return VoiceReply("Heute " + voiceListText(parts) + "." + self, speak = true, long = true)
+    }
+    val bat = env.num(SenecIds.BATTERY)
+    val house = env.num(SenecIds.HOUSE)
+    val g = env.num(SenecIds.GRID)
+    fun gridText(): String? = g?.let { when { it > SENEC_FLOW_MIN_W -> "Aus dem Netz kommen ${voiceWatt(it)}."; it < -SENEC_FLOW_MIN_W -> "Wir speisen ${voiceWatt(-it)} ein."; else -> "Über das Netz fließt gerade kaum Strom." } }
+    if (akku) {
+        val head = soc?.let { "Der Hausakku ist zu ${voiceFmt(it)} Prozent geladen" } ?: "Der Ladestand ist unbekannt"
+        val flow = when { bat == null -> ""; bat > SENEC_FLOW_MIN_W -> " und lädt mit ${voiceWatt(bat)}"; bat < -SENEC_FLOW_MIN_W -> " und gibt ${voiceWatt(-bat)} ans Haus ab"; else -> "" }
+        return VoiceReply("$head$flow.", speak = true)
+    }
+    if (grid && !pv) return VoiceReply(gridText() ?: "Der Netzwert ist gerade unbekannt.", speak = true)
+    val pvText = pvNow?.let { if (it < SENEC_FLOW_MIN_W) "Die PV erzeugt gerade nichts." else "Die PV erzeugt gerade ${voiceWatt(it)}." } ?: "Der PV-Wert ist gerade unbekannt."
+    val houseText = house?.let { " Das Haus braucht ${voiceWatt(it)}." } ?: ""
+    return VoiceReply(pvText + houseText + (gridText()?.let { " $it" } ?: ""), speak = true)
 }

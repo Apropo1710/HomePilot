@@ -17,7 +17,7 @@
 
 # HomePilot – verbindlicher Projektstatus
 
-**Letzter Abgleich:** 10.12.2026 (Version 1.54.0)
+**Letzter Abgleich:** 11.12.2026 (Version 1.55.0)
 **Repository:** https://github.com/Apropo1710/HomePilot
 
 Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches, Builds, Tests, Regeln, offene Punkte); es gibt keine weitere Statusdatei. Die README dient als Einstieg. Der aktuelle Code auf GitHub bleibt maßgeblich; diese Datei ersetzt nicht das Lesen des Codes.
@@ -58,6 +58,8 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 18. 1.47.0/1.48.0 am Gerät prüfen: Menüpunkt „Mehr“ für alle, Heizung nur für freigegebene Konten, Fernbedienung in beiden Ansichten (Tasten, Display-Liste, „Alle Geräte und Befehle“). Heizung bestätigt (Nutzer 10.12.2026): Skript `tekmar-tav.js` läuft, Betriebsart und Komfortstufe kommen in beide Richtungen zwischen Portal und App an.
 
 19. 1.48.0 am Gerät prüfen: Sprachsteuerung (Mikrofon-Berechtigung, Erkennung auf beiden Handys, Widget startet App und Zuhören auch aus dem Hintergrund, Vorlesen, alle Befehlsgruppen in Abschnitt 4).
+
+20. 1.55.0 am Gerät prüfen (SENEC V3 Duo, Adapter `senec` 2.16.6): Werte in Energie-Kachel und Energiefluss, Tageswerte (`_api.Anlagen.<id>.Dashboard.today.*`, ungeprüft, ob der Adapter sie so ablegt), Seite „Hausakku“ (Zellspannungen/SOH/Zyklen aus `BMS.*`: Ablage als Unterpunkte oder Array ungeprüft), „Nicht zugeordnet“, Sprachbefehle, Push „Hausakku & Sonne“ inkl. Wetterfilter und Sonnenprognose.
 
 ### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
 
@@ -132,7 +134,14 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 - Antwort als Leiste über der unteren Menüleiste (`VoiceHost`); Abfragen werden zusätzlich per `TextToSpeech` (Deutsch) vorgelesen. Abfragen lesen nur ioBroker-Werte bzw. das Wetter (Open-Meteo), keine zusätzlichen Geräteabfragen.
 
 ### Energie – „Verbraucht gerade Strom“ (seit 1.42.0)
-- Tippen auf „Aktuelle Gesamtleistung“ öffnet `ActivePowerPage` (`HomePilotFullScreenPage`): Geräte ab 2 W (`ACTIVE_POWER_THRESHOLD_W`), sortierbar nach Verbrauch oder Name (je Handy, `activePowerSort`), Zeile „Standby unter 2 W“, damit die Summe zur Gesamtleistung passt. Die Gesamtleistung ist die Summe der gemessenen Geräte (kein Hauszähler), eine Zeile „Nicht zugeordnet“ entfällt deshalb.
+- Tippen auf „Aktuelle Gesamtleistung“ öffnet `ActivePowerPage` (`HomePilotFullScreenPage`): Geräte ab 2 W (`ACTIVE_POWER_THRESHOLD_W`), sortierbar nach Verbrauch oder Name (je Handy, `activePowerSort`), Zeile „Standby unter 2 W“. Ohne SENEC ist die Gesamtleistung die Summe der gemessenen Geräte; mit SENEC (seit 1.55.0) der Hausverbrauch `GUI_HOUSE_POW`, dazu die Zeile „Nicht zugeordnet“ = Hausverbrauch − gemessene Geräte (nie negativ).
+
+### SENEC-Hausakku (seit 1.55.0)
+- Nur Werte aus ioBroker (`senec.0`), HomePilot fragt den Speicher nie ab. Live über das bestehende `subscribe("*")`; Anzeige liest alle 3 s den Zwischenspeicher (`rememberSenec`), beim ersten Mal einmal `getStates` (`senec.0.ENERGY.*`, `senec.0._api.Anlagen.*.Dashboard.today.*`). Vorzeichen: `GUI_GRID_POW` + Bezug/− Einspeisung, `GUI_BAT_DATA_POWER` + Laden/− Entladen. Status aus `STAT_STATE_Text` ohne „(Code)“.
+- Startseiten-Kachel „Energie“: PV, Akku % mit Status, Haus, Netz. Energieseite oben: Energiefluss (`SenecFlowCard`, Akku antippen → `Tab.BATTERY`) und „Heute“ aus dem Portal (Wh → kWh).
+- Seite „Hausakku“ (`Tab.BATTERY`, `SenecBatteryScreen`): Ladestand, Temperatur (`TEMPMEASURE.BATTERY_TEMP`), Gesundheit (`BMS.SOH`), Ladezyklen (`BMS.CYCLES`), Zellspannungen (`BMS.CELL_VOLTAGES_MODULE_A–D`, Einzelwert, Array oder Unterpunkte); BMS-Werte einmal je Minute per `getStates` bei offener Seite.
+- Sprache (`voiceSenec`, vor `voicePower`): Akku/Speicher, PV/Solar/erzeugen, einspeisen/Netz, „heute“/Autarkie (Tageswerte); `voicePower` nennt mit SENEC den Hausverbrauch. „Öffne Hausakku“.
+- Push „Hausakku & Sonne“ (`PushType.ENERGY`, Standard aus; Unterschalter je Handy: Akku voll an, Überschuss an, Sonnenprognose am Morgen aus). Der Hintergrunddienst liest alle 5 Minuten `GUI_BAT_DATA_FUEL_CHARGE` und `GUI_GRID_POW` per `getState` (kein Live-Abo, Akku). Akku voll ab 99,5 %, erneut erst nach < 90 %. Überschuss = Einspeisung ≥ Schwelle bei jeder Messung über die Mindestdauer (Lücke > 11 Min. setzt zurück), eine Meldung je Phase, neue Phase nach 30 Min. unter der Schwelle; vor dem Senden Open-Meteo 15-Minuten-Einstrahlung (ICON-D2): Mittel der nächsten Stunde ≥ 60 % von jetzt und ≥ 150 W/m², sonst warten (Prognose nicht erreichbar → trotzdem melden). Sonnenprognose: einmal zwischen 7 und 10 Uhr, längster Block 9–18 Uhr mit ≥ 400 W/m² Stundenmittel, mindestens 2 Stunden. Koordinaten zum Wetter-Ort der App, gemerkt je Ort. Schwelle (Vorgabe 1500 W) und Mindestdauer (Vorgabe 15 Min.) nur Admins, System → „Strom-Überschuss“, gemeinsame Einrichtung `surplusMinWatts`/`surplusMinMinutes`.
 
 ### Schiebeschalter (seit 1.44.0)
 - `HomePilotSwitch.kt`: paketeigene `Switch(...)` (0,8-fach, Fläche 44×32 dp) hat Vorrang vor `material3.*`, gilt damit für alle unqualifizierten Aufrufe. Seit 1.44.1 auch der Schalter in `GithubUpdateCard` (reine Designänderung, Abschnitt 5).
@@ -193,6 +202,8 @@ Arbeitsweise:
 - Plugin-System nur als langfristige Idee.
 
 ## 8. Verlauf (kompakt)
+
+- **11.12.2026 – 1.55.0:** SENEC-Hausakku (Energie-Kachel, Energiefluss, Tageswerte, „Nicht zugeordnet“, Seite „Hausakku“, Sprachbefehle) und Push „Hausakku & Sonne“ mit Überschuss-Schwelle für Admins und Wetterfilter. Neue Drawable `ic_badge_sun`, Kanal `homepilot_energy`. Updater unverändert. Nur CI, nicht am Gerät bestätigt.
 
 - **10.12.2026 – 1.54.0:** Einstellungen nach Geltung gruppiert (Mein Konto, App, System, Über HomePilot), Stimme und Standardraum aus „Sprachbefehle“ in die Einstellungen, Heizungsfreigabe in „Benutzer & Rechte“, Diagnosetexte nur Admins, Dark-Mode-Lesbarkeit und Schalterfarben. Nur CI, nicht am Gerät bestätigt.
 

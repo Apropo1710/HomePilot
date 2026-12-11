@@ -33,10 +33,12 @@ import java.time.format.DateTimeFormatter
 // Hintergrunddienst für Wassermelder und Haushaltsgeräte (ioBroker-Adapter device-reminder).
 // ---------------------------------------------------------------------------------------------
 
-internal enum class PushType(val key: String, val label: String, val channelId: String) {
+internal enum class PushType(val key: String, val label: String, val channelId: String, val defaultOn: Boolean = true) {
     TODO("pushTodo", "ToDo-Erinnerungen", "homepilot_todo"),
     WATER("pushWater", "Wassermelder", "homepilot_water_alarm"),
-    APPLIANCE("pushAppliance", "Waschmaschine & Co.", "homepilot_appliance")
+    APPLIANCE("pushAppliance", "Waschmaschine & Co.", "homepilot_appliance"),
+    /** Seit 1.55.0: Hausakku voll, PV-Überschuss, Sonnenprognose am Morgen (SENEC). Standard aus. */
+    ENERGY("pushEnergy", "Hausakku & Sonne", "homepilot_energy", defaultOn = false)
 }
 
 /** Zustand des Hintergrunddienstes für die Einstellungen (nur im App-Prozess gültig). */
@@ -60,7 +62,7 @@ internal object PushSettings {
     fun master(context: Context) = prefs(context).getBoolean(KEY_MASTER, true)
     fun setMaster(context: Context, value: Boolean) { prefs(context).edit().putBoolean(KEY_MASTER, value).apply(); HomePilotPushService.sync(context) }
 
-    fun typeOn(context: Context, type: PushType) = prefs(context).getBoolean(type.key, true)
+    fun typeOn(context: Context, type: PushType) = prefs(context).getBoolean(type.key, type.defaultOn)
     fun setType(context: Context, type: PushType, value: Boolean) { prefs(context).edit().putBoolean(type.key, value).apply(); HomePilotPushService.sync(context) }
 
     /** Darf diese Art Nachricht auf diesem Handy erscheinen? */
@@ -81,8 +83,24 @@ internal object PushSettings {
     }
     private fun muted(context: Context): Set<String> = prefs(context).getStringSet(KEY_MUTED, emptySet()) ?: emptySet()
 
-    /** Hintergrunddienst nur, wenn etwas ihn braucht (Wassermelder oder Haushaltsgeräte). */
-    fun needsService(context: Context) = master(context) && (typeOn(context, PushType.WATER) || typeOn(context, PushType.APPLIANCE))
+    // --- Hausakku & Sonne (seit 1.55.0): Unterschalter je Handy ---
+    fun energyFull(context: Context) = prefs(context).getBoolean("pushEnergyFull", true)
+    fun setEnergyFull(context: Context, value: Boolean) = prefs(context).edit().putBoolean("pushEnergyFull", value).apply()
+    fun energySurplus(context: Context) = prefs(context).getBoolean("pushEnergySurplus", true)
+    fun setEnergySurplus(context: Context, value: Boolean) = prefs(context).edit().putBoolean("pushEnergySurplus", value).apply()
+    fun energyMorning(context: Context) = prefs(context).getBoolean("pushEnergyMorning", false)
+    fun setEnergyMorning(context: Context, value: Boolean) = prefs(context).edit().putBoolean("pushEnergyMorning", value).apply()
+
+    /** Schwelle und Mindestdauer für den Überschuss stellen Admins für alle Handys ein (gemeinsame Einrichtung). */
+    const val DEFAULT_SURPLUS_WATTS = 1500
+    const val DEFAULT_SURPLUS_MINUTES = 15
+    val SURPLUS_MINUTE_CHOICES = listOf(5, 10, 15, 20, 30, 45, 60)
+    fun surplusWatts(context: Context) = prefs(context).getInt("surplusMinWatts", DEFAULT_SURPLUS_WATTS)
+    fun surplusMinutes(context: Context) = prefs(context).getInt("surplusMinMinutes", DEFAULT_SURPLUS_MINUTES)
+
+    /** Hintergrunddienst nur, wenn etwas ihn braucht (Wassermelder, Haushaltsgeräte oder Hausakku & Sonne). */
+    fun needsService(context: Context) = master(context) &&
+        (typeOn(context, PushType.WATER) || typeOn(context, PushType.APPLIANCE) || typeOn(context, PushType.ENERGY))
 }
 
 /** Einheitliches Aussehen: weißes HomePilot-Haus in der Statusleiste, farbiges Logo mit Symbol in der Nachricht. */
@@ -90,12 +108,14 @@ internal object HomePilotNotify {
     enum class Badge(val drawable: Int) {
         BELL(R.drawable.ic_badge_bell),
         WATER(R.drawable.ic_badge_water),
-        LAUNDRY(R.drawable.ic_badge_laundry)
+        LAUNDRY(R.drawable.ic_badge_laundry),
+        SUN(R.drawable.ic_badge_sun)
     }
 
     val SMALL_ICON = R.drawable.ic_stat_homepilot
     val CHANNEL_WATER = PushType.WATER.channelId
     val CHANNEL_APPLIANCE = PushType.APPLIANCE.channelId
+    val CHANNEL_ENERGY = PushType.ENERGY.channelId
     const val CHANNEL_BACKGROUND = "homepilot_background"
     private const val BLUE = 0xFF1769AA.toInt()
     private val cache = mutableMapOf<Badge, Bitmap>()
@@ -132,6 +152,10 @@ internal object HomePilotNotify {
             NotificationChannel(CHANNEL_APPLIANCE, "HomePilot Waschmaschine & Co.", NotificationManager.IMPORTANCE_HIGH).apply {
                 description = "Meldung, wenn ein Haushaltsgerät fertig ist"
             })
+        if (manager.getNotificationChannel(CHANNEL_ENERGY) == null) manager.createNotificationChannel(
+            NotificationChannel(CHANNEL_ENERGY, "HomePilot Hausakku & Sonne", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "Hausakku voll, Strom-Überschuss und Sonnenprognose"
+            })
         if (manager.getNotificationChannel(CHANNEL_BACKGROUND) == null) manager.createNotificationChannel(
             NotificationChannel(CHANNEL_BACKGROUND, "HomePilot im Hintergrund", NotificationManager.IMPORTANCE_MIN).apply {
                 description = "Dauerhafte Anzeige, solange HomePilot auf Wassermelder und Geräte achtet"; setShowBadge(false)
@@ -148,6 +172,11 @@ internal object HomePilotNotify {
 private const val WATER_NOTIFICATION_ID = 7302
 private const val APPLIANCE_NOTIFICATION_ID = 7310
 private const val BACKGROUND_NOTIFICATION_ID = 7311
+private const val ENERGY_FULL_NOTIFICATION_ID = 7313
+private const val ENERGY_SURPLUS_NOTIFICATION_ID = 7314
+private const val ENERGY_MORNING_NOTIFICATION_ID = 7315
+private const val SENEC_SOC_ID = "senec.0.ENERGY.GUI_BAT_DATA_FUEL_CHARGE"
+private const val SENEC_GRID_ID = "senec.0.ENERGY.GUI_GRID_POW"
 internal const val FLOOD_STATE_ID = "shelly.0.SHWT-1#AC5FD3#1.sensor.flood"
 
 /** Wasseralarm – aus der App und aus dem Hintergrunddienst; gleiche ID, daher nie doppelt. */
@@ -188,6 +217,17 @@ class HomePilotPushService : Service() {
         /** Geräte der gerade angezeigten Geräte-Nachricht (seit 1.52.0, zum Zusammenführen). */
         private const val KEY_SHOWN = "pushApplianceShown"
         private const val KEY_WATER_ACTIVE = "pushWaterNotifiedActive"
+        private const val ENERGY_INTERVAL_MS = 5 * 60_000L
+        private const val SURPLUS_PAUSE_MS = 30 * 60_000L
+        private const val KEY_ENERGY_LAST = "pushEnergyLastSample"
+        private const val KEY_FULL_NOTIFIED = "pushEnergyFullNotified"
+        private const val KEY_SURPLUS_SINCE = "pushSurplusSince"
+        private const val KEY_SURPLUS_BELOW = "pushSurplusBelowSince"
+        private const val KEY_SURPLUS_NOTIFIED = "pushSurplusNotified"
+        private const val KEY_MORNING_DATE = "pushSunMorningDate"
+        private const val KEY_GEO_CITY = "pushWeatherGeoCity"
+        private const val KEY_GEO_LAT = "pushWeatherLat"
+        private const val KEY_GEO_LON = "pushWeatherLon"
         private val endFormat = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm:ss")
         @Volatile private var running = false
         @Volatile private var wifi = false
@@ -265,7 +305,7 @@ class HomePilotPushService : Service() {
         val notification = Notification.Builder(this, HomePilotNotify.CHANNEL_BACKGROUND)
             .setSmallIcon(HomePilotNotify.SMALL_ICON)
             .setContentTitle("HomePilot achtet auf Meldungen")
-            .setContentText("Wassermelder und Haushaltsgeräte, solange du im WLAN zu Hause bist.")
+            .setContentText("Push-Nachrichten, solange du im WLAN zu Hause bist.")
             .setContentIntent(HomePilotNotify.openApp(this, 7311))
             .setOngoing(true)
             .build()
@@ -284,6 +324,8 @@ class HomePilotPushService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (!PushSettings.needsService(this)) { stopSelf(); return START_NOT_STICKY }
+        // Schalter „Hausakku & Sonne“ geändert, während der Dienst schon verbunden ist.
+        if (ready) { main.removeCallbacks(energyCheck); main.postDelayed(energyCheck, 3_000) }
         return START_STICKY
     }
 
@@ -326,6 +368,7 @@ class HomePilotPushService : Service() {
     }
 
     private fun closeSocket() {
+        main.removeCallbacks(energyCheck)
         ready = false
         connected = false
         socket?.off()
@@ -337,6 +380,8 @@ class HomePilotPushService : Service() {
     private fun onReady(client: IoBrokerSocket) {
         ready = true
         connected = true
+        main.removeCallbacks(energyCheck)
+        main.postDelayed(energyCheck, 5_000)
         client.emit("subscribe", FLOOD_STATE_ID)
         client.emit("subscribe", "$APPLIANCE_PREFIX*")
         client.emit("getState", FLOOD_STATE_ID, IoBrokerAck { args ->
@@ -388,6 +433,187 @@ class HomePilotPushService : Service() {
             val end = lastEnd(state?.opt("val")?.toString()) ?: return
             handleEnds(mapOf(deviceName(id) to end), arrival = false)
         }
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // Hausakku & Sonne (seit 1.55.0). Keine Live-Abos der schnell wechselnden SENEC-Werte (Akku):
+    // alle 5 Minuten zwei Werte aus ioBroker lesen. Der Speicher selbst wird nie abgefragt.
+    // -----------------------------------------------------------------------------------------
+    private val energyCheck: Runnable = object : Runnable {
+        override fun run() {
+            val client = socket
+            if (client == null || !ready || !PushSettings.allowed(this@HomePilotPushService, PushType.ENERGY)) return
+            readNumber(client, SENEC_SOC_ID) { soc ->
+                readNumber(client, SENEC_GRID_ID) { grid -> if (socket === client) onEnergySample(soc, grid) }
+            }
+            main.postDelayed(this, ENERGY_INTERVAL_MS)
+        }
+    }
+
+    private fun readNumber(client: IoBrokerSocket, id: String, callback: (Double?) -> Unit) {
+        client.emit("getState", id, IoBrokerAck { args ->
+            val value = when (val raw = (args.getOrNull(1) as? JSONObject)?.opt("val")) {
+                is Number -> raw.toDouble(); is String -> raw.toDoubleOrNull(); else -> null
+            }
+            main.post { callback(value?.takeIf { it.isFinite() }) }
+        })
+    }
+
+    private fun onEnergySample(soc: Double?, grid: Double?) {
+        val now = System.currentTimeMillis()
+        // Lücke (Handy war weg oder Dienst pausiert): eine alte Überschuss-Serie zählt nicht weiter.
+        val last = prefs.getLong(KEY_ENERGY_LAST, 0L)
+        if (last > 0 && now - last > 2 * ENERGY_INTERVAL_MS + 60_000) prefs.edit().putLong(KEY_SURPLUS_SINCE, 0L).apply()
+        prefs.edit().putLong(KEY_ENERGY_LAST, now).apply()
+
+        if (soc != null && PushSettings.energyFull(this)) {
+            val notified = prefs.getBoolean(KEY_FULL_NOTIFIED, false)
+            if (soc >= 99.5 && !notified) {
+                prefs.edit().putBoolean(KEY_FULL_NOTIFIED, true).apply()
+                postEnergyNotification(ENERGY_FULL_NOTIFICATION_ID, "Hausakku ist voll", "Der Speicher ist zu 100 % geladen. Weiterer Sonnenstrom geht jetzt ins Netz.")
+            }
+            if (soc < 90 && notified) prefs.edit().putBoolean(KEY_FULL_NOTIFIED, false).apply()
+        }
+        if (grid != null && PushSettings.energySurplus(this)) handleSurplus(-grid, now)
+        if (PushSettings.energyMorning(this)) checkMorningForecast(now)
+    }
+
+    /**
+     * Überschuss = echte Einspeisung ins Netz. Gemeldet wird erst, wenn jede Messung über die
+     * eingestellte Mindestdauer über der Schwelle lag, und nur einmal je Überschuss-Phase. Eine neue
+     * Phase beginnt erst, wenn die Einspeisung mindestens 30 Minuten unter der Schwelle war.
+     * Vor dem Senden prüft die DWD-Prognose (ICON-D2, 15 Minuten), ob die Sonne noch eine Stunde hält.
+     */
+    private fun handleSurplus(export: Double, now: Long) {
+        val threshold = PushSettings.surplusWatts(this)
+        val minutes = PushSettings.surplusMinutes(this)
+        val edit = prefs.edit()
+        if (export >= threshold) {
+            edit.putLong(KEY_SURPLUS_BELOW, 0L)
+            var since = prefs.getLong(KEY_SURPLUS_SINCE, 0L)
+            if (since == 0L) { since = now; edit.putLong(KEY_SURPLUS_SINCE, now) }
+            edit.apply()
+            if (!prefs.getBoolean(KEY_SURPLUS_NOTIFIED, false) && now - since >= minutes * 60_000L) {
+                prefs.edit().putBoolean(KEY_SURPLUS_NOTIFIED, true).apply()
+                sunHoldsForAnHour { holds ->
+                    if (holds == false) {
+                        // Laut Prognose zieht gleich Bewölkung auf: nicht melden, später erneut prüfen.
+                        prefs.edit().putBoolean(KEY_SURPLUS_NOTIFIED, false).putLong(KEY_SURPLUS_SINCE, System.currentTimeMillis()).apply()
+                    } else {
+                        val kw = String.format(java.util.Locale.GERMANY, "%.1f", export / 1000.0)
+                        postEnergyNotification(ENERGY_SURPLUS_NOTIFICATION_ID, "$kw kW Sonnenstrom übrig",
+                            "Seit mindestens $minutes Minuten geht Strom ins Netz" + (if (holds == true) " und laut Prognose bleibt es sonnig" else "") +
+                                ". Guter Moment für Waschmaschine, Trockner & Co.")
+                    }
+                }
+            }
+        } else {
+            edit.putLong(KEY_SURPLUS_SINCE, 0L)
+            var below = prefs.getLong(KEY_SURPLUS_BELOW, 0L)
+            if (below == 0L) { below = now; edit.putLong(KEY_SURPLUS_BELOW, now) }
+            if (prefs.getBoolean(KEY_SURPLUS_NOTIFIED, false) && now - below >= SURPLUS_PAUSE_MS) edit.putBoolean(KEY_SURPLUS_NOTIFIED, false)
+            edit.apply()
+        }
+    }
+
+    /** Morgens einmal: Stunden mit viel Sonne heute (ab 400 W/m²), nur wenn es mindestens zwei am Stück sind. */
+    private fun checkMorningForecast(now: Long) {
+        val local = java.time.Instant.ofEpochMilli(now).atZone(ZoneId.of("Europe/Berlin"))
+        if (local.hour !in 7..10) return
+        val today = local.toLocalDate().toString()
+        if (prefs.getString(KEY_MORNING_DATE, null) == today || morningRunning) return
+        morningRunning = true
+        Thread {
+            val hours = runCatching { sunnyHoursToday() }.getOrNull()
+            main.post {
+                morningRunning = false
+                if (hours == null) return@post
+                prefs.edit().putString(KEY_MORNING_DATE, today).apply()
+                if (hours.second - hours.first >= 2) postEnergyNotification(ENERGY_MORNING_NOTIFICATION_ID, "Heute viel Sonne",
+                    "Laut Prognose etwa von ${hours.first} bis ${hours.second} Uhr – guter Zeitraum für Waschmaschine, Trockner & Co.")
+            }
+        }.start()
+    }
+    private var morningRunning = false
+
+    /** null = Prognose nicht erreichbar (dann wird trotzdem gemeldet), sonst ob die nächste Stunde sonnig bleibt. */
+    private fun sunHoldsForAnHour(callback: (Boolean?) -> Unit) {
+        Thread {
+            val result = runCatching {
+                val (lat, lon) = weatherLocation() ?: return@runCatching null
+                val data = httpJson("https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&minutely_15=shortwave_radiation&past_minutely_15=1&forecast_minutely_15=5&timezone=Europe%2FBerlin")
+                val values = data.optJSONObject("minutely_15")?.optJSONArray("shortwave_radiation") ?: return@runCatching null
+                val list = (0 until values.length()).mapNotNull { i -> values.optDouble(i).takeIf { !values.isNull(i) && it.isFinite() } }
+                if (list.size < 3) return@runCatching null
+                val now = list.first()
+                val next = list.drop(1)
+                // Hält, wenn die nächste Stunde im Schnitt noch mindestens 60 % der aktuellen Einstrahlung hat.
+                next.average() >= 0.6 * now && next.average() >= 150.0
+            }.getOrNull()
+            main.post { callback(result) }
+        }.start()
+    }
+
+    /** Erster und letzter+1 Stundenwert heute (8–18 Uhr) mit ≥ 400 W/m², längster zusammenhängender Block. */
+    private fun sunnyHoursToday(): Pair<Int, Int>? {
+        val (lat, lon) = weatherLocation() ?: return null
+        val data = httpJson("https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&hourly=shortwave_radiation&forecast_days=1&timezone=Europe%2FBerlin")
+        val hourly = data.optJSONObject("hourly") ?: return null
+        val times = hourly.optJSONArray("time") ?: return null
+        val values = hourly.optJSONArray("shortwave_radiation") ?: return null
+        var best = 0 to 0
+        var start = -1
+        for (i in 0 until times.length()) {
+            val hour = times.optString(i).substringAfter('T').substringBefore(':').toIntOrNull() ?: continue
+            // Wert = Mittel der vorangegangenen Stunde: Stunde h deckt h-1 bis h ab.
+            val sunny = hour in 9..18 && !values.isNull(i) && values.optDouble(i) >= 400.0
+            if (sunny && start < 0) start = hour - 1
+            if (!sunny && start >= 0) { if (hour - 1 - start > best.second - best.first) best = start to hour - 1; start = -1 }
+        }
+        if (start >= 0 && 18 - start > best.second - best.first) best = start to 18
+        return best
+    }
+
+    /** Koordinaten zum Wetter-Ort der App (Einstellungen → Wetter), einmal je Ort aufgelöst und gemerkt. */
+    private fun weatherLocation(): Pair<Double, Double>? {
+        val city = (prefs.getString("weatherCity", "Kaan") ?: "Kaan").trim()
+        if (prefs.getString(KEY_GEO_CITY, null) == city) {
+            val lat = prefs.getFloat(KEY_GEO_LAT, Float.NaN); val lon = prefs.getFloat(KEY_GEO_LON, Float.NaN)
+            if (!lat.isNaN() && !lon.isNaN()) return lat.toDouble() to lon.toDouble()
+        }
+        val term = Regex("^(\\d{5})\\s+(.+)$").matchEntire(city)?.groupValues?.get(2) ?: city
+        val geo = httpJson("https://geocoding-api.open-meteo.com/v1/search?name=${java.net.URLEncoder.encode(term, "UTF-8")}&count=1&language=de&format=json&countryCode=DE")
+        val place = geo.optJSONArray("results")?.optJSONObject(0) ?: return null
+        val lat = place.optDouble("latitude"); val lon = place.optDouble("longitude")
+        if (!lat.isFinite() || !lon.isFinite()) return null
+        prefs.edit().putString(KEY_GEO_CITY, city).putFloat(KEY_GEO_LAT, lat.toFloat()).putFloat(KEY_GEO_LON, lon.toFloat()).apply()
+        return lat to lon
+    }
+
+    private fun httpJson(url: String): JSONObject {
+        val connection = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
+            connectTimeout = 8000; readTimeout = 8000; requestMethod = "GET"; setRequestProperty("Accept", "application/json")
+        }
+        try {
+            check(connection.responseCode in 200..299) { "HTTP ${connection.responseCode}" }
+            return JSONObject(connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() })
+        } finally { connection.disconnect() }
+    }
+
+    private fun postEnergyNotification(id: Int, title: String, text: String) {
+        if (!PushSettings.allowed(this, PushType.ENERGY)) return
+        if (Build.VERSION.SDK_INT >= 33 && this.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        val manager = getSystemService(NotificationManager::class.java) ?: return
+        manager.notify(id, Notification.Builder(this, HomePilotNotify.CHANNEL_ENERGY)
+            .setSmallIcon(HomePilotNotify.SMALL_ICON)
+            .setLargeIcon(HomePilotNotify.largeIcon(this, HomePilotNotify.Badge.SUN))
+            .setColor(0xFF1769AA.toInt())
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
+            .setContentIntent(HomePilotNotify.openApp(this, id))
+            .setAutoCancel(true)
+            .build())
     }
 
     private fun handled(): JSONObject = runCatching { JSONObject(prefs.getString(KEY_HANDLED, null) ?: "{}") }.getOrDefault(JSONObject())
