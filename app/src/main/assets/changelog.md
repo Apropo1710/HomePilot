@@ -2,6 +2,9 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.55.1 – 11.12.2026
+- Energieseite: „1 Gerät verbraucht gerade Strom“ statt „1 verbrauchen“, und der Hinweis heißt jetzt „Antippen: messbare Geräte, die gerade Strom verbrauchen“.
+
 ## 1.55.0 – 11.12.2026
 - Hausakku (SENEC) in HomePilot: Die Energie-Kachel auf der Startseite zeigt PV, Akku, Haus und Netz auf einen Blick.
 - Die Energieseite zeigt oben den Energiefluss (PV, Netz, Akku, Haus) und die Tageswerte aus dem SENEC-Portal.

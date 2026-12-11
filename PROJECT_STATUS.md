@@ -17,7 +17,7 @@
 
 # HomePilot – verbindlicher Projektstatus
 
-**Letzter Abgleich:** 11.12.2026 (Version 1.55.0)
+**Letzter Abgleich:** 11.12.2026 (Version 1.55.1)
 **Repository:** https://github.com/Apropo1710/HomePilot
 
 Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches, Builds, Tests, Regeln, offene Punkte); es gibt keine weitere Statusdatei. Die README dient als Einstieg. Der aktuelle Code auf GitHub bleibt maßgeblich; diese Datei ersetzt nicht das Lesen des Codes.
@@ -202,6 +202,8 @@ Arbeitsweise:
 - Plugin-System nur als langfristige Idee.
 
 ## 8. Verlauf (kompakt)
+
+- **11.12.2026 – 1.55.1:** Energieseite: Einzahl „1 Gerät verbraucht“, Hinweis „Antippen: messbare Geräte, die gerade Strom verbrauchen“ (Nutzer). Nur CI, nicht am Gerät bestätigt.
 
 - **11.12.2026 – 1.55.0:** SENEC-Hausakku (Energie-Kachel, Energiefluss, Tageswerte, „Nicht zugeordnet“, Seite „Hausakku“, Sprachbefehle) und Push „Hausakku & Sonne“ mit Überschuss-Schwelle für Admins und Wetterfilter. Neue Drawable `ic_badge_sun`, Kanal `homepilot_energy`. Updater unverändert. Nur CI, nicht am Gerät bestätigt.
 

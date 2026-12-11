@@ -4476,12 +4476,13 @@ private fun EnergyScreen(items: List<DeviceItem>, price: String, onPrice: (Strin
     var showActive by remember { mutableStateOf(false) }
     val activeCount = measured.count { (it.powerWatts ?: 0.0) >= ACTIVE_POWER_THRESHOLD_W }
     val house = senec.house
-    CardBlock(panel, text, "Aktuelle Gesamtleistung", "Antippen: Geräte, die gerade Strom verbrauchen", Icons.Default.Bolt,
+    CardBlock(panel, text, "Aktuelle Gesamtleistung", "Antippen: messbare Geräte, die gerade Strom verbrauchen", Icons.Default.Bolt,
         action = { showActive = true }, modifier = Modifier.clickable { showActive = true }) {
         Text(String.format(java.util.Locale.GERMANY, "%.1f W", house ?: watts), fontSize = 25.sp, fontWeight = FontWeight.Bold, color = Blue)
         if (house != null) Text(String.format(java.util.Locale.GERMANY, "Hausverbrauch laut SENEC · gemessen %.1f W · nicht zugeordnet %.1f W", watts, (house - watts).coerceAtLeast(0.0)),
             color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-        Text("${measured.size} Geräte mit aktuellem Leistungswert · $activeCount verbrauchen gerade Strom", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+        Text((if (measured.size == 1) "1 Gerät" else "${measured.size} Geräte") + " mit aktuellem Leistungswert · " +
+            (if (activeCount == 1) "1 Gerät verbraucht" else "$activeCount verbrauchen") + " gerade Strom", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
     }
     if (showActive) ActivePowerPage(measured, text, house) { showActive = false }
     if (measured.isEmpty()) Text("Aktuell sind keine echten Leistungswerte verfügbar.", color = MaterialTheme.colorScheme.onSurfaceVariant)
