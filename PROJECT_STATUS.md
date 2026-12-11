@@ -63,6 +63,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 ### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
 
+- SENEC/SOLECTRUS (Nutzer 11.12.2026): Knopf „Auswertung öffnen“ auf der Energieseite, öffnet das SOLECTRUS-Dashboard im Browser (Synology `http://192.168.178.27:3000`, nur im Heimnetz/VPN erreichbar). Adresse als Admin-Einstellung, nicht fest im Code.
 - Stimme (Nutzer 10.12.2026, Screenshot): Liste zeigt dieselbe Stimme mehrfach – „Standard des Handys“, der Google-Verweis „de-DE-language“ und „dea“ klingen gleich; zudem jede Stimme doppelt (lokal und „braucht Internet“). Neu: Verweis-Einträge (`-language`) ausblenden, je Stimmcode nur eine Zeile, Internet-Variante als Schalter „bessere Qualität (braucht Internet)“ in derselben Zeile, bei „Standard des Handys“ anzeigen, welche Stimme das gerade ist.
 
 ## 4. Funktionsumfang
