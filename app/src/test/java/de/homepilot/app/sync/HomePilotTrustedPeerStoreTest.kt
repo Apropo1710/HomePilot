@@ -40,6 +40,18 @@ class HomePilotTrustedPeerStoreTest {
     }
 
     @Test
+    fun renamePeerUpdatesOnlyKnownPeersAndReportsChanges() {
+        val peer = store.trustPeer(newPublicKey(), "Gekoppeltes Gerät")
+        assertTrue(store.renamePeer(peer.peerId, "Jenny Redmi Note 17"))
+        assertEquals("Jenny Redmi Note 17", HomePilotTrustedPeerStore(context).trustedPeers().single().displayName)
+        assertFalse(store.renamePeer(peer.peerId, "Jenny Redmi Note 17"))
+        assertFalse(store.renamePeer(peer.peerId, "   "))
+        assertFalse(store.renamePeer("0".repeat(64), "Fremd"))
+        assertEquals(1, store.trustedPeers().size)
+        assertTrue(store.isTrusted(peer.peerId, peer.publicKeyBase64))
+    }
+
+    @Test
     fun revocationRemovesPeerAndUnknownPeerCannotBeRevoked() {
         val peer = store.trustPeer(newPublicKey(), "Tablet")
         assertTrue(store.revokePeer(peer.peerId))

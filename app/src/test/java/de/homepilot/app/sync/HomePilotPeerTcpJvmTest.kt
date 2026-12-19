@@ -1,5 +1,6 @@
 package de.homepilot.app.sync
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -27,12 +28,11 @@ class HomePilotPeerTcpJvmTest {
         try {
             val accepted = executor.submit<Boolean> {
                 listener.accept().use {
-                    HomePilotPeerTcp.authenticateAsServer(it, server, serverTrust)
-                    true
+                    HomePilotPeerTcp.authenticateAsServer(it, server, serverTrust) == client.getOrCreateIdentity().peerId
                 }
             }
             Socket(InetAddress.getLoopbackAddress(), listener.localPort).use {
-                HomePilotPeerTcp.authenticateAsClient(it, client, clientTrust)
+                assertEquals(server.getOrCreateIdentity().peerId, HomePilotPeerTcp.authenticateAsClient(it, client, clientTrust))
             }
             assertTrue(accepted.get(15, TimeUnit.SECONDS))
         } finally {

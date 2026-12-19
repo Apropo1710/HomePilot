@@ -2,6 +2,11 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.56.0 – 19.12.2026
+- „Smartphones koppeln“ zeigt jetzt die gekoppelten Handys mit ihrem Namen an. Einzelne Kopplungen lassen sich mit „Entfernen“ (mit Rückfrage) lösen.
+- Der Name kommt vom anderen Handy selbst: Jedes Handy schickt seinen Namen beim Abgleich mit. Bisher wurde ein falscher Name gespeichert („HomePilot-Gerät“ oder der eigene Name) – bestehende Kopplungen werden automatisch richtig, neu koppeln ist nicht nötig. Dafür müssen beide Handys diese Version haben.
+- „Name dieses Geräts“ wird gespeichert und ist anfangs der Name des Handys aus den Android-Einstellungen.
+
 ## 1.55.2 – 19.12.2026
 - Handywechsel: Bei einer Datenübertragung auf ein neues Handy (z. B. Xiaomi-Datenübertragung) oder beim Wiederherstellen eines Backups nimmt HomePilot jetzt Einstellungen, Konten, Räume, Geräte und ToDos mit. Nicht übertragen werden das ioBroker-Passwort und die Kopplung mit anderen Handys – beides richtest du auf dem neuen Handy einmal neu ein. Wirkt ab der nächsten Übertragung, die von dieser Version aus gemacht wird.
 

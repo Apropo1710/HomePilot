@@ -7,6 +7,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
@@ -29,6 +30,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PhonelinkRing
@@ -56,7 +58,8 @@ internal fun HomePilotPairingSection(panel: Color, text: Color) {
     val responseFactory = remember(identityStore) { HomePilotPairingResponse(identityStore) }
     var controller by remember { mutableStateOf<HomePilotPairingSessionController?>(null) }
     var localFingerprint by remember { mutableStateOf<String?>(null) }
-    var displayName by remember { mutableStateOf("HomePilot-Gerät") }
+    var displayName by remember { mutableStateOf(LocalDeviceName.get(context)) }
+    var removeCandidate by remember { mutableStateOf<HomePilotTrustedPeerStore.TrustedPeer?>(null) }
     var qrPayload by remember { mutableStateOf<String?>(null) }
     var scannedInvitationPayload by remember { mutableStateOf<String?>(null) }
     var pending by remember { mutableStateOf<HomePilotPairingSessionController.PendingConfirmation?>(null) }
@@ -126,7 +129,7 @@ internal fun HomePilotPairingSection(panel: Color, text: Color) {
                             ?: throw IllegalArgumentException("Die signierte Antwort ist ungültig oder gehört nicht zu dieser Einladung.")
                         active.confirmOutgoingResponseAndCreateAcknowledgement(
                             confirmation = confirmation,
-                            displayName = "HomePilot-Gerät",
+                            displayName = LocalDeviceName.PAIRING_PLACEHOLDER,
                             createAcknowledgement = { response, now ->
                                 HomePilotPairingAcknowledgement.create(identityStore, response, now).toPayload()
                             }
@@ -200,7 +203,7 @@ internal fun HomePilotPairingSection(panel: Color, text: Color) {
             try {
                 val (network, _) = findWifi()
                 val active = getController()
-                val response = active.confirmIncomingInvitation(confirmation, displayName)
+                val response = active.confirmIncomingInvitation(confirmation, LocalDeviceName.PAIRING_PLACEHOLDER)
                 val invitation = HomePilotPairingInvitation.parseAndVerify(
                     scannedInvitationPayload ?: throw IllegalStateException("Die Einladungssitzung ist nicht verfügbar.")
                 ) ?: throw IllegalStateException("Die Einladungssitzung ist abgelaufen.")
@@ -228,7 +231,9 @@ internal fun HomePilotPairingSection(panel: Color, text: Color) {
     val qrBitmap = remember(qrPayload) {
         qrPayload?.let { payload -> runCatching { HomePilotPairingQrCode.encode(payload, 640).toBitmap() }.getOrNull() }
     }
-    val pairedCount = trustedStore.trustedPeers().size
+    // Liste neu lesen nach Koppeln/Entfernen und wenn ein Partner seinen Namen geschickt hat.
+    val pairedPeers = remember(PeerSyncSignals.pairingRevision, PeerSyncSignals.peerNamesRevision, trustedStore) { trustedStore.trustedPeers() }
+    val pairedCount = pairedPeers.size
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     // Keep the section open while a pairing session is running.
     val open = expanded || pending != null || qrBitmap != null || busy
@@ -238,7 +243,7 @@ internal fun HomePilotPairingSection(panel: Color, text: Color) {
         else "Gekoppelte Geräte: $pairedCount · Abgleich im WLAN alle 30 s",
         Icons.Default.PhonelinkRing, open, { expanded = !open }
     ) {
-        OutlinedTextField(value = displayName, onValueChange = { displayName = it.take(48) }, label = { Text("Name dieses Geräts") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = displayName, onValueChange = { displayName = it.take(LocalDeviceName.MAX_LENGTH); LocalDeviceName.set(context, displayName) }, label = { Text("Name dieses Geräts") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         if (pending != null) {
             Text("Mit diesem Gerät koppeln?", color = text, fontSize = 13.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -259,6 +264,40 @@ internal fun HomePilotPairingSection(panel: Color, text: Color) {
         if (pairedCount > 0 && PeerSyncSignals.lastStatus.isNotBlank()) {
             Text("Letzter Abgleich: ${PeerSyncSignals.lastStatus}", color = muted, fontSize = 11.sp)
         }
+        if (pairedPeers.isNotEmpty()) {
+            Text("Gekoppelt", color = text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            pairedPeers.forEach { peer ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(peer.displayName, color = text, fontSize = 13.sp)
+                        Text(peer.fingerprint.take(19) + " …", color = muted, fontSize = 10.sp)
+                    }
+                    OutlinedButton(onClick = { removeCandidate = peer }, enabled = !busy) { Text("Entfernen") }
+                }
+            }
+        }
+    }
+    removeCandidate?.let { peer ->
+        HomePilotDialog(
+            onDismissRequest = { removeCandidate = null },
+            title = { Text("Gerät entfernen?") },
+            text = {
+                Text(
+                    "„${peer.displayName}“ wird nicht mehr mit diesem Handy abgeglichen. " +
+                        "Auf dem anderen Handy bitte dieses Gerät ebenfalls entfernen. Neu koppeln geht jederzeit per QR-Code.",
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val removed = trustedStore.revokePeer(peer.peerId)
+                    status = if (removed) "„${peer.displayName}“ entfernt." else "Entfernen hat nicht geklappt."
+                    removeCandidate = null
+                    PeerSyncSignals.pairingRevision++
+                }) { Text("Entfernen") }
+            },
+            dismissButton = { OutlinedButton(onClick = { removeCandidate = null }) { Text("Abbrechen") } }
+        )
     }
 }
 

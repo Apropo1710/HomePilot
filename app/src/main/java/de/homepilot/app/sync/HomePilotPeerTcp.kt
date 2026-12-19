@@ -45,7 +45,7 @@ internal object HomePilotPeerTcp {
         }
     }
 
-    fun authenticateAsClient(socket: Socket, identityStore: HomePilotPeerSigner, trustedPeers: HomePilotPeerTrust) {
+    fun authenticateAsClient(socket: Socket, identityStore: HomePilotPeerSigner, trustedPeers: HomePilotPeerTrust): String {
         val previousTimeout = socket.soTimeout
         val deadline = deadlineAfter(HANDSHAKE_TIMEOUT_MS)
         try {
@@ -57,7 +57,7 @@ internal object HomePilotPeerTcp {
             output.flush()
             require(readInt(input, socket, deadline) == MAGIC) { "Ungültige HomePilot-Gegenstelle." }
             val serverNonce = readBytes(input, socket, deadline, NONCE_BYTES)
-            exchangeAndVerify(
+            val remotePeerId = exchangeAndVerify(
                 input, output, socket, deadline, identityStore, trustedPeers,
                 CLIENT_ROLE, clientNonce, serverNonce
             )
@@ -65,12 +65,13 @@ internal object HomePilotPeerTcp {
                 "Die Gegenstelle hat dieses Gerät nicht akzeptiert."
             }
             socket.soTimeout = previousTimeout
+            return remotePeerId
         } catch (error: Exception) {
             throw error
         }
     }
 
-    fun authenticateAsServer(socket: Socket, identityStore: HomePilotPeerSigner, trustedPeers: HomePilotPeerTrust) {
+    fun authenticateAsServer(socket: Socket, identityStore: HomePilotPeerSigner, trustedPeers: HomePilotPeerTrust): String {
         val previousTimeout = socket.soTimeout
         val deadline = deadlineAfter(HANDSHAKE_TIMEOUT_MS)
         val input = DataInputStream(socket.getInputStream())
@@ -82,13 +83,14 @@ internal object HomePilotPeerTcp {
         output.write(serverNonce)
         output.flush()
         try {
-            exchangeAndVerify(
+            val remotePeerId = exchangeAndVerify(
                 input, output, socket, deadline, identityStore, trustedPeers,
                 SERVER_ROLE, serverNonce, clientNonce
             )
             output.writeByte(1)
             output.flush()
             socket.soTimeout = previousTimeout
+            return remotePeerId
         } catch (error: Exception) {
             runCatching { output.writeByte(0); output.flush() }
             throw error
@@ -105,7 +107,7 @@ internal object HomePilotPeerTcp {
         localRole: Int,
         localFirstNonce: ByteArray,
         localSecondNonce: ByteArray
-    ) {
+    ): String {
         val identity = identityStore.getOrCreateIdentity()
         writeField(output, identity.peerId.toByteArray(Charsets.US_ASCII))
         writeField(output, identity.publicKeyBase64.toByteArray(Charsets.US_ASCII))
@@ -135,6 +137,7 @@ internal object HomePilotPeerTcp {
         require(identityStore.verify(publicKey, remoteTranscript, peerSignature)) {
             "Die Geräteauthentifizierung ist fehlgeschlagen."
         }
+        return peerId
     }
 
     private fun randomNonce(): ByteArray = ByteArray(NONCE_BYTES).also(SecureRandom()::nextBytes)

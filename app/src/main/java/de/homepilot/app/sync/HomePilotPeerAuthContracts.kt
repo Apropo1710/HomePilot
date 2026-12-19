@@ -30,8 +30,9 @@ internal fun interface HomePilotPeerTrust {
 
 /**
  * Runs on a mutually authenticated socket before it is closed (application data exchange).
+ * [remotePeerId] is the authenticated ID of the paired phone on the other side.
  * Returns a short status text; exceptions mark the session as failed.
  */
 internal fun interface HomePilotPeerSessionHandler {
-    fun onAuthenticated(socket: java.net.Socket, asServer: Boolean): String?
+    fun onAuthenticated(socket: java.net.Socket, asServer: Boolean, remotePeerId: String): String?
 }

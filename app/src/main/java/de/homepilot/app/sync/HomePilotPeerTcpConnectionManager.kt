@@ -57,9 +57,9 @@ internal class HomePilotPeerTcpConnectionManager(
                 var authenticated = false
                 try {
                     if (!closed.get()) {
-                        HomePilotPeerTcp.authenticateAsServer(socket, identityStore, trustedPeers)
+                        val remotePeerId = HomePilotPeerTcp.authenticateAsServer(socket, identityStore, trustedPeers)
                         authenticated = true
-                        if (!closed.get()) sessionHandler?.onAuthenticated(socket, true)
+                        if (!closed.get()) sessionHandler?.onAuthenticated(socket, true, remotePeerId)
                     }
                 } catch (_: Exception) {
                     // Unknown, untrusted, or malformed peers are rejected without UI noise.
@@ -93,8 +93,8 @@ internal class HomePilotPeerTcpConnectionManager(
                     socket = connectedSocket
                     if (!trackSocket(connectedSocket)) return@execute
                     connectedSocket.connect(InetSocketAddress(peer.hostAddress, peer.port), CONNECT_TIMEOUT_MS)
-                    HomePilotPeerTcp.authenticateAsClient(connectedSocket, identityStore, trustedPeers)
-                    message = sessionHandler?.onAuthenticated(connectedSocket, false)
+                    val remotePeerId = HomePilotPeerTcp.authenticateAsClient(connectedSocket, identityStore, trustedPeers)
+                    message = sessionHandler?.onAuthenticated(connectedSocket, false, remotePeerId)
                         ?: "Gekoppeltes Gerät erfolgreich authentifiziert. Verbindung geschlossen; keine Nutzdaten übertragen."
                     success = true
                 } catch (error: Exception) {

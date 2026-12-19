@@ -33,7 +33,7 @@ HomePilot kommuniziert mit ioBroker ausschließlich über den WebSocket-Adapter 
 
 ## Smartphone-Kopplung und Abgleich
 
-- Einstellungen → „Smartphones koppeln“: ein Smartphone zeigt einen QR-Code, das andere scannt ihn einmal. Die Geräte authentifizieren sich gegenseitig (Android-Keystore, ECDSA) und speichern einander als vertrauenswürdig.
+- Einstellungen → „Smartphones koppeln“: ein Smartphone zeigt einen QR-Code, das andere scannt ihn einmal. Die Geräte authentifizieren sich gegenseitig (Android-Keystore, ECDSA) und speichern einander als vertrauenswürdig. Darunter stehen die gekoppelten Smartphones mit ihrem Namen; jede Kopplung lässt sich einzeln entfernen.
 - Gekoppelte Smartphones gleichen sich im selben WLAN automatisch ab, solange HomePilot geöffnet ist (DNS-SD `_homepilot-sync._tcp.`, alle 30 s). Die Übertragung ist authentifiziert, aber nicht verschlüsselt.
 - Für alle Daten gilt dieselbe Regel wie bei ioBroker: höhere Revision gewinnt, bei Gleichstand die neuere Änderung.
 

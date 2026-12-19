@@ -73,6 +73,30 @@ internal class HomePilotTrustedPeerStore(
         return peer
     }
 
+    /**
+     * Updates the name of an already trusted peer (sent by that peer during an authenticated
+     * sync). Returns true only if the stored name changed; unknown peers are never added.
+     */
+    @Synchronized
+    fun renamePeer(peerId: String, displayName: String): Boolean {
+        val normalizedName = displayName.trim()
+        if (normalizedName.isEmpty() || normalizedName.length > MAX_NAME_LENGTH) return false
+        val current = readArray()
+        val updated = JSONArray()
+        var changed = false
+        for (index in 0 until current.length()) {
+            val item = current.optJSONObject(index) ?: continue
+            if (item.optString("peerId") == peerId && item.optString("displayName") != normalizedName) {
+                updated.put(JSONObject(item.toString()).put("displayName", normalizedName))
+                changed = true
+            } else {
+                updated.put(item)
+            }
+        }
+        if (!changed) return false
+        return prefs.edit().putString(KEY_PEERS, updated.toString()).commit()
+    }
+
     @Synchronized
     fun revokePeer(peerId: String): Boolean {
         if (!peerId.matches(Regex("[a-f0-9]{64}"))) return false

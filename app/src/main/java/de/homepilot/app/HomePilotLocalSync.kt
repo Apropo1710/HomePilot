@@ -293,12 +293,43 @@ internal fun BitMatrix.toSetupBitmap(): Bitmap {
     return Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
 }
 
+/**
+ * Name dieses Handys, wie er auf gekoppelten Handys erscheint. Liegt in einer eigenen Datei
+ * (vom Backup/Handywechsel ausgenommen, damit ein neues Handy seinen eigenen Android-Namen nimmt);
+ * jedes Handy schickt ihn beim Abgleich mit, das andere speichert ihn beim gekoppelten Gerät.
+ */
+internal object LocalDeviceName {
+    private const val PREFS = "homepilot_device_name"
+    private const val KEY = "name"
+    const val MAX_LENGTH = 48
+    const val PAIRING_PLACEHOLDER = "Gekoppeltes Gerät"
+
+    fun get(context: Context): String {
+        val app = context.applicationContext
+        app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
+            ?.trim()?.takeIf { it.isNotEmpty() }?.let { return it.take(MAX_LENGTH) }
+        val system = runCatching {
+            android.provider.Settings.Global.getString(app.contentResolver, android.provider.Settings.Global.DEVICE_NAME)
+        }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+        return (system ?: android.os.Build.MODEL?.trim()?.takeIf { it.isNotEmpty() } ?: "HomePilot-Gerät").take(MAX_LENGTH)
+    }
+
+    fun set(context: Context, name: String) {
+        val normalized = name.trim().take(MAX_LENGTH)
+        if (normalized.isEmpty()) return
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putString(KEY, normalized).apply()
+    }
+}
+
 /** UI-Signale für Daten, die von gekoppelten Smartphones kamen. */
 internal object PeerSyncSignals {
     /** Wird auf dem Main-Thread erhöht, wenn ein gekoppeltes Gerät lokale Daten geändert hat. */
     var dataRevision by mutableIntStateOf(0)
     /** Wird nach einer neuen Kopplung erhöht, damit der automatische Abgleich sofort neu startet. */
     var pairingRevision by mutableIntStateOf(0)
+    /** Wird erhöht, wenn ein gekoppeltes Gerät einen neuen Namen geschickt hat (Liste neu lesen, kein Neustart). */
+    var peerNamesRevision by mutableIntStateOf(0)
     var lastStatus by mutableStateOf("")
 }
 
@@ -311,7 +342,7 @@ internal class HomePilotPeerDataSync(context: Context) : HomePilotPeerSessionHan
     private val appContext = context.applicationContext
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    override fun onAuthenticated(socket: Socket, asServer: Boolean): String {
+    override fun onAuthenticated(socket: Socket, asServer: Boolean, remotePeerId: String): String {
         socket.soTimeout = IO_TIMEOUT_MS
         val input = DataInputStream(socket.getInputStream())
         val output = DataOutputStream(socket.getOutputStream())
@@ -324,6 +355,7 @@ internal class HomePilotPeerDataSync(context: Context) : HomePilotPeerSessionHan
             remote = readFrame(input)
         }
         val result = applySnapshot(remote)
+        applyPeerName(remotePeerId, remote)
         val changes = listOfNotNull(
             "Konten".takeIf { result.accountsChanged },
             "Räume und Geräte".takeIf { result.configChanged },
@@ -339,12 +371,23 @@ internal class HomePilotPeerDataSync(context: Context) : HomePilotPeerSessionHan
         return message
     }
 
+    /** Speichert den Namen, den das authentifizierte Gerät für sich schickt (optional, ältere Versionen ohne). */
+    private fun applyPeerName(remotePeerId: String, remote: JSONObject) {
+        val name = remote.optString("deviceName").trim()
+        if (name.isEmpty()) return
+        val renamed = runCatching {
+            de.homepilot.app.sync.HomePilotTrustedPeerStore(appContext).renamePeer(remotePeerId, name)
+        }.getOrDefault(false)
+        if (renamed) mainHandler.post { PeerSyncSignals.peerNamesRevision++ }
+    }
+
     data class ApplyResult(val accountsChanged: Boolean, val configChanged: Boolean, val profilesChanged: Int, val todoListsChanged: Int = 0) {
         val anyChange get() = accountsChanged || configChanged || profilesChanged > 0 || todoListsChanged > 0
     }
 
     internal fun buildSnapshot(): JSONObject = synchronized(APPLY_LOCK) {
         val snapshot = JSONObject().put("v", PROTOCOL_VERSION)
+            .put("deviceName", LocalDeviceName.get(appContext))
         HomePilotAccountStore(appContext).loadedRegistry()?.takeIf { it.accounts.isNotEmpty() }?.let {
             snapshot.put("accounts", it.toJson())
         }
