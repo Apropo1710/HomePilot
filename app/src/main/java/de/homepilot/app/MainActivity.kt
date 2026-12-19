@@ -1999,7 +1999,7 @@ private fun HomePilotApp() {
                             status = connectionStatus, connected = connected,
                             onConnect = { connectToIoBroker(manualDeviceSearch = false) },
                             onSearchDevices = { if (connected) connectToIoBroker(manualDeviceSearch = true) else { connectionStatus = "Bitte zuerst die ioBroker-Verbindung herstellen."; showConnectionAlert = true } },
-                            onOpenLights = { navigateTo(Tab.LIGHTS) }, onOpenDevices = { navigateTo(Tab.DEVICES) }, onOpenEnergy = { navigateTo(Tab.ENERGY) }, onOpenRooms = { navigateTo(Tab.ROOMS) }, rooms = rooms, onChooseRoom = { room -> selectedRoom = room; navigateTo(Tab.ROOMS) }, onOpenHealth = { navigateTo(Tab.DEVICE_HEALTH) }, onShowHidden = { showHiddenDevices = true }, onBatterySettings = { openBatterySettings(context) }, guestWifiSsid = guestWifiSsid, guestWifiPassword = guestWifiPassword, onGuestWifi = { ssid, pwd -> persistGuestWifi(ssid, pwd) }, heatingUsers = heatingUsers, onHeatingUsers = { persistHeatingUsers(it) }, voiceDefaultRoom = voiceDefaultRoom, onVoiceDefaultRoom = { persistVoiceDefaultRoom(it) }, surplusWatts = surplusMinWatts, surplusMinutes = surplusMinMinutes, onSurplus = { w, m -> persistSurplus(w, m) }, homePilotAccount = homePilotAccount, homePilotAccounts = homePilotRegistry?.accounts ?: emptyList(), onHomePilotSwitch = { userProfileLoaded = false; userProfileRevision = 0L; prefs.edit().remove("homePilotRememberedUsername").apply(); homePilotAuthenticated = false; homePilotAccount = null; homePilotPassword = ""; homePilotUsername = ""; connectionStatus = "Bitte mit deinem HomePilot-Konto anmelden." }, onAddHomePilotAccount = { uname, display, pwd, role -> val reg = homePilotRegistry; val actor = homePilotAccount; if (reg != null && actor != null) try { val next = reg.addAccount(actor, uname, display, pwd.toCharArray(), role); saveHomePilotRegistry(reg.revision, next) { ok, err -> connectionStatus = if (ok) "HomePilot-Benutzer angelegt." else "Fehler: $err" } } catch (e: Exception) { connectionStatus = e.message ?: "Benutzer konnte nicht angelegt werden." } }, onResetHomePilotPassword = { uname, pwd -> val reg = homePilotRegistry; val actor = homePilotAccount; if (reg != null && actor != null) try { val next = reg.resetPassword(actor, uname, pwd.toCharArray()); saveHomePilotRegistry(reg.revision, next) { ok, err -> connectionStatus = if (ok) "Passwort zurückgesetzt." else "Fehler: $err" } } catch (e: Exception) { connectionStatus = e.message ?: "Passwort konnte nicht geändert werden." } }, onDeleteHomePilotAccount = { uname -> val reg = homePilotRegistry; val actor = homePilotAccount; if (reg != null && actor != null) try { val next = reg.deleteAccount(actor, uname); saveHomePilotRegistry(reg.revision, next) { ok, err -> connectionStatus = if (ok) "Benutzer gelöscht." else "Fehler: $err" } } catch (e: Exception) { connectionStatus = e.message ?: "Benutzer konnte nicht gelöscht werden." } })
+                            onOpenLights = { navigateTo(Tab.LIGHTS) }, onOpenDevices = { navigateTo(Tab.DEVICES) }, onOpenEnergy = { navigateTo(Tab.ENERGY) }, onOpenRooms = { navigateTo(Tab.ROOMS) }, rooms = rooms, onChooseRoom = { room -> selectedRoom = room; navigateTo(Tab.ROOMS) }, onOpenHealth = { navigateTo(Tab.DEVICE_HEALTH) }, onShowHidden = { showHiddenDevices = true }, guestWifiSsid = guestWifiSsid, guestWifiPassword = guestWifiPassword, onGuestWifi = { ssid, pwd -> persistGuestWifi(ssid, pwd) }, heatingUsers = heatingUsers, onHeatingUsers = { persistHeatingUsers(it) }, voiceDefaultRoom = voiceDefaultRoom, onVoiceDefaultRoom = { persistVoiceDefaultRoom(it) }, surplusWatts = surplusMinWatts, surplusMinutes = surplusMinMinutes, onSurplus = { w, m -> persistSurplus(w, m) }, homePilotAccount = homePilotAccount, homePilotAccounts = homePilotRegistry?.accounts ?: emptyList(), onHomePilotSwitch = { userProfileLoaded = false; userProfileRevision = 0L; prefs.edit().remove("homePilotRememberedUsername").apply(); homePilotAuthenticated = false; homePilotAccount = null; homePilotPassword = ""; homePilotUsername = ""; connectionStatus = "Bitte mit deinem HomePilot-Konto anmelden." }, onAddHomePilotAccount = { uname, display, pwd, role -> val reg = homePilotRegistry; val actor = homePilotAccount; if (reg != null && actor != null) try { val next = reg.addAccount(actor, uname, display, pwd.toCharArray(), role); saveHomePilotRegistry(reg.revision, next) { ok, err -> connectionStatus = if (ok) "HomePilot-Benutzer angelegt." else "Fehler: $err" } } catch (e: Exception) { connectionStatus = e.message ?: "Benutzer konnte nicht angelegt werden." } }, onResetHomePilotPassword = { uname, pwd -> val reg = homePilotRegistry; val actor = homePilotAccount; if (reg != null && actor != null) try { val next = reg.resetPassword(actor, uname, pwd.toCharArray()); saveHomePilotRegistry(reg.revision, next) { ok, err -> connectionStatus = if (ok) "Passwort zurückgesetzt." else "Fehler: $err" } } catch (e: Exception) { connectionStatus = e.message ?: "Passwort konnte nicht geändert werden." } }, onDeleteHomePilotAccount = { uname -> val reg = homePilotRegistry; val actor = homePilotAccount; if (reg != null && actor != null) try { val next = reg.deleteAccount(actor, uname); saveHomePilotRegistry(reg.revision, next) { ok, err -> connectionStatus = if (ok) "Benutzer gelöscht." else "Fehler: $err" } } catch (e: Exception) { connectionStatus = e.message ?: "Benutzer konnte nicht gelöscht werden." } })
                     }
                     }
                     }
@@ -5497,13 +5497,13 @@ private fun StartupUpdateCheck(appVersion: String, onOpenSettings: () -> Unit) {
 @Composable
 internal fun SettingsMenuSection(
     panel: Color, text: Color, title: String, subtitle: String, icon: ImageVector,
-    expanded: Boolean, onClick: () -> Unit, content: @Composable ColumnScope.() -> Unit
+    expanded: Boolean, onClick: () -> Unit, alert: Boolean = false, content: @Composable ColumnScope.() -> Unit
 ) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(if (panel == Color.White) Color(0xFFF8FAFC) else panel.copy(alpha = 0.45f))) {
         Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(38.dp).clip(RoundedCornerShape(11.dp)).background(Blue), contentAlignment = Alignment.Center) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(21.dp)) }
+            Box(Modifier.size(38.dp).clip(RoundedCornerShape(11.dp)).background(if (alert) Color(0xFFD32F2F) else Blue), contentAlignment = Alignment.Center) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(21.dp)) }
             Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) { Text(title, color = text, fontWeight = FontWeight.Bold, fontSize = 14.sp); Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp) }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) { Text(title, color = text, fontWeight = FontWeight.Bold, fontSize = 14.sp); Text(subtitle, color = if (alert) Color(0xFFD32F2F) else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, fontWeight = if (alert) FontWeight.SemiBold else FontWeight.Normal) }
             Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = if (expanded) "Einklappen" else "Ausklappen", tint = Blue)
         }
         if (expanded) Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
@@ -5520,7 +5520,6 @@ private fun SettingsScreen(dark: Boolean, onDark: (Boolean) -> Unit, panel: Colo
     serverUrl: String, onServerUrl: (String) -> Unit, weatherCity: String, onWeatherCity: (String) -> Unit,
     status: String, connected: Boolean, onConnect: () -> Unit,
     onSearchDevices: () -> Unit, onOpenLights: () -> Unit, onOpenDevices: () -> Unit, onOpenEnergy: () -> Unit, onOpenRooms: () -> Unit, onOpenHealth: () -> Unit, onShowHidden: () -> Unit,
-    onBatterySettings: () -> Unit,
     guestWifiSsid: String, guestWifiPassword: String, onGuestWifi: (String, String) -> Unit,
     heatingUsers: Set<String>?, onHeatingUsers: (Set<String>) -> Unit,
     voiceDefaultRoom: String, onVoiceDefaultRoom: (String) -> Unit,
@@ -5627,12 +5626,7 @@ private fun SettingsScreen(dark: Boolean, onDark: (Boolean) -> Unit, panel: Colo
         VoiceSettingsContent(panel, text)
     }
             }
-            "power" -> {
-    SettingsMenuSection(panel,text,"Energiesparen","Damit HomePilot im Hintergrund nicht pausiert wird",Icons.Default.BatteryChargingFull,expandedSetting=="Energiesparen",{toggle("Energiesparen")}) {
-        Text("Android darf HomePilot nicht pausieren, wenn du kurz zu einer anderen App wechselst.",color=Muted,fontSize=11.sp)
-        Button(onClick=onBatterySettings,modifier=Modifier.fillMaxWidth(),contentPadding=PaddingValues(vertical=8.dp)) { Text("Android-App-Einstellungen öffnen") }
-    }
-            }
+            "background" -> BackgroundDeliverySettingsSection(panel, text, expandedSetting == "Hintergrund") { toggle("Hintergrund") }
             "connection" -> if (isAdmin) {
     SettingsMenuSection(panel,text,"ioBroker-Verbindung",if(connected) "Verbunden" else "Nicht verbunden",Icons.Default.Hub,expandedSetting=="ioBroker-Verbindung",{toggle("ioBroker-Verbindung")}) {
         OutlinedTextField(
@@ -5737,7 +5731,7 @@ private fun SettingsScreen(dark: Boolean, onDark: (Boolean) -> Unit, panel: Colo
             Button(onClick = onConnect) { Text("Verbinden") }
         }
     }
-    listOf("display", "reminders", "voice", "power").forEach { renderSettingsSection(it) }
+    listOf("display", "reminders", "background", "voice").forEach { renderSettingsSection(it) }
     if (isAdmin) {
         GroupTitle("System", "Gilt für alle Handys · nur für Admins")
         listOf("users", "devices", "connection", "pairing", "weather", "fritzbox", "surplus", "voiceroom", "diagnostics").forEach { renderSettingsSection(it) }

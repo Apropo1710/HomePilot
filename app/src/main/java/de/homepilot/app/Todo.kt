@@ -1429,9 +1429,24 @@ private fun ReminderCheckRow(ok: Boolean?, title: String, detail: String, text: 
     }
 }
 
-/** Einstellungsbereich „Push-Nachrichten“ (bis 1.42 „Erinnerungen“): Schalter je Nachrichtenart, prüft außerdem, ob ToDo-Erinnerungen ankommen können, und öffnet die Systemeinstellungen. */
+/** Einstellungsbereich „Push-Nachrichten“ (bis 1.42 „Erinnerungen“): nur Schalter je Nachrichtenart. Seit 1.57.0 liegen die Systemprüfungen in [BackgroundDeliverySettingsSection]. */
 @Composable
 internal fun TodoReminderSettingsSection(panel: Color, text: Color, expanded: Boolean, onToggle: () -> Unit) {
+    val context = LocalContext.current
+    var pushRevision by remember { mutableStateOf(0) }
+    val master = remember(pushRevision) { PushSettings.master(context) }
+    SettingsMenuSection(
+        panel, text, "Push-Nachrichten",
+        if (master) "Welche Nachrichten dieses Handy bekommt" else "Alle Push-Nachrichten sind aus",
+        Icons.Default.NotificationsActive, expanded, onToggle
+    ) {
+        PushTypeSettings(text, pushRevision, expanded) { pushRevision++ }
+    }
+}
+
+/** Seit 1.57.0 (Nutzerwunsch 19.12.2026): „Hintergrund & Zustellung“ – ersetzt „Energiesparen“ und die Einrichtung unter Push-Nachrichten. Rot markiert, wenn eine prüfbare Einstellung nicht passt. */
+@Composable
+internal fun BackgroundDeliverySettingsSection(panel: Color, text: Color, expanded: Boolean, onToggle: () -> Unit) {
     val context = LocalContext.current
     var check by remember { mutableStateOf(readReminderCheck(context)) }
     var testInfo by remember { mutableStateOf<String?>(null) }
@@ -1445,21 +1460,16 @@ internal fun TodoReminderSettingsSection(panel: Color, text: Color, expanded: Bo
     val autostartKey = remember { manufacturerKey() }
     val problems = listOf(check.notificationsAllowed, check.disabledChannels.isEmpty(), check.exactAlarms, check.batteryUnrestricted,
         check.service != PushServiceState.STOPPED).count { !it }
-    var pushRevision by remember { mutableStateOf(0) }
-    val master = remember(pushRevision) { PushSettings.master(context) }
     SettingsMenuSection(
-        panel, text, "Push-Nachrichten",
+        panel, text, "Hintergrund & Zustellung",
         when {
-            !master -> "Alle Push-Nachrichten sind aus"
-            problems == 0 -> "Welche Nachrichten dieses Handy bekommt"
-            else -> "$problems Einstellung${if (problems == 1) "" else "en"} prüfen"
+            problems > 0 -> "$problems Einstellung${if (problems == 1) "" else "en"} prüfen"
+            autostartKey.isNotBlank() -> "Alles in Ordnung · Autostart selbst prüfen"
+            else -> "Alles in Ordnung"
         },
-        Icons.Default.NotificationsActive, expanded, onToggle
+        if (problems > 0) Icons.Default.Error else Icons.Default.BatteryChargingFull, expanded, onToggle,
+        alert = problems > 0
     ) {
-        PushTypeSettings(text, pushRevision, expanded) { pushRevision++ }
-        HorizontalDivider()
-        Text("Einrichtung", color = text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-        // Seit 1.44.0 allgemein für alle Nachrichtenarten, nur kurze Statuszeilen (Nutzerwunsch 08.12.2026).
         ReminderCheckRow(check.notificationsAllowed, "Benachrichtigungen", if (check.notificationsAllowed) "Erlaubt" else "Nicht erlaubt",
             text, if (check.notificationsAllowed) "Öffnen" else "Erlauben") { openNotificationSettings(context) }
         val channelsOk = check.disabledChannels.isEmpty()
@@ -1477,6 +1487,7 @@ internal fun TodoReminderSettingsSection(panel: Color, text: Color, expanded: Bo
         if (autostartKey.isNotBlank()) ReminderCheckRow(null, "Autostart",
             "Bei ${Build.MANUFACTURER} muss Autostart an sein. Lässt sich nicht prüfen.",
             text, "Öffnen") { openAutostartSettings(context) }
+        HorizontalDivider()
         Text("Test-Nachricht", color = text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(onClick = {

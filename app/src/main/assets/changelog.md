@@ -2,6 +2,11 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.57.0 – 19.12.2026
+- Einstellungen: Neuer Bereich „Hintergrund & Zustellung“. Hier steht jetzt alles, was HomePilot braucht, damit Nachrichten und Erinnerungen ankommen: Benachrichtigungen, Kanäle, Hintergrunddienst, pünktliche Zustellung, Akku, Autostart und die Test-Nachricht.
+- Stimmt dort etwas nicht, wird der Bereich rot und zeigt, wie viele Einstellungen zu prüfen sind.
+- „Energiesparen“ ist darin aufgegangen, „Push-Nachrichten“ enthält nur noch die Schalter.
+
 ## 1.56.0 – 19.12.2026
 - „Smartphones koppeln“ zeigt jetzt die gekoppelten Handys mit ihrem Namen an. Einzelne Kopplungen lassen sich mit „Entfernen“ (mit Rückfrage) lösen.
 - Der Name kommt vom anderen Handy selbst: Jedes Handy schickt seinen Namen beim Abgleich mit. Bisher wurde ein falscher Name gespeichert („HomePilot-Gerät“ oder der eigene Name) – bestehende Kopplungen werden automatisch richtig, neu koppeln ist nicht nötig. Dafür müssen beide Handys diese Version haben.
