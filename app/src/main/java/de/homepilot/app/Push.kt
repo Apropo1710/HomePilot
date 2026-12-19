@@ -59,7 +59,7 @@ internal object PushSettings {
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    fun master(context: Context) = prefs(context).getBoolean(KEY_MASTER, true)
+    fun master(context: Context) = !BuildConfig.DEBUG && prefs(context).getBoolean(KEY_MASTER, true)
     fun setMaster(context: Context, value: Boolean) { prefs(context).edit().putBoolean(KEY_MASTER, value).apply(); HomePilotPushService.sync(context) }
 
     fun typeOn(context: Context, type: PushType) = prefs(context).getBoolean(type.key, type.defaultOn)

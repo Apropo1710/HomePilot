@@ -50,6 +50,8 @@
             </intent-filter>
         </activity>
         <receiver android:name=".TodoReminderReceiver" android:exported="false" />
+        <!-- Ergebnis der Update-Installation über PackageInstaller (seit 1.58.0). -->
+        <receiver android:name=".ApkInstallResultReceiver" android:exported="false" />
         <!-- Homescreen-Widget „HomePilot Sprache“ (seit 1.48.0). -->
         <receiver android:name=".HomePilotVoiceWidget" android:exported="false" android:label="HomePilot Sprache">
             <intent-filter>

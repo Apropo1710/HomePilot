@@ -596,7 +596,7 @@ internal object TodoReminders {
 
     fun schedule(context: Context, item: TodoItem) {
         cancel(context, item.id)
-        if (item.done) return
+        if (item.done || BuildConfig.DEBUG) return // Testversion: keine ToDo-Wecker doppelt zur echten App.
         val state = normalizedState(context, item)
         val trigger = nextTrigger(item, state) ?: return
         // Verpasste Erinnerungen (z. B. Gerät war aus) kommen sofort.
@@ -751,6 +751,7 @@ class TodoReminderReceiver : BroadcastReceiver() {
 class TodoRescheduleReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action in setOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED)) {
+            if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) ApkInstaller.onPackageReplaced(context)
             TodoReminders.rescheduleAll(context)
             HomePilotPushService.sync(context)
         }

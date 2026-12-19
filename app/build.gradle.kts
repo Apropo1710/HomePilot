@@ -28,12 +28,18 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
+            buildConfigField("String", "UPDATE_RELEASE_TAG", "\"latest\"")
+            buildConfigField("String", "UPDATE_ASSET", "\"HomePilot.apk\"")
             signingConfig = signingConfigs.getByName("ciStable")
         }
         debug {
             signingConfig = signingConfigs.getByName("ciStable")
             applicationIdSuffix = ".test"
-            versionNameSuffix = "-test"
+            // Testversion „HomePilot Test“ mit eigenem Update-Kanal (Vorab-Release test-updater).
+            // Laufende Nummer aus dem Test-Workflow, damit jede Testversion als neuer erkannt wird.
+            versionNameSuffix = "." + (project.findProperty("testBuild") ?: "0")
+            buildConfigField("String", "UPDATE_RELEASE_TAG", "\"test-updater\"")
+            buildConfigField("String", "UPDATE_ASSET", "\"HomePilot-Test.apk\"")
         }
     }
     compileOptions {
@@ -43,6 +49,14 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+}
+
+// Testversion: versionCode aus der laufenden Testnummer, damit der Updater der Testversion installieren darf.
+androidComponents {
+    onVariants(selector().withBuildType("debug")) { variant ->
+        val testBuild = (project.findProperty("testBuild") as String?)?.toIntOrNull() ?: 0
+        variant.outputs.forEach { it.versionCode.set(100000 + testBuild) }
     }
 }
 
