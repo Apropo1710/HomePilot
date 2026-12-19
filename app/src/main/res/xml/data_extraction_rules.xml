@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Ab Android 12: Was beim Handywechsel (Gerät zu Gerät, z. B. Xiaomi-Datenübertragung) und im
+  Cloud-Backup mitgenommen wird. Einstellungen, Konten, Räume, Geräte und Profile gehen mit.
+  Ausgenommen ist alles, was nur auf diesem einen Gerät gültig ist:
+  - ioBroker-Zugangsdaten (mit einem Keystore-Schlüssel verschlüsselt, der das Gerät nie verlässt –
+    übertragen wären sie auf dem neuen Handy nicht lesbar) samt Schlüsselsatz der Verschlüsselung,
+  - Kopplungen mit anderen Smartphones (das neue Handy hat eine eigene Gerätekennung und wird neu gekoppelt),
+  - Reste der früheren GitHub-Anmeldung und der Zustand des Updaters (neues Handy startet wie eine Neuinstallation).
+  Gleiche Liste in backup_rules.xml (bis Android 11) – beide Dateien gemeinsam pflegen.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="homepilot_iobroker_credentials.xml" />
+        <exclude domain="sharedpref" path="__androidx_security_crypto_encrypted_prefs__.xml" />
+        <exclude domain="sharedpref" path="homepilot_trusted_peers_v1.xml" />
+        <exclude domain="sharedpref" path="homepilot_test_peers_a.xml" />
+        <exclude domain="sharedpref" path="homepilot_test_peers_b.xml" />
+        <exclude domain="sharedpref" path="homepilot_github.xml" />
+        <exclude domain="sharedpref" path="homepilot_update_settings.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="homepilot_iobroker_credentials.xml" />
+        <exclude domain="sharedpref" path="__androidx_security_crypto_encrypted_prefs__.xml" />
+        <exclude domain="sharedpref" path="homepilot_trusted_peers_v1.xml" />
+        <exclude domain="sharedpref" path="homepilot_test_peers_a.xml" />
+        <exclude domain="sharedpref" path="homepilot_test_peers_b.xml" />
+        <exclude domain="sharedpref" path="homepilot_github.xml" />
+        <exclude domain="sharedpref" path="homepilot_update_settings.xml" />
+    </device-transfer>
+</data-extraction-rules>

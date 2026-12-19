@@ -2,6 +2,9 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.55.2 – 19.12.2026
+- Handywechsel: Bei einer Datenübertragung auf ein neues Handy (z. B. Xiaomi-Datenübertragung) oder beim Wiederherstellen eines Backups nimmt HomePilot jetzt Einstellungen, Konten, Räume, Geräte und ToDos mit. Nicht übertragen werden das ioBroker-Passwort und die Kopplung mit anderen Handys – beides richtest du auf dem neuen Handy einmal neu ein. Wirkt ab der nächsten Übertragung, die von dieser Version aus gemacht wird.
+
 ## 1.55.1 – 11.12.2026
 - Energieseite: „1 Gerät verbraucht gerade Strom“ statt „1 verbrauchen“, und der Hinweis heißt jetzt „Antippen: messbare Geräte, die gerade Strom verbrauchen“.
 

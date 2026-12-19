@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bis Android 11. Gleiche Ausnahmen wie data_extraction_rules.xml (Begründung dort). -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="homepilot_iobroker_credentials.xml" />
+    <exclude domain="sharedpref" path="__androidx_security_crypto_encrypted_prefs__.xml" />
+    <exclude domain="sharedpref" path="homepilot_trusted_peers_v1.xml" />
+    <exclude domain="sharedpref" path="homepilot_test_peers_a.xml" />
+    <exclude domain="sharedpref" path="homepilot_test_peers_b.xml" />
+    <exclude domain="sharedpref" path="homepilot_github.xml" />
+    <exclude domain="sharedpref" path="homepilot_update_settings.xml" />
+</full-backup-content>

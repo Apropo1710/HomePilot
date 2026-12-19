@@ -204,6 +204,8 @@ Arbeitsweise:
 
 ## 8. Verlauf (kompakt)
 
+- **19.12.2026 – 1.55.2:** Backup/Handywechsel: `allowBackup` war `false`, daher hat die Xiaomi-Datenübertragung beim Handywechsel der Frau HomePilot nicht mitgenommen. Jetzt `allowBackup="true"` mit `res/xml/data_extraction_rules.xml` (ab Android 12, Cloud-Backup und Gerät-zu-Gerät) und `res/xml/backup_rules.xml` (bis Android 11), beide mit gleicher Ausschlussliste: ioBroker-Zugangsdaten (EncryptedSharedPreferences, Keystore-Schlüssel nicht übertragbar) samt Tink-Schlüsselsatz, Kopplungen (`homepilot_trusted_peers_v1`, Test-Peers), alte GitHub-Anmeldung, `homepilot_update_settings`. Updater-Code unverändert. Ob Xiaomi die per APK installierte App selbst mitnimmt, entscheidet Xiaomi; Google-Wiederherstellung installiert Nicht-Play-Store-Apps grundsätzlich nicht. Nur CI, nicht am Gerät bestätigt.
+
 - **11.12.2026 – 1.55.1:** Energieseite: Einzahl „1 Gerät verbraucht“, Hinweis „Antippen: messbare Geräte, die gerade Strom verbrauchen“ (Nutzer). Nur CI, nicht am Gerät bestätigt.
 
 - **11.12.2026 – 1.55.0:** SENEC-Hausakku (Energie-Kachel, Energiefluss, Tageswerte, „Nicht zugeordnet“, Seite „Hausakku“, Sprachbefehle) und Push „Hausakku & Sonne“ mit Überschuss-Schwelle für Admins und Wetterfilter. Neue Drawable `ic_badge_sun`, Kanal `homepilot_energy`. Updater unverändert. Nur CI, nicht am Gerät bestätigt.

@@ -30,7 +30,9 @@
     <!-- Cleartext-Verbindungen werden für die lokale ioBroker-WebSocket-Adresse ws:// benötigt. -->
     <application
         android:usesCleartextTraffic="true"
-        android:allowBackup="false"
+        android:allowBackup="true"
+        android:fullBackupContent="@xml/backup_rules"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:label="HomePilot"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
