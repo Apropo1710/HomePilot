@@ -2,6 +2,11 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.58.0 – 19.12.2026
+- Updates installieren sich jetzt auf eine neue Art: Die Frage nach „Apps unbekannter Herkunft“ sollte nicht mehr bei jedem Update kommen. Nur die Prüfung durch Google Play Protect bleibt.
+- HomePilot schließt sich beim Update kurz. Danach kommt die Nachricht „HomePilot wurde aktualisiert“, und wo das Handy es erlaubt, öffnet sich die App von selbst wieder.
+- Dieses eine Update kommt noch auf dem alten Weg, ab dem nächsten gilt der neue.
+
 ## 1.57.0 – 19.12.2026
 - Einstellungen: Neuer Bereich „Hintergrund & Zustellung“. Hier steht jetzt alles, was HomePilot braucht, damit Nachrichten und Erinnerungen ankommen: Benachrichtigungen, Kanäle, Hintergrunddienst, pünktliche Zustellung, Akku, Autostart und die Test-Nachricht.
 - Stimmt dort etwas nicht, wird der Bereich rot und zeigt, wie viele Einstellungen zu prüfen sind.

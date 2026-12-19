@@ -29,16 +29,16 @@ internal object GithubUpdates {
 
     suspend fun latestRelease(context: Context): Release = withContext(Dispatchers.IO) {
         forgetOldSignIn(context)
-        val json = get("https://api.github.com/repos/Apropo1710/HomePilot/releases/tags/latest")
+        val json = get("https://api.github.com/repos/Apropo1710/HomePilot/releases/tags/${BuildConfig.UPDATE_RELEASE_TAG}")
         val version = Regex("HomePilot-Version:\\s*([0-9]+(?:\\.[0-9]+)*)")
             .find(json.optString("body"))?.groupValues?.get(1) ?: error("Release-Version konnte nicht gelesen werden.")
         val assets = json.optJSONArray("assets") ?: error("Keine Release-Dateien gefunden.")
         var assetId = -1L
         for (i in 0 until assets.length()) {
             val asset = assets.getJSONObject(i)
-            if (asset.optString("name") == "HomePilot.apk") { assetId = asset.getLong("id"); break }
+            if (asset.optString("name") == BuildConfig.UPDATE_ASSET) { assetId = asset.getLong("id"); break }
         }
-        if (assetId < 0) error("HomePilot.apk fehlt im Release.")
+        if (assetId < 0) error("${BuildConfig.UPDATE_ASSET} fehlt im Release.")
         Release(version, assetId)
     }
 
