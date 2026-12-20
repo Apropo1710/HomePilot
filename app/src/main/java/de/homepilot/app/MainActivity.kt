@@ -107,7 +107,9 @@ private fun RobotActionFeedback(message: String?, success: Boolean = true, pendi
 /**
  * Rückmeldung nach einem Steuerbefehl an einen Roboter: zuerst gelb „gesendet“, dann grün, sobald der
  * Gerätestatus den erwarteten Zustand zeigt, sonst rot. Solange die Meldung gelb ist, liest die App den
- * Status alle 3 s aus ioBroker (nur ioBroker, nicht das Gerät; höchstens 45 s). Wie schnell sich der Wert dort
+ * Status aus ioBroker (nur ioBroker, nicht das Gerät): 45 s lang alle 3 s, danach mit „prüfe weiter …“
+ * 3 Minuten lang alle 10 s. Erst dann rot. Zeigt der Status bis 10 Minuten nach dem Befehl doch noch den
+ * erwarteten Zustand, wird auch eine rote Meldung grün (seit 1.58.1). Wie schnell sich der Wert in ioBroker
  * ändert, bestimmt der Adapter (Roidmi-Adapter ab 0.1.84: Abfrage 5 s und 15 s nach dem Befehl).
  */
 private class RobotCommandWatch {
@@ -129,13 +131,22 @@ private class RobotCommandWatch {
         message = text?.takeIf { it.isNotBlank() } ?: "Befehl fehlgeschlagen."
         success = false; pending = false; check = null
     }
+
+    /** Keine Bestätigung in der Wartezeit: rot, aber eine spätere Bestätigung darf die Meldung noch grün machen. */
+    fun timedOut(text: String) {
+        message = text; success = false; pending = false
+    }
 }
+
+private const val ROBOT_LATE_CONFIRM_MS = 10 * 60_000L
 
 @Composable
 private fun rememberRobotCommandWatch(status: Int?): RobotCommandWatch {
     val watch = remember { RobotCommandWatch() }
     LaunchedEffect(status, watch.pending, watch.startedAt) {
-        if (watch.pending && watch.check?.invoke(status) == true) {
+        val lateConfirm = !watch.pending && !watch.success && watch.startedAt != 0L &&
+            System.currentTimeMillis() - watch.startedAt < ROBOT_LATE_CONFIRM_MS
+        if ((watch.pending || lateConfirm) && watch.check?.invoke(status) == true) {
             watch.pending = false; watch.success = true; watch.message = watch.reachedText; watch.check = null
         }
     }
@@ -147,8 +158,16 @@ private fun rememberRobotCommandWatch(status: Int?): RobotCommandWatch {
             if (!watch.pending || watch.startedAt != started) return@LaunchedEffect
             watch.recheck?.invoke()
         }
+        // Noch keine Bestätigung: weiter nur in ioBroker nachsehen, seltener, statt sofort rot zu werden.
+        if (!watch.pending || watch.startedAt != started) return@LaunchedEffect
+        watch.message = "Noch keine Bestätigung vom Gerät – prüfe weiter …"
+        repeat(18) {
+            delay(10_000)
+            if (!watch.pending || watch.startedAt != started) return@LaunchedEffect
+            watch.recheck?.invoke()
+        }
         delay(1_000)
-        if (watch.pending && watch.startedAt == started) watch.failed("Gerät hat noch nicht reagiert. Bitte den Status prüfen.")
+        if (watch.pending && watch.startedAt == started) watch.timedOut("Gerät hat nicht reagiert. Bitte den Status prüfen.")
     }
     LaunchedEffect(watch.message, watch.pending, watch.success) {
         val shown = watch.message

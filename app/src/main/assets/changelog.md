@@ -2,6 +2,10 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.58.1 – 20.12.2026
+- Saugroboter und Mäher: Kommt nach einem Befehl nicht gleich eine Bestätigung, wird die Meldung nicht mehr nach 45 Sekunden rot. Sie bleibt gelb („prüfe weiter …“), und HomePilot sieht noch 3 Minuten lang nach.
+- Läuft das Gerät danach doch, wird die Meldung grün – auch wenn sie schon rot war.
+
 ## 1.58.0 – 19.12.2026
 - Updates installieren sich jetzt auf eine neue Art: Die Frage nach „Apps unbekannter Herkunft“ sollte nicht mehr bei jedem Update kommen. Nur die Prüfung durch Google Play Protect bleibt.
 - HomePilot schließt sich beim Update kurz. Danach kommt die Nachricht „HomePilot wurde aktualisiert“, und wo das Handy es erlaubt, öffnet sich die App von selbst wieder.
