@@ -64,7 +64,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 ### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
 
-- X20+-Steuerung (Nutzer 21.12.2026, Screenshot bei Status „Wischen“): Solange der Roboter arbeitet, soll „Start / Fortsetzen“ blass und nicht klickbar sein. Welche Statuswerte als „arbeitet“ gelten, vor dem Bau am Code prüfen.
+- X20+- und EVE-Plus-Steuerung (Nutzer 21.12.2026, Screenshot X20+ bei Status „Wischen“; EVE Plus genauso): Solange der Roboter arbeitet, soll „Start / Fortsetzen“ blass und nicht klickbar sein. Welche Statuswerte als „arbeitet“ gelten, vor dem Bau am Code prüfen.
 - Push „Waschmaschine ist fertig“ (Nutzer 20.12.2026, Screenshot): Uhrzeit mit „Uhr“ dahinter, also „Seit 13:38 Uhr.“ statt „Seit 13:38.“ – sinngemäß auch bei den anderen Gerätemeldungen.
 - SENEC/SOLECTRUS (Nutzer 11.12.2026): Knopf „Auswertung öffnen“ auf der Energieseite, öffnet das SOLECTRUS-Dashboard im Browser (Synology `http://192.168.178.27:3000`, nur im Heimnetz/VPN erreichbar). Adresse als Admin-Einstellung, nicht fest im Code.
 - Stimme (Nutzer 10.12.2026, Screenshot): Liste zeigt dieselbe Stimme mehrfach – „Standard des Handys“, der Google-Verweis „de-DE-language“ und „dea“ klingen gleich; zudem jede Stimme doppelt (lokal und „braucht Internet“). Neu: Verweis-Einträge (`-language`) ausblenden, je Stimmcode nur eine Zeile, Internet-Variante als Schalter „bessere Qualität (braucht Internet)“ in derselben Zeile, bei „Standard des Handys“ anzeigen, welche Stimme das gerade ist.
