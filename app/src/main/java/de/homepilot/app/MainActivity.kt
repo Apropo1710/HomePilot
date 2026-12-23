@@ -2856,6 +2856,15 @@ private fun x20PlusStatusLabel(value: Int?): String = when (value) {
 /** Statuses in which the X20+ sits in the station; the station self-cleaning only starts from there (adapter rule). */
 internal val X20_PLUS_DOCKED_STATES = setOf(6, 8, 13)
 
+/**
+ * Status, in denen der X20+ arbeitet: „Start / Fortsetzen“ ist dann gesperrt (seit 1.59.0). Bewusst nicht dabei:
+ * 3 Pausiert und 21 Waschen pausiert (Fortsetzen), 5 Rückfahrt, 6/8/13 in der Station, 19 Wasserprüfung, 23 Fernsteuerung.
+ */
+internal val X20_PLUS_WORKING_STATES = setOf(1, 7, 9, 10, 11, 12, 14, 22, 30)
+
+/** Status 4 „Reinigt“ beim Roidmi EVE Plus: „Start“ ist dann gesperrt. */
+internal const val EVE_PLUS_CLEANING_STATE = 4
+
 /** "Letzte Selbstreinigung" from the adapter's ISO timestamp, counted in calendar days. */
 internal fun x20PlusSelfCleanAgo(iso: String?, today: java.time.LocalDate = java.time.LocalDate.now()): String {
     val day = iso?.takeIf { it.isNotBlank() }?.let {
@@ -3415,7 +3424,7 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
 
         "control" -> CardBlock(panel, text, "Steuerung", "Reinigung starten, fortsetzen oder pausieren", Icons.Default.Gamepad) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                RoidmiActionButton("Start / Fortsetzen", Icons.Default.PlayArrow, enabled = connected && adapter && !busy, primary = true, modifier = Modifier.weight(1.4f), maxLines = 2) {
+                RoidmiActionButton("Start / Fortsetzen", Icons.Default.PlayArrow, enabled = connected && adapter && !busy && stateCode !in X20_PLUS_WORKING_STATES, primary = true, modifier = Modifier.weight(1.4f), maxLines = 2) {
                     command("start", "Start / Fortsetzen")
                 }
                 RoidmiActionButton("Pause", Icons.Default.Pause, enabled = connected && adapter && !busy, modifier = Modifier.weight(1f)) {
@@ -4000,7 +4009,7 @@ private fun X20PlusDetailScreen(serverUrl: String, connected: Boolean, client: I
                 if (state?.toInt() == 3) {
                     RoidmiActionButton("Fortsetzen", Icons.Default.PlayArrow, enabled = connected && adapter && !busy, primary = true, modifier = Modifier.weight(1f)) { showResumeConfirm = true }
                 } else {
-                    RoidmiActionButton("Start", Icons.Default.PlayArrow, enabled = connected && adapter && !busy, primary = true, modifier = Modifier.weight(1f)) { command("start", "Reinigungsstart") }
+                    RoidmiActionButton("Start", Icons.Default.PlayArrow, enabled = connected && adapter && !busy && state?.toInt() != EVE_PLUS_CLEANING_STATE, primary = true, modifier = Modifier.weight(1f)) { command("start", "Reinigungsstart") }
                 }
                 RoidmiActionButton("Pause", Icons.Default.Pause, enabled = connected && adapter && !busy && state?.toInt() != 3, modifier = Modifier.weight(1f)) { command("pause", "Pause") }
             }
@@ -7365,6 +7374,24 @@ internal object VoiceSpeech {
     }.getOrDefault(emptyList())
 }
 
+/** Eine Stimme in der Auswahl: [local] liegt auf dem Handy, [network] ist dieselbe Stimme in besserer Qualität über das Internet. */
+internal data class VoiceOption(val code: String, val country: String, val local: String?, val network: String?)
+
+/** Verweis-Eintrag von Google (z. B. „de-DE-language“): keine eigene Stimme, sondern die Standardstimme. */
+internal fun isVoiceAlias(name: String) = name.endsWith("-language", ignoreCase = true)
+
+internal fun voiceCode(name: String) = name.substringAfter("-x-", "").substringBefore("-").ifBlank { name.takeLast(12) }
+
+/** Fasst (Name, Land, braucht Internet) zu einer Zeile je Stimme zusammen, ohne Verweis-Einträge. */
+internal fun groupVoices(voices: List<Triple<String, String, Boolean>>): List<VoiceOption> =
+    voices.filterNot { isVoiceAlias(it.first) }
+        .groupBy { it.first.removeSuffix("-local").removeSuffix("-network") }
+        .map { (_, same) ->
+            VoiceOption(voiceCode(same.first().first), same.first().second,
+                same.firstOrNull { !it.third }?.first, same.firstOrNull { it.third }?.first)
+        }
+        .sortedWith(compareBy({ it.local == null }, { it.country != "DE" }, { it.code }))
+
 /** Inhalt des Bereichs „Stimme“ (seit 1.54.0 in Einstellungen → App). */
 @Composable
 private fun VoiceSettingsContent(panel: Color, text: Color) {
@@ -7374,14 +7401,23 @@ private fun VoiceSettingsContent(panel: Color, text: Color) {
     var ready by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     var voices by remember { mutableStateOf<List<android.speech.tts.Voice>>(emptyList()) }
-    var selected by remember { mutableStateOf(VoiceSpeech.voiceName(context)) }
+    // Ein früher gewählter Verweis-Eintrag ist dasselbe wie „Standard des Handys“.
+    var selected by remember { mutableStateOf(VoiceSpeech.voiceName(context)?.takeUnless { isVoiceAlias(it) }) }
+    var defaultVoice by remember { mutableStateOf<String?>(null) }
+    val options = remember(voices) { groupVoices(voices.map { Triple(it.name, it.locale.country, it.isNetworkConnectionRequired) }) }
     var rate by remember { mutableFloatStateOf(VoiceSpeech.rate(context)) }
     var pitch by remember { mutableFloatStateOf(VoiceSpeech.pitch(context)) }
     var showAll by remember { mutableStateOf(false) }
     DisposableEffect(Unit) {
         var engine: android.speech.tts.TextToSpeech? = null
         engine = android.speech.tts.TextToSpeech(context.applicationContext) { status ->
-            if (status == android.speech.tts.TextToSpeech.SUCCESS) { ready = true; engine?.let { voices = VoiceSpeech.germanVoices(it) } } else failed = true
+            if (status == android.speech.tts.TextToSpeech.SUCCESS) {
+                ready = true
+                engine?.let {
+                    voices = VoiceSpeech.germanVoices(it)
+                    defaultVoice = runCatching { it.language = java.util.Locale.GERMANY; it.voice?.name }.getOrNull()
+                }
+            } else failed = true
         }
         tts = engine
         onDispose { engine?.stop(); engine?.shutdown() }
@@ -7400,29 +7436,52 @@ private fun VoiceSettingsContent(panel: Color, text: Color) {
             !ready -> Text("Stimmen werden geladen …", color = muted, fontSize = 12.sp)
             else -> {
                 @Composable
-                fun VoiceRow(label: String, detail: String, value: String?) {
-                    val isSel = selected == value
-                    Row(
+                fun VoiceRow(label: String, detail: String, value: String?, isSel: Boolean, quality: (@Composable () -> Unit)? = null) {
+                    Column(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (isSel) Blue.copy(alpha = if (panel == Color.White) 0.12f else 0.28f) else Color.Transparent)
-                            .clickable { selected = value; store(); preview(value) }.padding(horizontal = 8.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .clickable { selected = value; store(); preview(value) }.padding(horizontal = 8.dp, vertical = 4.dp)
                     ) {
-                        RadioButton(selected = isSel, onClick = { selected = value; store(); preview(value) })
-                        Column(Modifier.weight(1f)) {
-                            Text(label, color = text, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal, fontSize = 14.sp)
-                            if (detail.isNotBlank()) Text(detail, color = muted, fontSize = 11.sp)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = isSel, onClick = { selected = value; store(); preview(value) })
+                            Column(Modifier.weight(1f)) {
+                                Text(label, color = text, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal, fontSize = 14.sp)
+                                if (detail.isNotBlank()) Text(detail, color = muted, fontSize = 11.sp)
+                            }
+                            IconButton(onClick = { preview(value) }) { Icon(Icons.Default.PlayArrow, contentDescription = "Probehören", tint = Blue) }
                         }
-                        IconButton(onClick = { preview(value) }) { Icon(Icons.Default.PlayArrow, contentDescription = "Probehören", tint = Blue) }
+                        quality?.invoke()
                     }
                 }
-                VoiceRow("Standard des Handys", "Wie in den Android-Einstellungen", null)
-                val shown = if (showAll) voices else voices.take(8)
-                shown.forEachIndexed { i, v ->
-                    val code = v.name.substringAfter("-x-", "").substringBefore("-").ifBlank { v.name.takeLast(12) }
-                    val region = when (v.locale.country) { "DE" -> ""; "AT" -> "Österreich · "; "CH" -> "Schweiz · "; else -> v.locale.country + " · " }
-                    VoiceRow("Stimme ${i + 1}", region + code + if (v.isNetworkConnectionRequired) " · braucht Internet" else "", v.name)
+                // Meldet das Handy nur den Verweis-Eintrag, lässt sich die Stimme dahinter nicht auslesen.
+                val defaultIndex = options.indexOfFirst { defaultVoice != null && (it.local == defaultVoice || it.network == defaultVoice) }
+                val defaultDetail = when {
+                    defaultIndex >= 0 -> "Gerade: Stimme ${defaultIndex + 1} (${options[defaultIndex].code})"
+                    else -> "Wie in den Android-Einstellungen – das Handy verrät nicht, welche Stimme das ist"
                 }
-                if (voices.size > 8) TextButton(onClick = { showAll = !showAll }) { Text(if (showAll) "Weniger" else "Alle ${voices.size} Stimmen") }
+                VoiceRow("Standard des Handys", defaultDetail, null, selected == null)
+                val shown = if (showAll) options else options.take(8)
+                shown.forEachIndexed { i, option ->
+                    key(option.local ?: option.network) {
+                        var online by remember { mutableStateOf(option.local == null || (option.network != null && option.network == selected)) }
+                        val region = when (option.country) { "DE" -> ""; "AT" -> "Österreich · "; "CH" -> "Schweiz · "; else -> option.country + " · " }
+                        val value = if (online) option.network ?: option.local else option.local ?: option.network
+                        VoiceRow(
+                            "Stimme ${i + 1}", region + option.code + if (option.local == null) " · braucht Internet" else "", value,
+                            isSel = selected != null && (selected == option.local || selected == option.network),
+                            quality = if (option.local == null || option.network == null) null else ({
+                                Row(Modifier.fillMaxWidth().padding(start = 48.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("bessere Qualität (braucht Internet)", color = muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                                    Switch(checked = online, onCheckedChange = { on ->
+                                        online = on
+                                        val picked = if (on) option.network else option.local
+                                        selected = picked; store(); preview(picked)
+                                    })
+                                }
+                            })
+                        )
+                    }
+                }
+                if (options.size > 8) TextButton(onClick = { showAll = !showAll }) { Text(if (showAll) "Weniger" else "Alle ${options.size} Stimmen") }
                 if (voices.isEmpty()) Text("Keine deutschen Stimmen installiert.", color = muted, fontSize = 12.sp)
                 Text("Tempo: ${voiceFmt(rate.toDouble(), 2)}×", color = text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 Slider(value = rate, onValueChange = { rate = (it * 20).roundToInt() / 20f }, valueRange = 0.7f..1.8f, onValueChangeFinished = { store(); preview(selected) })

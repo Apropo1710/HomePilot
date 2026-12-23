@@ -17,7 +17,7 @@
 
 # HomePilot – verbindlicher Projektstatus
 
-**Letzter Abgleich:** 11.12.2026 (Version 1.55.1)
+**Letzter Abgleich:** 23.12.2026 (Version 1.59.0)
 **Repository:** https://github.com/Apropo1710/HomePilot
 
 Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches, Builds, Tests, Regeln, offene Punkte); es gibt keine weitere Statusdatei. Die README dient als Einstieg. Der aktuelle Code auf GitHub bleibt maßgeblich; diese Datei ersetzt nicht das Lesen des Codes.
@@ -62,12 +62,11 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 20. 1.55.0 am Gerät prüfen (SENEC V3 Duo, Adapter `senec` 2.16.6): Werte in Energie-Kachel und Energiefluss, Tageswerte (`_api.Anlagen.<id>.Dashboard.today.*`, ungeprüft, ob der Adapter sie so ablegt), Seite „Hausakku“ (Zellspannungen/SOH/Zyklen aus `BMS.*`: Ablage als Unterpunkte oder Array ungeprüft), „Nicht zugeordnet“, Sprachbefehle, Push „Hausakku & Sonne“ inkl. Wetterfilter und Sonnenprognose.
 
+21. 1.59.0 am Gerät prüfen: Start-Knopf bei X20+ und EVE Plus während der Arbeit gesperrt und danach wieder frei; Push „Seit … Uhr.“; Stimmenliste (jede Stimme einmal, Schalter „bessere Qualität“, Angabe bei „Standard des Handys“ – meldet das Handy nur den Verweis `de-DE-language`, kann die App die Stimme nicht nennen).
+
 ### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
 
-- X20+- und EVE-Plus-Steuerung (Nutzer 21.12.2026, Screenshot X20+ bei Status „Wischen“; EVE Plus genauso): Solange der Roboter arbeitet, soll „Start / Fortsetzen“ blass und nicht klickbar sein. Welche Statuswerte als „arbeitet“ gelten, vor dem Bau am Code prüfen.
-- Push „Waschmaschine ist fertig“ (Nutzer 20.12.2026, Screenshot): Uhrzeit mit „Uhr“ dahinter, also „Seit 13:38 Uhr.“ statt „Seit 13:38.“ – sinngemäß auch bei den anderen Gerätemeldungen.
-- SENEC/SOLECTRUS (Nutzer 11.12.2026): Knopf „Auswertung öffnen“ auf der Energieseite, öffnet das SOLECTRUS-Dashboard im Browser (Synology `http://192.168.178.27:3000`, nur im Heimnetz/VPN erreichbar). Adresse als Admin-Einstellung, nicht fest im Code.
-- Stimme (Nutzer 10.12.2026, Screenshot): Liste zeigt dieselbe Stimme mehrfach – „Standard des Handys“, der Google-Verweis „de-DE-language“ und „dea“ klingen gleich; zudem jede Stimme doppelt (lokal und „braucht Internet“). Neu: Verweis-Einträge (`-language`) ausblenden, je Stimmcode nur eine Zeile, Internet-Variante als Schalter „bessere Qualität (braucht Internet)“ in derselben Zeile, bei „Standard des Handys“ anzeigen, welche Stimme das gerade ist.
+- Zurzeit leer.
 
 ## 4. Funktionsumfang
 
@@ -209,6 +208,7 @@ Arbeitsweise:
 
 ## 8. Verlauf (kompakt)
 
+- **23.12.2026 – 1.59.0:** Sammelliste: „Start“ gesperrt, solange der Roboter arbeitet (X20+ `X20_PLUS_WORKING_STATES` = 1, 7, 9, 10, 11, 12, 14, 22, 30; EVE Plus Status 4; bei Pause, Rückfahrt und in der Station frei); Geräte-Push mit „Uhr“; Stimmenliste ohne Verweis-Einträge und Dubletten (`groupVoices`). Knopf „Auswertung öffnen“ (SOLECTRUS) auf Nutzerwunsch gestrichen, SolarPilot ersetzt das. Nur CI, nicht am Gerät bestätigt.
 - **20.12.2026 – 1.58.1:** Roboter-Rückmeldung (Nutzer 20.12.2026: EVE Plus reinigte längst, Meldung „Gerät hat noch nicht reagiert“ blieb rot): nach 45 s nicht mehr rot, sondern 3 min weiter gelb mit Lesen aus ioBroker alle 10 s; späte Bestätigung (bis 10 min) macht eine rote Meldung grün (`RobotCommandWatch.timedOut`, `ROBOT_LATE_CONFIRM_MS`). Keine Abfragen am Gerät. Nur CI, nicht am Gerät bestätigt.
 - **19.12.2026 – 1.58.0:** Updater (ausdrückliche Nutzerfreigabe): Installation über PackageInstaller statt `ACTION_VIEW`, Nachricht und Startversuch nach dem Update, Testversion ohne Push/ToDo-Wecker. Nach dem Gerätetest zu entfernen: Branch `test/updater` (mit Workflow `test-updater.yml`, nicht auf `main`) und Vorab-Release/Tag `test-updater` – Löschen aus der Claude-Sitzung am 19.12.2026 abgelehnt (Release: „not permitted for this session type“, Branch: Push-Löschung abgebrochen, API 403), muss der Nutzer auf GitHub erledigen. KlimaPilot erhielt denselben Update-Weg als 0.5.131. Abschnitt 5. Nur CI für 1.58.0, Update-Weg mit Testversion am Gerät bestätigt.
 - **19.12.2026 – 1.57.0:** Einstellungen (Nutzer 19.12.2026): Prüfungen (Benachrichtigungen, Kanäle, Hintergrunddienst, pünktliche Zustellung, Akku, Autostart, Test-Nachricht) aus „Push-Nachrichten“ in neuen Bereich „Hintergrund & Zustellung“ unter „App“; ersetzt „Energiesparen“ (war doppelt zur Akku-Zeile). Kachel rot mit Fehlerzahl, wenn etwas Prüfbares nicht passt. „Push-Nachrichten“ nur noch Schalter. Updater unverändert. Nur CI, nicht am Gerät bestätigt.

@@ -651,10 +651,10 @@ class HomePilotPushService : Service() {
         val time = DateTimeFormatter.ofPattern("HH:mm").format(java.time.Instant.ofEpochMilli(done.values.max()).atZone(ZoneId.systemDefault()))
         val hhmm = DateTimeFormatter.ofPattern("HH:mm")
         val text = when {
-            names.size > 1 -> names.joinToString(", ") { "$it ${hhmm.format(java.time.Instant.ofEpochMilli(done.getValue(it)).atZone(ZoneId.systemDefault()))}" } +
+            names.size > 1 -> names.joinToString(", ") { "$it ${hhmm.format(java.time.Instant.ofEpochMilli(done.getValue(it)).atZone(ZoneId.systemDefault()))} Uhr" } +
                 if (arrival) " – fertig geworden, während du weg warst." else "."
-            arrival -> "Fertig geworden, während du weg warst (zuletzt $time)."
-            else -> "Seit $time."
+            arrival -> "Fertig geworden, während du weg warst (zuletzt $time Uhr)."
+            else -> "Seit $time Uhr."
         }
         manager.notify(APPLIANCE_NOTIFICATION_ID, Notification.Builder(this, HomePilotNotify.CHANNEL_APPLIANCE)
             .setSmallIcon(HomePilotNotify.SMALL_ICON)

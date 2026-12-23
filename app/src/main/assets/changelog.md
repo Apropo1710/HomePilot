@@ -2,6 +2,11 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.59.0 – 23.12.2026
+- Saugroboter: Solange der X20+ oder der EVE Plus arbeitet, ist der Start-Knopf blass und lässt sich nicht antippen. Bei „Pausiert“ geht Fortsetzen wie gewohnt.
+- Nachrichten von Waschmaschine, Trockner und anderen Geräten: Hinter der Uhrzeit steht jetzt „Uhr“, z. B. „Seit 13:38 Uhr.“
+- Stimme: Jede Stimme steht nur noch einmal in der Liste. Gibt es sie auch in besserer Qualität über das Internet, schaltest du das direkt bei der Stimme ein. Bei „Standard des Handys“ steht, welche Stimme das gerade ist – wenn das Handy es verrät.
+
 ## 1.58.1 – 20.12.2026
 - Saugroboter und Mäher: Kommt nach einem Befehl nicht gleich eine Bestätigung, wird die Meldung nicht mehr nach 45 Sekunden rot. Sie bleibt gelb („prüfe weiter …“), und HomePilot sieht noch 3 Minuten lang nach.
 - Läuft das Gerät danach doch, wird die Meldung grün – auch wenn sie schon rot war.
