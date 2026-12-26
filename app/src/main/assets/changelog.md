@@ -2,6 +2,13 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.60.0 – 26.12.2026
+- ToDo per Sprache: „Vormittag“, „nachmittags“, „abends“ und so weiter landen nicht mehr im Namen, sondern bestimmen die Uhrzeit mit („7 Uhr abends“ ist 19:00).
+- Groß- und Kleinschreibung bleibt erhalten, auch bei Punkten, die du zu einem ToDo hinzufügst.
+- Beim Ansagen eines ToDos darfst du Pausen machen: HomePilot hört weiter zu, bis etwa 3 Sekunden nichts mehr kommt. Antippen der Leiste beendet sofort. Andere Befehle wie „Licht an“ reagieren so schnell wie bisher.
+- Fehlt der Inhalt, z. B. bei „Neue ToDo für morgen 10 Uhr“, fragt HomePilot „Wofür ist das ToDo?“ und trägt erst dann etwas ein.
+- Nach dem Eintragen liest HomePilot zur Bestätigung vor, was eingetragen wurde.
+
 ## 1.59.0 – 23.12.2026
 - Saugroboter: Solange der X20+ oder der EVE Plus arbeitet, ist der Start-Knopf blass und lässt sich nicht antippen. Bei „Pausiert“ geht Fortsetzen wie gewohnt.
 - Nachrichten von Waschmaschine, Trockner und anderen Geräten: Hinter der Uhrzeit steht jetzt „Uhr“, z. B. „Seit 13:38 Uhr.“

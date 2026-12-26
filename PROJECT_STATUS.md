@@ -17,7 +17,7 @@
 
 # HomePilot – verbindlicher Projektstatus
 
-**Letzter Abgleich:** 23.12.2026 (Version 1.59.0)
+**Letzter Abgleich:** 26.12.2026 (Version 1.60.0)
 **Repository:** https://github.com/Apropo1710/HomePilot
 
 Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches, Builds, Tests, Regeln, offene Punkte); es gibt keine weitere Statusdatei. Die README dient als Einstieg. Der aktuelle Code auf GitHub bleibt maßgeblich; diese Datei ersetzt nicht das Lesen des Codes.
@@ -64,14 +64,11 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 21. 1.59.0 am Gerät prüfen: Start-Knopf bei X20+ und EVE Plus während der Arbeit gesperrt und danach wieder frei; Push „Seit … Uhr.“; Stimmenliste (jede Stimme einmal, Schalter „bessere Qualität“, Angabe bei „Standard des Handys“ – meldet das Handy nur den Verweis `de-DE-language`, kann die App die Stimme nicht nennen).
 
+22. 1.60.0 am Gerät prüfen: ToDo per Sprache mit Sprechpausen (Erkennung startet nach der Pause neu, eventuell mit Signalton), Rückfrage „Wofür ist das ToDo?“, vorgelesene Bestätigung, Groß-/Kleinschreibung.
+
 ### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
 
-Sprach-ToDos (Nutzer 26.12.2026, Beispiel „Neue ToDo für morgen Vormittag 10 Uhr, Wasser und Strom ablesen“ → Titel wurde „Für vormittag wasser und strom ablesen“), Code `voiceTodo`:
-- Tageszeiten (früh, morgens, Vormittag, Mittag, Nachmittag, Abend, nachts, auch „vormittags“, „abends“ …) und übrig gebliebene Füllwörter wie „für“ nicht in den Titel übernehmen. Die Tageszeit zur Uhrzeit auswerten („7 Uhr abends“ = 19:00).
-- Groß-/Kleinschreibung der Spracherkennung im Titel behalten (bisher geht sie in `voiceNorm` verloren), auch bei Unterpunkten (`voiceTodoAdd`).
-- Bei ToDos länger zuhören: Sprechpausen dürfen das ToDo nicht vorzeitig anlegen. Die Stille-Vorgaben von Android (`EXTRA_SPEECH_INPUT_*_SILENCE_LENGTH_MILLIS`) darf die Erkennung ignorieren, deshalb nicht allein darauf verlassen, sondern nach einer Pause weiter zuhören und den Text anhängen. Andere Befehle bleiben schnell (Vorschlag, Nutzer noch nicht bestätigt).
-- Ohne Inhalt (nur „Neue ToDo“, Uhrzeit oder Tag mit Uhrzeit) nichts eintragen, sondern „Wofür ist das ToDo?“ vorlesen, zuhören und die Antwort als Titel nehmen; Datum und Uhrzeit bleiben erhalten (`followUp`).
-- Nach dem Eintragen eine Bestätigung mit Titel und Fälligkeit (bisher nur kurz als Text; vorgelesen oder nur angezeigt ist noch offen).
+- Zurzeit leer.
 
 ## 4. Funktionsumfang
 
@@ -139,6 +136,7 @@ Sprach-ToDos (Nutzer 26.12.2026, Beispiel „Neue ToDo für morgen Vormittag 10 
 - Seite „Sprachbefehle“ (`Tab.VOICE_HELP`, unter „Mehr“, auch per „Hilfe“): Erklärung und alle Befehle nach Bereichen (`VOICE_HELP`, bei neuen Befehlen dort ergänzen; Heizung nur mit Freigabe). Uhrzeiten seit 1.49.0 auch ohne „um“, wenn „Uhr“ folgt; „18:30“ wird vor dem Entfernen der Satzzeichen zu „18 uhr 30“. ToDo ohne Zusatz: persönlich, Dringlichkeit „Normal“.
 - Seit 1.50.0: Schalten per Sprache wie der Schalter der App inkl. „Helligkeit beim Einschalten“ (`VoiceEnv.toggle` mit drittem Wert); heller/dunkler lesen die Helligkeit frisch aus ioBroker, holen bei unbekannter Skala `min`/`max` aus dem Objekt, Schritte ×1,5 bzw. ×0,67, nie unter 10 % (darunter nur mit Prozentangabe). Rückfragen (`VoiceReply.followUp`): vorlesen, nach Ende der Sprachausgabe (`UtteranceProgressListener`) einmal zuhören, Antwort an den Rückfrage-Handler; ohne Antwort „Keine Antwort“. FRITZ!Box-Neustart: Dialog und „Ja/Nein“ per Sprache. Punkte zu vorhandenen ToDos (`voiceTodoAdd`, `todoMatchScore` über Titel ×2, Beschreibung, Punkte; Gleichstand → Rückfrage mit Namen/Ordnungszahl). Nicht Verstandenes wird vorgelesen und in `0_userdata.0.HomePilot.voiceMisses` (letzte 100, alle Handys) gesammelt; Anzeige, Teilen, Leeren nur für Admins auf „Sprachbefehle“. Wetter auch bei regnen/schneien/Sonne/Grad/Frost/Glätte/Wind/warm/kalt ohne Fragewort.
 - Seit 1.52.0: Stimme je Handy (`VoiceSpeech`, Prefs `ttsVoice`/`ttsRate`/`ttsPitch`, Tempo-Vorgabe 1,15) mit Probehören auf „Sprachbefehle“; Standardraum für „Licht …“ ohne Raum (`HomePilotSharedConfig.voiceDefaultRoom`, Vorgabe Wohnzimmer, ändern nur Admins); Raum-Komposita („Wohnzimmerlicht“, „Küchenlampe“); Schrittzahl bei heller/dunkler („3 mal“, „2x“, „viel“).
+- Seit 1.60.0: Auswertung neuer ToDos in `VoiceTodo.kt` (ohne Android, Tests in `VoiceTodoTest`). Tageszeiten neben Datum/Uhrzeit gehören zur Zeit, nicht zum Titel; ohne Uhrzeit früh 8, Vormittag 10, Mittag 12, Nachmittag 15, Abend 19, Nacht 22 Uhr. Titel in der Schreibweise der Spracherkennung (`voiceRestoreCase`). Nur bei neuen ToDos und der Antwort auf deren Rückfrage (`VoiceReply.patient`) hört `VoiceHost` nach einer Sprechpause weiter zu und hängt den Text an, bis 3 s nichts kommt (`VOICE_TODO_PAUSE_MS`); die Stille-Vorgaben von Android werden nicht genutzt, weil die Erkennung sie ignorieren darf. Ohne Inhalt Rückfrage statt Eintrag; Bestätigung „Eingetragen: …“ wird vorgelesen.
 - Antwort als Leiste über der unteren Menüleiste (`VoiceHost`); Abfragen werden zusätzlich per `TextToSpeech` (Deutsch) vorgelesen. Abfragen lesen nur ioBroker-Werte bzw. das Wetter (Open-Meteo), keine zusätzlichen Geräteabfragen.
 
 ### Energie – „Verbraucht gerade Strom“ (seit 1.42.0)
@@ -213,6 +211,7 @@ Arbeitsweise:
 
 ## 8. Verlauf (kompakt)
 
+- **26.12.2026 – 1.60.0:** Sprach-ToDos nach Nutzerwunsch: Tageszeiten nicht im Titel, Groß-/Kleinschreibung, längeres Zuhören, Rückfrage ohne Inhalt, vorgelesene Bestätigung. Satzauswertung mit den Fällen aus `VoiceTodoTest` lokal geprüft; Zuhören und Vorlesen nur gebaut, nicht am Gerät bestätigt.
 - **23.12.2026 – 1.59.0:** Sammelliste: „Start“ gesperrt, solange der Roboter arbeitet (X20+ `X20_PLUS_WORKING_STATES` = 1, 7, 9, 10, 11, 12, 14, 22, 30; EVE Plus Status 4; bei Pause, Rückfahrt und in der Station frei); Geräte-Push mit „Uhr“; Stimmenliste ohne Verweis-Einträge und Dubletten (`groupVoices`). Knopf „Auswertung öffnen“ (SOLECTRUS) auf Nutzerwunsch gestrichen, SolarPilot ersetzt das. Nur CI, nicht am Gerät bestätigt.
 - **20.12.2026 – 1.58.1:** Roboter-Rückmeldung (Nutzer 20.12.2026: EVE Plus reinigte längst, Meldung „Gerät hat noch nicht reagiert“ blieb rot): nach 45 s nicht mehr rot, sondern 3 min weiter gelb mit Lesen aus ioBroker alle 10 s; späte Bestätigung (bis 10 min) macht eine rote Meldung grün (`RobotCommandWatch.timedOut`, `ROBOT_LATE_CONFIRM_MS`). Keine Abfragen am Gerät. Nur CI, nicht am Gerät bestätigt.
 - **19.12.2026 – 1.58.0:** Updater (ausdrückliche Nutzerfreigabe): Installation über PackageInstaller statt `ACTION_VIEW`, Nachricht und Startversuch nach dem Update, Testversion ohne Push/ToDo-Wecker. Nach dem Gerätetest zu entfernen: Branch `test/updater` (mit Workflow `test-updater.yml`, nicht auf `main`) und Vorab-Release/Tag `test-updater` – Löschen aus der Claude-Sitzung am 19.12.2026 abgelehnt (Release: „not permitted for this session type“, Branch: Push-Löschung abgebrochen, API 403), muss der Nutzer auf GitHub erledigen. KlimaPilot erhielt denselben Update-Weg als 0.5.131. Abschnitt 5. Nur CI für 1.58.0, Update-Weg mit Testversion am Gerät bestätigt.

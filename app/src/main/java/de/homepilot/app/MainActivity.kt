@@ -7187,7 +7187,9 @@ private class VoiceEnv(
  * HomePilot einmal von selbst zu und gibt die Antwort an [followUp] (seit 1.50.0).
  */
 private data class VoiceReply(val text: String, val ok: Boolean = true, val speak: Boolean = false, val long: Boolean = false,
-    val followUp: (suspend (List<String>) -> VoiceReply)? = null)
+    val followUp: (suspend (List<String>) -> VoiceReply)? = null,
+    /** Bei der Antwort auf [followUp] Sprechpausen zulassen (seit 1.60.0). */
+    val patient: Boolean = false)
 
 private fun voiceYes(answers: List<String>): Boolean? {
     for (a in answers.map { voiceNorm(it) }) {
@@ -7208,28 +7210,6 @@ private suspend fun VoiceEnv.setBool(id: String, value: Boolean = true): Boolean
 private suspend fun VoiceEnv.setNum(id: String, value: Double): Boolean = voiceAwait<Boolean> { done -> client.setNumericState(serverUrl(), id, value) { ok, _ -> done(ok) } } == true
 private suspend fun VoiceEnv.setText(id: String, value: String): Boolean = voiceAwait<Boolean> { done -> client.setTextState(serverUrl(), id, value) { ok, _ -> done(ok) } } == true
 
-private val VOICE_NUMBER_WORDS = mapOf(
-    "null" to 0, "eins" to 1, "einen" to 1, "eine" to 1, "zwei" to 2, "drei" to 3, "vier" to 4, "fünf" to 5, "sechs" to 6, "sieben" to 7,
-    "acht" to 8, "neun" to 9, "zehn" to 10, "elf" to 11, "zwölf" to 12, "fünfzehn" to 15, "zwanzig" to 20, "dreißig" to 30,
-    "vierzig" to 40, "fünfzig" to 50, "sechzig" to 60, "siebzig" to 70, "achtzig" to 80, "neunzig" to 90, "hundert" to 100
-)
-
-/** Kleinschreibung, Satzzeichen weg, typische Schreibweisen der Spracherkennung vereinheitlicht. */
-private fun voiceNorm(raw: String): String {
-    var s = " " + raw.lowercase(java.util.Locale.GERMAN) + " "
-    // „18:30“ → „18 uhr 30“, bevor der Doppelpunkt verschwindet.
-    s = s.replace(Regex("(\\d{1,2}):(\\d{2})"), "$1 uhr $2")
-    s = s.replace("%", " prozent ").replace(Regex("[.,!?;:„“\"'()]"), " ").replace("-", " ").replace("+", " plus ")
-    s = s.replace(Regex("\\s+"), " ")
-    listOf(
-        " to dos " to " todos ", " to do " to " todo ", " todo's " to " todos ",
-        " warm weiß " to " warmweiß ", " kalt weiß " to " kaltweiß ", " warmes weiß " to " warmweiß ", " kaltes weiß " to " kaltweiß ",
-        " gäste wlan " to " gästewlan ", " gast wlan " to " gästewlan ", " gäste w lan " to " gästewlan ", " gastzugang " to " gästewlan ",
-        " fritz box " to " fritzbox ", " x 20 " to " x20 ", " x zwanzig " to " x20 ", " x20 plus " to " x20 ", " ix 20 " to " x20 ",
-        " 3d drucker " to " drucker ", " 3 d drucker " to " drucker "
-    ).forEach { (a, b) -> s = s.replace(a, b) }
-    return s.trim()
-}
 
 private fun voiceWords(cmd: String) = cmd.split(" ").filter { it.isNotBlank() }
 
@@ -7296,7 +7276,6 @@ private fun voicePercent(cmd: String): Int? {
     return null
 }
 
-private fun voiceNumber(word: String?): Int? = word?.toIntOrNull() ?: VOICE_NUMBER_WORDS[word]
 
 /** Spricht Zahlen mit Dezimalkomma. */
 private fun voiceFmt(v: Double, digits: Int = 0) = String.format(java.util.Locale.GERMANY, "%.${digits}f", v)
@@ -7309,25 +7288,25 @@ private fun voiceListText(items: List<String>): String = when (items.size) {
 
 /** Probiert die Erkennungsvarianten nacheinander, bis eine verstanden wird. */
 private suspend fun runVoiceCommand(alternatives: List<String>, env: VoiceEnv): VoiceReply {
-    val candidates = alternatives.map { voiceNorm(it) }.filter { it.isNotBlank() }.distinct()
+    val candidates = alternatives.map { it to voiceNorm(it) }.filter { it.second.isNotBlank() }.distinctBy { it.second }
     if (candidates.isEmpty()) return VoiceReply("Ich habe nichts verstanden.", ok = false, speak = true)
     // Nach dem Start über das Widget ist die Verbindung oft noch nicht da.
     var waited = 0
     while (!env.connected() && waited < 10_000) { delay(250); waited += 250 }
-    for (cmd in candidates) {
-        val reply = try { handleVoiceCommand(cmd, env) } catch (e: Exception) { VoiceReply("Fehler: ${e.message ?: e.javaClass.simpleName}", ok = false) }
+    for ((raw, cmd) in candidates) {
+        val reply = try { handleVoiceCommand(cmd, raw, env) } catch (e: Exception) { VoiceReply("Fehler: ${e.message ?: e.javaClass.simpleName}", ok = false) }
         if (reply != null) return reply
     }
     env.onMiss(alternatives)
     return VoiceReply("Das habe ich nicht verstanden: „${alternatives.first()}“.", ok = false, speak = true)
 }
 
-private suspend fun handleVoiceCommand(cmd: String, env: VoiceEnv): VoiceReply? {
+private suspend fun handleVoiceCommand(cmd: String, raw: String, env: VoiceEnv): VoiceReply? {
     val question = voiceIsQuestion(cmd)
     voiceHelp(cmd, env)?.let { return it }
     voiceNavigation(cmd, env)?.let { return it }
-    voiceTodoAdd(cmd, env)?.let { return it }
-    voiceTodo(cmd, env)?.let { return it }
+    voiceTodoAdd(cmd, raw, env)?.let { return it }
+    voiceTodo(cmd, raw, env)?.let { return it }
     voiceHeating(cmd, env)?.let { return it }
     if (!question) voiceSwitch(cmd, env)?.let { return it }
     voiceFritz(cmd, env)?.let { return it }
@@ -7507,14 +7486,14 @@ private val VOICE_HELP = listOf(
         "Name wie in HomePilot. Raum + „Licht“ (auch „Wohnzimmerlicht“) schaltet alle Lampen im Raum, nur „Licht“ den Standardraum. „3 mal heller“ geht mehrere Schritte. Einschalten mit der eingestellten „Helligkeit beim Einschalten“; heller/dunkler in Schritten, nie unter 10 %. Farben: Warmweiß, Weiß, Kaltweiß, Rot, Orange, Gelb, Grün, Türkis, Blau, Violett, Pink.",
         listOf("Licht an", "Licht dunkler", "Wand an", "Brunnen aus", "Wohnzimmerlicht aus", "Wohnzimmerlicht 3 mal heller", "Alle Lichter aus", "Wand blau", "Schrank 50 Prozent", "Schrank heller", "Schrank dunkler")),
     VoiceHelpSection("ToDos", Icons.Default.Checklist,
-        "Ohne Zusatz persönlich und „Normal“. Mit Uhrzeit gibt es eine Erinnerung zur Fälligkeit, ohne Uhrzeit ist es um 9:00 fällig. Dringlichkeit: dringend, wichtig, niedrig.",
+        "Ohne Zusatz persönlich und „Normal“. Mit Uhrzeit gibt es eine Erinnerung zur Fälligkeit, ohne Uhrzeit ist es um 9:00 fällig. Dringlichkeit: dringend, wichtig, niedrig. Beim Ansagen sind Sprechpausen bis etwa 3 Sekunden erlaubt; Antippen der Leiste beendet sofort. Fehlt der Inhalt, fragt HomePilot nach.",
         listOf("ToDo Müll rausbringen morgen 18 Uhr", "ToDo Arzt anrufen Freitag um 10 Uhr dringend", "Gemeinsames ToDo Milch kaufen", "Erinnere mich in 2 Stunden an die Wäsche",
             "ToDo Geschenk kaufen am 20. Dezember", "Was steht auf meiner Liste?", "Müll rausbringen erledigt")),
     VoiceHelpSection("Punkte zu einem ToDo", Icons.Default.PlaylistAdd,
         "Ein Wort aus dem Namen, der Beschreibung oder den Punkten reicht. Mehrere Punkte mit „und“. Passen zwei ToDos gleich gut, fragt HomePilot nach – dann einfach antworten, ohne zu tippen.",
         listOf("Zum Einkauf noch Milch", "Zum Einkauf Milch und Butter", "Füge Schrauben zum Baumarkt hinzu", "Schreib Batterien auf die Einkaufsliste")),
     VoiceHelpSection("Zeitangaben für ToDos", Icons.Default.Schedule, "Lassen sich kombinieren, z. B. „morgen 18 Uhr“.",
-        listOf("heute, morgen, übermorgen", "Montag … Sonntag", "am 24. Dezember", "18 Uhr, 18:30, um halb 7", "heute Abend (19 Uhr), morgen früh (8 Uhr)", "in 30 Minuten, in 2 Stunden, in 3 Tagen")),
+        listOf("heute, morgen, übermorgen", "Montag … Sonntag", "am 24. Dezember", "18 Uhr, 18:30, um halb 7", "morgen Vormittag 10 Uhr, 7 Uhr abends", "ohne Uhrzeit: früh 8, Vormittag 10, Mittag 12, Nachmittag 15, Abend 19, Nacht 22 Uhr", "in 30 Minuten, in 2 Stunden, in 3 Tagen")),
     VoiceHelpSection("Fragen", Icons.Default.QuestionAnswer, "Die Antwort wird vorgelesen.",
         listOf("Wie lange druckt der X1C noch?", "Druckt gerade ein Drucker?", "Welche Lichter sind an?", "Ist der Brunnen an?", "Wie viel Strom gerade?",
             "Verpasste Anrufe?", "Wetter morgen?", "Wird es morgen regnen?", "Wie wird das Wetter am Samstag?", "Was läuft im Fernsehen?", "Status X20", "Ist irgendwo Wasser?", "Ist das Gästewlan an?")),
@@ -7636,7 +7615,7 @@ private suspend fun voiceNavigation(cmd: String, env: VoiceEnv): VoiceReply? {
 }
 
 // --- ToDos ---
-private suspend fun voiceTodo(cmd: String, env: VoiceEnv): VoiceReply? {
+private suspend fun voiceTodo(cmd: String, raw: String, env: VoiceEnv): VoiceReply? {
     val ctx = env.context
     // Abfragen
     if ((voiceHas(cmd, "todo", "todos", "aufgaben", "liste", "todo liste")) &&
@@ -7659,82 +7638,38 @@ private suspend fun voiceTodo(cmd: String, env: VoiceEnv): VoiceReply? {
         }
         if (voiceHas(cmd, "erledigt", "erledige", "abhaken")) return VoiceReply("Kein offenes ToDo „$doneMatch“ gefunden.", ok = false)
     }
-    // Anlegen
-    val m = Regex("^(?:neues |neue |ein |eine )?(?:gemeinsames |gemeinsame |persönliches |persönliche )?(?:todo|aufgabe|erinnerung)(?: anlegen| hinzufügen| erstellen)?:? (.+)$").find(cmd)
-        ?: Regex("^(?:erinnere mich|erinner mich)(?: daran)?(?: dass ich)? (.+)$").find(cmd)
-        ?: Regex("^(?:schreib|schreibe|setz|setze)(?: mir)? (.+?) auf (?:die |meine )?(?:todo liste|liste|todos)$").find(cmd)
-        ?: return null
-    var rest = " " + m.groupValues[1] + " "
-    val shared = Regex("gemeinsame|gemeinsam|für alle|für uns").containsMatchIn(cmd)
-    rest = rest.replace(Regex(" (gemeinsam|für alle|für uns) "), " ")
-    var urgency = TodoUrgency.NORMAL
-    listOf(Regex(" (sehr dringend|dringend|eilig) ") to TodoUrgency.URGENT, Regex(" (wichtig|hohe priorität|priorität hoch|hoch) ") to TodoUrgency.HIGH,
-        Regex(" (unwichtig|niedrige priorität|priorität niedrig|niedrig) ") to TodoUrgency.LOW).forEach { (re, u) ->
-        if (re.containsMatchIn(rest)) { if (urgency == TodoUrgency.NORMAL) urgency = u; rest = rest.replace(re, " ") }
-    }
-    val now = java.time.LocalDateTime.now()
-    var date: java.time.LocalDate? = null
-    var time: java.time.LocalTime? = null
-    fun cut(re: Regex, use: (MatchResult) -> Unit) { re.find(rest)?.let { use(it); rest = rest.replaceRange(it.range, " ") } }
-    cut(Regex(" in ([\\p{L}\\d]+) (minuten|minute|stunden|stunde|tagen|tag|wochen|woche) ")) { r ->
-        val n = voiceNumber(r.groupValues[1]) ?: 1
-        val t = when { r.groupValues[2].startsWith("minute") -> now.plusMinutes(n.toLong()); r.groupValues[2].startsWith("stunde") -> now.plusHours(n.toLong())
-            r.groupValues[2].startsWith("tag") -> now.plusDays(n.toLong()); else -> now.plusWeeks(n.toLong()) }
-        date = t.toLocalDate(); if (r.groupValues[2].startsWith("minute") || r.groupValues[2].startsWith("stunde")) time = t.toLocalTime().withSecond(0).withNano(0)
-    }
-    cut(Regex(" (heute|morgen früh|morgen abend|morgen|übermorgen|heute abend) ")) { r ->
-        date = when { r.groupValues[1].startsWith("übermorgen") -> now.toLocalDate().plusDays(2); r.groupValues[1].startsWith("morgen") -> now.toLocalDate().plusDays(1); else -> now.toLocalDate() }
-        if (r.groupValues[1].endsWith("abend")) time = time ?: java.time.LocalTime.of(19, 0)
-        if (r.groupValues[1].endsWith("früh")) time = time ?: java.time.LocalTime.of(8, 0)
-    }
-    val weekdays = listOf("montag", "dienstag", "mittwoch", "donnerstag", "freitag", "samstag", "sonntag")
-    cut(Regex(" (?:am |nächsten |kommenden )?(montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag) ")) { r ->
-        val target = weekdays.indexOf(r.groupValues[1]) + 1
-        var d = now.toLocalDate().plusDays(1)
-        while (d.dayOfWeek.value != target) d = d.plusDays(1)
-        date = d
-    }
-    // Seit 1.49.0 auch ohne „um“, sobald „Uhr“ folgt („morgen 18 Uhr“, „18:30“).
-    cut(Regex(" (?:(?:um|gegen) )?(\\d{1,2}) uhr(?: (\\d{1,2}))? ")) { r ->
-        val h = r.groupValues[1].toInt(); val min = r.groupValues[2].toIntOrNull() ?: 0
-        if (h in 0..23 && min in 0..59) time = java.time.LocalTime.of(h, min)
-    }
-    cut(Regex(" (?:um|gegen) (\\d{1,2})(?: (\\d{1,2}))? ")) { r ->
-        val h = r.groupValues[1].toInt(); val min = r.groupValues[2].toIntOrNull() ?: 0
-        if (h in 0..23 && min in 0..59) time = java.time.LocalTime.of(h, min)
-    }
-    cut(Regex(" (?:um )?halb ([\\p{L}\\d]+) ")) { r ->
-        voiceNumber(r.groupValues[1])?.let { h -> time = java.time.LocalTime.of(((h - 1 + 24) % 24).let { if (it < 7) it + 12 else it }, 30) }
-    }
-    val months = listOf("januar", "februar", "märz", "april", "mai", "juni", "juli", "august", "september", "oktober", "november", "dezember")
-    cut(Regex(" (?:am |zum )?(\\d{1,2}) (\\d{1,2}|${months.joinToString("|")})(?: (\\d{4}))? ")) { r ->
-        val day = r.groupValues[1].toInt()
-        val month = r.groupValues[2].toIntOrNull() ?: (months.indexOf(r.groupValues[2]) + 1)
-        runCatching {
-            var d = java.time.LocalDate.of(r.groupValues[3].toIntOrNull() ?: now.year, month, day)
-            if (r.groupValues[3].isEmpty() && d.isBefore(now.toLocalDate())) d = d.plusYears(1)
-            date = d
-        }
-    }
-    time?.let { t -> if (date == null) date = if (now.toLocalTime().isBefore(t)) now.toLocalDate() else now.toLocalDate().plusDays(1) }
-    val dueAt = date?.let { d -> d.atTime(time ?: java.time.LocalTime.of(9, 0)).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli() }
-    var title = rest.replace(Regex(" (dass ich|daran|bitte|noch|mal|an) $"), " ").replace(Regex("^ (dass ich|daran|an) "), " ").replace(Regex("\\s+"), " ").trim()
-    title = title.removeSuffix(" zu").trim()
-    if (title.isBlank()) return VoiceReply("Wie soll das ToDo heißen?", ok = false)
-    title = title.replaceFirstChar { it.uppercase() }
+    // Anlegen (Auswertung in VoiceTodo.kt)
+    val body = voiceTodoBody(cmd) ?: return null
+    val remind = cmd.startsWith("erinner")
+    val draft = parseVoiceTodo(body, raw, java.time.LocalDateTime.now(), shared = voiceHas(cmd, "gemeinsames", "gemeinsame", "gemeinsamen", "gemeinsam"))
+    if (draft.title.isNotBlank()) return createVoiceTodo(ctx, draft, remind)
+    // Ohne Inhalt nichts eintragen, sondern nachfragen; Tag und Uhrzeit bleiben erhalten (seit 1.60.0).
+    return VoiceReply(if (remind) "Woran soll ich dich erinnern?" else "Wofür ist das ToDo?", speak = true, patient = true, followUp = { answers ->
+        val answerRaw = answers.firstOrNull { it.isNotBlank() }.orEmpty()
+        val answerCmd = voiceNorm(answerRaw)
+        val answer = parseVoiceTodo(voiceTodoBody(answerCmd) ?: answerCmd, answerRaw, java.time.LocalDateTime.now(), answer = true)
+        if (answer.title.isBlank() || answerCmd in setOf("abbrechen", "abbruch", "nein", "nichts", "egal", "vergiss es", "stopp", "stop"))
+            VoiceReply("Kein ToDo eingetragen.", ok = false, speak = true)
+        else createVoiceTodo(ctx, draft.completedBy(answer), remind)
+    })
+}
+
+private fun createVoiceTodo(ctx: Context, draft: VoiceTodoDraft, remind: Boolean): VoiceReply {
+    val dueAt = draft.due(java.time.LocalDateTime.now())?.atZone(java.time.ZoneId.systemDefault())?.toInstant()?.toEpochMilli()
     val item = TodoItem(
-        id = java.util.UUID.randomUUID().toString(), title = title, urgency = urgency, dueAt = dueAt,
+        id = java.util.UUID.randomUUID().toString(), title = draft.title, urgency = draft.urgency, dueAt = dueAt,
         // Mit Uhrzeit (oder „erinnere mich“) gleich eine Erinnerung zur Fälligkeit.
-        reminders = if (dueAt != null && (time != null || cmd.startsWith("erinner"))) listOf(0) else emptyList(),
+        reminders = if (dueAt != null && (draft.time != null || remind)) listOf(0) else emptyList(),
         createdBy = TodoStore.activeDisplayName()
     )
-    TodoStore.save(ctx, item, if (shared) TodoScope.SHARED else TodoScope.PERSONAL)
+    TodoStore.save(ctx, item, if (draft.shared) TodoScope.SHARED else TodoScope.PERSONAL)
     val parts = listOfNotNull(
-        if (shared) "gemeinsam" else null,
-        dueAt?.let { formatTodoDue(it) },
-        if (urgency != TodoUrgency.NORMAL) urgency.label else null
+        draft.title,
+        dueAt?.let { formatTodoDue(it) + " Uhr" },
+        if (draft.shared) "gemeinsam" else null,
+        if (draft.urgency != TodoUrgency.NORMAL) draft.urgency.label else null
     )
-    return VoiceReply("ToDo angelegt: $title" + if (parts.isEmpty()) "" else " (${parts.joinToString(", ")})")
+    return VoiceReply("Eingetragen: ${parts.joinToString(", ")}", speak = true)
 }
 
 // --- Punkte zu einem vorhandenen ToDo (seit 1.50.0) ---
@@ -7767,7 +7702,7 @@ private fun addTodoSubtasks(env: VoiceEnv, entry: TodoEntry, items: List<String>
     return VoiceReply("Zu „${entry.item.title}“: ${voiceListText(items)}")
 }
 
-private fun voiceTodoAdd(cmd: String, env: VoiceEnv): VoiceReply? {
+private fun voiceTodoAdd(cmd: String, raw: String, env: VoiceEnv): VoiceReply? {
     val open = TodoStore.entries.value.filter { !it.item.done }
     if (open.isEmpty()) return null
     val verbs = "(?:füge|füg|schreib|schreibe|setz|setze|pack|packe|trag|trage|nimm)"
@@ -7791,7 +7726,7 @@ private fun voiceTodoAdd(cmd: String, env: VoiceEnv): VoiceReply? {
         if (ranking.isEmpty() || voiceSplitItems(sp.items).isEmpty()) null else Triple(sp, ranking, ranking.first().second)
     }
     val best = scored.maxWithOrNull(compareBy<Triple<Split, List<Pair<TodoEntry, Int>>, Int>>({ it.third }, { it.first.items.length })) ?: return null
-    val items = voiceSplitItems(best.first.items)
+    val items = voiceSplitItems(best.first.items).map { voiceRestoreCase(voiceNorm(it), raw).replaceFirstChar { c -> c.uppercase() } }
     val ranking = best.second
     val tied = ranking.filter { it.second == ranking.first().second }.map { it.first }
     if (tied.size == 1) return addTodoSubtasks(env, tied.first(), items)
@@ -8194,6 +8129,9 @@ private fun voiceLightQuery(cmd: String, env: VoiceEnv): VoiceReply? {
 
 // --- Oberfläche der Spracheingabe: Leiste über der unteren Menüleiste ---
 
+/** So lange darf man beim Ansagen eines ToDos schweigen, bevor es eingetragen wird. */
+private const val VOICE_TODO_PAUSE_MS = 3_000L
+
 private sealed class VoicePhase {
     object Idle : VoicePhase()
     data class Listening(val partial: String) : VoicePhase()
@@ -8252,12 +8190,23 @@ private fun VoiceHost(env: VoiceEnv, bias: () -> List<String>, panel: Color, tex
 
     lateinit var listenRef: () -> Unit
 
+    // Länger zuhören bei ToDos (seit 1.60.0): Die Erkennung endet bei der ersten Sprechpause. Dann bleibt der Text hier
+    // stehen, HomePilot hört gleich weiter zu und hängt an, bis VOICE_TODO_PAUSE_MS lang nichts mehr kommt.
+    var heardSoFar by remember { mutableStateOf<List<String>>(emptyList()) }
+    var patientAnswer by remember { mutableStateOf(false) }
+    var endRequested by remember { mutableStateOf(false) }
+    var listenSession by remember { mutableIntStateOf(0) }
+    var pauseJob by remember { mutableStateOf<Job?>(null) }
+
+    fun resetListening() { listenSession++; pauseJob?.cancel(); heardSoFar = emptyList(); endRequested = false }
+
     fun finish(heard: String?, reply: VoiceReply) {
         phase = VoicePhase.Done(heard, reply)
         hideJob?.cancel()
         if (reply.followUp != null) {
             // Rückfrage: vorlesen, danach ohne Tippen einmal zuhören.
             followUp = reply.followUp
+            patientAnswer = reply.patient
             speak(reply.text) { if (followUp != null) listenRef() }
             return
         }
@@ -8301,29 +8250,59 @@ private fun VoiceHost(env: VoiceEnv, bias: () -> List<String>, panel: Color, tex
         if (Build.VERSION.SDK_INT >= 33) putStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_BIASING_STRINGS, ArrayList(bias().distinct().take(100)))
     }
 
-    fun listen() {
-        hideJob?.cancel()
-        val r = recognizer
-        if (r == null) {
-            try { fallbackLauncher.launch(recognizerIntent()) } catch (_: Exception) { finish(null, VoiceReply("Auf diesem Handy ist keine Spracherkennung vorhanden.", ok = false)) }
-            return
-        }
-        phase = VoicePhase.Listening("")
+    fun executeHeard() {
+        val all = heardSoFar
+        resetListening()
+        recognizer?.cancel()
+        execute(all)
+    }
+
+    fun armPause(ms: Long) {
+        pauseJob?.cancel()
+        pauseJob = scope.launch { delay(ms); if (phase is VoicePhase.Listening && heardSoFar.isNotEmpty()) executeHeard() }
+    }
+
+    /** Antippen der Leiste: fertig gesprochen. */
+    fun endListening() {
+        endRequested = true
+        recognizer?.stopListening()
+        if (heardSoFar.isNotEmpty()) armPause(1_500)
+    }
+
+    fun listenSegment() {
+        val r = recognizer ?: return
+        val mine = ++listenSession
         r.setRecognitionListener(object : android.speech.RecognitionListener {
-            override fun onReadyForSpeech(params: Bundle?) {}
-            override fun onBeginningOfSpeech() {}
+            override fun onReadyForSpeech(params: Bundle?) { if (mine == listenSession && heardSoFar.isNotEmpty() && !endRequested) armPause(VOICE_TODO_PAUSE_MS) }
+            override fun onBeginningOfSpeech() { if (mine == listenSession && heardSoFar.isNotEmpty() && !endRequested) armPause(VOICE_TODO_PAUSE_MS) }
             override fun onRmsChanged(rmsdB: Float) {}
             override fun onBufferReceived(buffer: ByteArray?) {}
             override fun onEndOfSpeech() {}
             override fun onEvent(eventType: Int, params: Bundle?) {}
             override fun onPartialResults(partialResults: Bundle?) {
-                partialResults?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.let { if (phase is VoicePhase.Listening) phase = VoicePhase.Listening(it) }
+                if (mine != listenSession) return
+                val part = partialResults?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.takeIf { it.isNotBlank() } ?: return
+                if (!endRequested) pauseJob?.cancel()
+                if (phase is VoicePhase.Listening) phase = VoicePhase.Listening(listOfNotNull(heardSoFar.firstOrNull(), part).joinToString(" "))
             }
             override fun onResults(results: Bundle?) {
-                execute(results?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION).orEmpty())
+                if (mine != listenSession) return
+                pauseJob?.cancel()
+                val now = results?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION).orEmpty().filter { it.isNotBlank() }
+                val all = when { heardSoFar.isEmpty() -> now; now.isEmpty() -> heardSoFar; else -> heardSoFar.map { "$it ${now.first()}" } }
+                val patient = if (followUp != null) patientAnswer else all.any { isVoiceTodoStart(voiceNorm(it)) }
+                if (!patient || endRequested || now.isEmpty()) { resetListening(); execute(all); return }
+                heardSoFar = all
+                phase = VoicePhase.Listening(all.first())
+                armPause(VOICE_TODO_PAUSE_MS + 2_000) // falls die Erkennung nicht wieder startet
+                mainHandler.postDelayed({
+                    if (mine == listenSession && phase is VoicePhase.Listening) { if (endRequested) executeHeard() else listenSegment() }
+                }, 150)
             }
             override fun onError(error: Int) {
-                if (phase !is VoicePhase.Listening) return
+                if (mine != listenSession || phase !is VoicePhase.Listening) return
+                // Nach einer Sprechpause kam nichts mehr: mit dem bisher Gesagten weitermachen.
+                if (heardSoFar.isNotEmpty()) { executeHeard(); return }
                 if (followUp != null && (error == android.speech.SpeechRecognizer.ERROR_NO_MATCH || error == android.speech.SpeechRecognizer.ERROR_SPEECH_TIMEOUT)) {
                     followUp = null
                     finish(null, VoiceReply("Keine Antwort.", ok = false))
@@ -8341,6 +8320,17 @@ private fun VoiceHost(env: VoiceEnv, bias: () -> List<String>, panel: Color, tex
         })
         r.startListening(recognizerIntent())
     }
+
+    fun listen() {
+        hideJob?.cancel()
+        resetListening()
+        if (recognizer == null) {
+            try { fallbackLauncher.launch(recognizerIntent()) } catch (_: Exception) { finish(null, VoiceReply("Auf diesem Handy ist keine Spracherkennung vorhanden.", ok = false)) }
+            return
+        }
+        phase = VoicePhase.Listening("")
+        listenSegment()
+    }
     listenRef = { listen() }
 
     val permissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { granted ->
@@ -8356,7 +8346,7 @@ private fun VoiceHost(env: VoiceEnv, bias: () -> List<String>, panel: Color, tex
     LaunchedEffect(requests) {
         if (requests > VoiceLaunch.handled) {
             VoiceLaunch.handled = requests
-            if (phase is VoicePhase.Listening) { recognizer?.stopListening(); return@LaunchedEffect }
+            if (phase is VoicePhase.Listening) { endListening(); return@LaunchedEffect }
             start()
         }
     }
@@ -8377,7 +8367,7 @@ private fun VoiceHost(env: VoiceEnv, bias: () -> List<String>, panel: Color, tex
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clip(RoundedCornerShape(18.dp)).background(panel)
             .border(1.dp, Blue.copy(alpha = 0.35f), RoundedCornerShape(18.dp))
-            .clickable { if (current is VoicePhase.Listening) recognizer?.stopListening() else { hideJob?.cancel(); phase = VoicePhase.Idle } }
+            .clickable { if (current is VoicePhase.Listening) endListening() else { hideJob?.cancel(); phase = VoicePhase.Idle } }
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -8390,10 +8380,10 @@ private fun VoiceHost(env: VoiceEnv, bias: () -> List<String>, panel: Color, tex
                     Icon(Icons.Default.Mic, contentDescription = null, tint = Color.White)
                 }
                 Column(Modifier.weight(1f)) {
-                    Text(if (followUp != null) "Deine Antwort …" else "Ich höre zu …", color = muted, fontSize = 12.sp)
+                    Text(if (heardSoFar.isNotEmpty()) "Ich höre weiter zu … (antippen = fertig)" else if (followUp != null) "Deine Antwort …" else "Ich höre zu …", color = muted, fontSize = 12.sp)
                     Text(current.partial.ifBlank { "Sag z. B. „Wand blau“" }, color = text, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
-                IconButton(onClick = { recognizer?.cancel(); followUp = null; phase = VoicePhase.Idle }) { Icon(Icons.Default.Close, contentDescription = "Abbrechen", tint = muted) }
+                IconButton(onClick = { resetListening(); recognizer?.cancel(); followUp = null; phase = VoicePhase.Idle }) { Icon(Icons.Default.Close, contentDescription = "Abbrechen", tint = muted) }
             }
             is VoicePhase.Working -> {
                 CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp, color = Blue)
