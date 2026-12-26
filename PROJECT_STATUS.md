@@ -17,7 +17,7 @@
 
 # HomePilot – verbindlicher Projektstatus
 
-**Letzter Abgleich:** 26.12.2026 (Version 1.60.0)
+**Letzter Abgleich:** 26.12.2026 (Version 1.61.0)
 **Repository:** https://github.com/Apropo1710/HomePilot
 
 Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches, Builds, Tests, Regeln, offene Punkte); es gibt keine weitere Statusdatei. Die README dient als Einstieg. Der aktuelle Code auf GitHub bleibt maßgeblich; diese Datei ersetzt nicht das Lesen des Codes.
@@ -66,11 +66,11 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 22. 1.60.0 am Gerät prüfen: ToDo per Sprache mit Sprechpausen (Erkennung startet nach der Pause neu, eventuell mit Signalton), Rückfrage „Wofür ist das ToDo?“, vorgelesene Bestätigung, Groß-/Kleinschreibung.
 
+23. 1.61.0 am Gerät prüfen: Tag bei der Fertig-Zeit, Modellname mit Apostroph, Umbruch vor „Schicht“ ohne Trenner, Akku-Kachel „leer“ bei 1 %.
+
 ### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
 
-- Energiefluss (Nutzer 26.12.2026, Screenshot): Akku-Kachel zeigt bei 1 % und 0 W „ruht“, soll „leer“ zeigen. SENEC lässt immer 1 % übrig: ohne Lade-/Entladeleistung gilt der Akku bei ≤ 1 % als „leer“, „ruht“ nur darüber. Wenn er lädt, bleibt die Leistung stehen. Auch die Sprachantwort zum Akku angleichen.
-- 3D-Drucker, Fertig-Zeit (Nutzer 26.12.2026, Screenshot: „Noch 41:54 h · Fertig 07:29“ wirkt wie morgen früh, ist aber übermorgen): Tag dazuschreiben, wenn der Druck nicht heute fertig wird: „Fertig morgen 07:29“, „Fertig übermorgen 07:29“, danach Wochentag und Datum. Heute bleibt nur die Uhrzeit. Auch in der Sprachantwort (`voicePrinter`).
-- 3D-Drucker, von Claude auf demselben Screenshot gesehen: Titel zeigt „Majora&apos;s“ statt „Majora's“ (im Modell doppelt kodiert, der Adapter dekodiert nur einmal) – beim Anzeigen in der App dekodieren, damit auch der vorhandene Verlauf stimmt. Rutscht „Schicht …“ in die nächste Zeile, soll die Zeile nicht mit „·“ beginnen.
+- Zurzeit leer.
 
 ## 4. Funktionsumfang
 
@@ -213,6 +213,7 @@ Arbeitsweise:
 
 ## 8. Verlauf (kompakt)
 
+- **26.12.2026 – 1.61.0:** Nutzerwünsche: Tag bei der Fertig-Zeit der Drucker (`bambuFinishDay`), Akku bei ≤ 1 % ohne Leistung „leer“ (`senecEmpty`), dazu doppelt kodierte Modellnamen (`decodeEntities`) und Trenner nicht am Zeilenanfang (`SeparatedFlow`). Tagesangabe und Namen lokal geprüft, sonst nur CI, nicht am Gerät bestätigt.
 - **26.12.2026 – 1.60.0:** Sprach-ToDos nach Nutzerwunsch: Tageszeiten nicht im Titel, Groß-/Kleinschreibung, längeres Zuhören, Rückfrage ohne Inhalt, vorgelesene Bestätigung. Satzauswertung mit den Fällen aus `VoiceTodoTest` lokal geprüft; Zuhören und Vorlesen nur gebaut, nicht am Gerät bestätigt.
 - **23.12.2026 – 1.59.0:** Sammelliste: „Start“ gesperrt, solange der Roboter arbeitet (X20+ `X20_PLUS_WORKING_STATES` = 1, 7, 9, 10, 11, 12, 14, 22, 30; EVE Plus Status 4; bei Pause, Rückfahrt und in der Station frei); Geräte-Push mit „Uhr“; Stimmenliste ohne Verweis-Einträge und Dubletten (`groupVoices`). Knopf „Auswertung öffnen“ (SOLECTRUS) auf Nutzerwunsch gestrichen, SolarPilot ersetzt das. Nur CI, nicht am Gerät bestätigt.
 - **20.12.2026 – 1.58.1:** Roboter-Rückmeldung (Nutzer 20.12.2026: EVE Plus reinigte längst, Meldung „Gerät hat noch nicht reagiert“ blieb rot): nach 45 s nicht mehr rot, sondern 3 min weiter gelb mit Lesen aus ioBroker alle 10 s; späte Bestätigung (bis 10 min) macht eine rote Meldung grün (`RobotCommandWatch.timedOut`, `ROBOT_LATE_CONFIRM_MS`). Keine Abfragen am Gerät. Nur CI, nicht am Gerät bestätigt.

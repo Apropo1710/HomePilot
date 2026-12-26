@@ -2,6 +2,11 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.61.0 – 26.12.2026
+- 3D-Drucker: Wird ein Druck nicht heute fertig, steht der Tag dabei: „Fertig morgen 07:29“, „Fertig übermorgen 07:29“, danach mit Wochentag und Datum. Auch die Sprachantwort nennt den Tag.
+- 3D-Drucker: Modellnamen mit Apostroph werden richtig angezeigt, auch im Druckverlauf. Der Trennpunkt steht nicht mehr am Anfang einer Zeile.
+- Energiefluss: Ist der Hausakku leer, steht dort „leer“ statt „ruht“. Die 1 %, die SENEC immer übrig lässt, zählen als leer. Auch die Sprachantwort sagt „leer“.
+
 ## 1.60.0 – 26.12.2026
 - ToDo per Sprache: „Vormittag“, „nachmittags“, „abends“ und so weiter landen nicht mehr im Namen, sondern bestimmen die Uhrzeit mit („7 Uhr abends“ ist 19:00).
 - Groß- und Kleinschreibung bleibt erhalten, auch bei Punkten, die du zu einem ToDo hinzufügst.

@@ -5894,6 +5894,38 @@ private fun ScheduleRoomPicker(raw: String?, selected: Set<Int>, onChange: (Set<
     }
 }
 
+/** Angaben mit „·“ dazwischen; bricht eine Angabe in die nächste Zeile um, entfällt der Trenner davor. */
+@Composable
+private fun SeparatedFlow(parts: List<String>, color: Color) {
+    androidx.compose.ui.layout.Layout(
+        content = {
+            parts.forEachIndexed { i, part ->
+                if (i > 0) Text("\u00A0·\u00A0", color = color, fontSize = 12.sp, maxLines = 1)
+                Text(part, color = color, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        },
+        modifier = Modifier.fillMaxWidth()
+    ) { measurables, constraints ->
+        // Reihenfolge: Angabe, Trenner, Angabe, Trenner, Angabe …
+        val items = measurables.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
+        val width = constraints.maxWidth
+        val lineHeight = items.maxOfOrNull { it.height } ?: 0
+        val placed = mutableListOf<Triple<androidx.compose.ui.layout.Placeable, Int, Int>>()
+        var x = 0
+        var y = 0
+        for (i in items.indices step 2) {
+            val separator = items.getOrNull(i - 1)
+            if (separator != null) {
+                if (x + separator.width + items[i].width <= width) { placed.add(Triple(separator, x, y)); x += separator.width }
+                else { x = 0; y += lineHeight }
+            }
+            placed.add(Triple(items[i], x, y))
+            x += items[i].width
+        }
+        layout(width, y + lineHeight) { placed.forEach { (item, left, top) -> item.placeRelative(left, top) } }
+    }
+}
+
 // ---------------------------------------------------------------------------
 // BambuLab-Drucker (Adapter bambulab-connect.0) – reine Statusanzeige, keine Steuerung.
 // ---------------------------------------------------------------------------
@@ -5934,8 +5966,8 @@ private fun parseBambuJobInfo(entry: JSONObject): BambuJobInfo {
         key = text("key"),
         previewFile = text("previewFile"),
         designId = text("designId")?.takeIf { it != "0" },
-        title = text("title"),
-        designer = text("designer"),
+        title = text("title")?.let { decodeEntities(it) },
+        designer = text("designer")?.let { decodeEntities(it) },
         makerWorld = entry.optBoolean("makerWorld", false)
     )
 }
@@ -6022,7 +6054,7 @@ private fun parseBambuHistory(printerName: String, raw: String?): List<BambuHist
         val entry = array.optJSONObject(index) ?: return@mapNotNull null
         BambuHistoryEntry(
             printerName = printerName,
-            name = entry.optString("name").takeIf { it.isNotBlank() && it != "null" } ?: "Unbekannter Druck",
+            name = entry.optString("name").takeIf { it.isNotBlank() && it != "null" }?.let { decodeEntities(it) } ?: "Unbekannter Druck",
             result = entry.optString("result"),
             startedAt = instant(entry.optString("startedAt")),
             endedAt = instant(entry.optString("endedAt")),
@@ -6058,7 +6090,7 @@ private fun refreshBambuPrinter(client: IoBrokerClient, serverUrl: String, id: S
     client.getNumericState(serverUrl, "$id.print.mc_percent") { value -> update { it.copy(percent = value) } }
     client.getTextState(serverUrl, "$id.print.mc_remaining_time") { value -> update { it.copy(remaining = value) } }
     client.getTextState(serverUrl, "$id.print.finishTime") { value -> update { it.copy(finishTime = value) } }
-    client.getTextState(serverUrl, "$id.print.subtask_name") { value -> update { it.copy(jobName = value) } }
+    client.getTextState(serverUrl, "$id.print.subtask_name") { value -> update { it.copy(jobName = value?.let { name -> decodeEntities(name) }) } }
     client.getNumericState(serverUrl, "$id.print.layer_num") { value -> update { it.copy(layer = value) } }
     client.getNumericState(serverUrl, "$id.print.total_layer_num") { value -> update { it.copy(totalLayers = value) } }
     client.getNumericState(serverUrl, "$id.temperature.nozzle_temper") { value -> update { it.copy(nozzle = value) } }
@@ -6236,14 +6268,13 @@ private fun BambuScreen(serverUrl: String, connected: Boolean, client: IoBrokerC
                     val parts = listOfNotNull(
                         percent?.let { "${it.toInt()} %" },
                         printer.remaining?.takeIf { it != "00:00" }?.let { "Noch $it h" },
-                        finish?.let { "Fertig ${bambuLocalTime(it, "HH:mm")}" },
+                        finish?.let { listOfNotNull("Fertig", bambuFinishDay(it), bambuLocalTime(it, "HH:mm")).joinToString(" ") },
                         if (printer.layer != null && printer.totalLayers != null && printer.totalLayers > 0) "Schicht ${printer.layer.toInt()}/${printer.totalLayers.toInt()}" else null
                     )
                     // Seit 1.41.0: Reicht der Platz nicht, rutschen die hinteren Angaben in die nächste Zeile,
                     // statt abgeschnitten zu werden. Seit 1.47.0 überall mit „·“ getrennt.
-                    androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth()) {
-                        parts.forEachIndexed { i, part -> Text(if (i == 0) part else " · $part", color = muted, fontSize = 12.sp, maxLines = 1) }
-                    }
+                    // Seit 1.61.0 steht der Trenner nur zwischen zwei Angaben derselben Zeile.
+                    SeparatedFlow(parts, muted)
                 }
                 if (printer.online == true) {
                     val temps = listOfNotNull(
@@ -8064,7 +8095,7 @@ private suspend fun voicePrinter(cmd: String, env: VoiceEnv): VoiceReply? {
         }
         val pause = if (state == "PAUSE") " (pausiert)" else ""
         return "${p.second}$pause: ${percent?.let { voiceFmt(it) + " %" } ?: "läuft"}" +
-            (rem?.let { ", noch $it" } ?: "") + (finish?.let { ", fertig um ${bambuLocalTime(it, "HH:mm")}" } ?: "")
+            (rem?.let { ", noch $it" } ?: "") + (finish?.let { ", fertig ${bambuFinishDay(it)?.plus(" ").orEmpty()}um ${bambuLocalTime(it, "HH:mm")} Uhr" } ?: "")
     }
     val lines = if (named != null) listOfNotNull(describe(named, false)) else printers.mapNotNull { describe(it, true) }
     return VoiceReply(if (lines.isEmpty()) "Kein Drucker druckt gerade." else lines.joinToString(". ") + ".", speak = true)
@@ -8490,6 +8521,9 @@ private fun senecKwh(wh: Double?): String = wh?.let { String.format(java.util.Lo
 private fun senecPercent(v: Double?): String = v?.let { String.format(java.util.Locale.GERMANY, "%.0f %%", it) } ?: "–"
 private const val SENEC_FLOW_MIN_W = 5.0
 
+/** SENEC lässt immer 1 % im Akku: gerundet höchstens 1 % heißt „leer“. */
+private fun senecEmpty(soc: Double?): Boolean = soc != null && soc.roundToInt() <= 1
+
 /** Kompakte Werte für die Energie-Kachel der Startseite. */
 @Composable
 private fun SenecMiniGrid(s: SenecSnapshot, text: Color) {
@@ -8562,7 +8596,7 @@ private fun SenecFlowCard(s: SenecSnapshot, panel: Color, text: Color, onBattery
                 if (s.grid == null) "–" else senecW(abs(grid)), when { grid > SENEC_FLOW_MIN_W -> red; grid < -SENEC_FLOW_MIN_W -> Green; else -> text })
             Node(Modifier.align(Alignment.CenterEnd).clip(RoundedCornerShape(14.dp)).clickable(onClick = onBattery), Icons.Default.BatteryChargingFull,
                 "Akku " + senecPercent(s.soc),
-                when { s.battery == null -> "–"; bat > SENEC_FLOW_MIN_W -> "+" + senecW(bat); bat < -SENEC_FLOW_MIN_W -> "−" + senecW(-bat); else -> "ruht" })
+                when { s.battery == null -> "–"; bat > SENEC_FLOW_MIN_W -> "+" + senecW(bat); bat < -SENEC_FLOW_MIN_W -> "−" + senecW(-bat); senecEmpty(s.soc) -> "leer"; else -> "ruht" })
             Node(Modifier.align(Alignment.BottomCenter), Icons.Default.Home, "Haus", senecW(s.house))
         }
         Text("Akku antippen für Details. + lädt, − gibt Strom ab.", color = muted, fontSize = 11.sp)
@@ -8698,6 +8732,7 @@ private suspend fun voiceSenec(cmd: String, env: VoiceEnv): VoiceReply? {
     val g = env.num(SenecIds.GRID)
     fun gridText(): String? = g?.let { when { it > SENEC_FLOW_MIN_W -> "Aus dem Netz kommen ${voiceWatt(it)}."; it < -SENEC_FLOW_MIN_W -> "Wir speisen ${voiceWatt(-it)} ein."; else -> "Über das Netz fließt gerade kaum Strom." } }
     if (akku) {
+        if (senecEmpty(soc) && (bat == null || abs(bat) <= SENEC_FLOW_MIN_W)) return VoiceReply("Der Hausakku ist leer.", speak = true)
         val head = soc?.let { "Der Hausakku ist zu ${voiceFmt(it)} Prozent geladen" } ?: "Der Ladestand ist unbekannt"
         val flow = when { bat == null -> ""; bat > SENEC_FLOW_MIN_W -> " und lädt mit ${voiceWatt(bat)}"; bat < -SENEC_FLOW_MIN_W -> " und gibt ${voiceWatt(-bat)} ans Haus ab"; else -> "" }
         return VoiceReply("$head$flow.", speak = true)
