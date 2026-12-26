@@ -66,7 +66,12 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 ### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
 
-- Zurzeit leer.
+Sprach-ToDos (Nutzer 26.12.2026, Beispiel „Neue ToDo für morgen Vormittag 10 Uhr, Wasser und Strom ablesen“ → Titel wurde „Für vormittag wasser und strom ablesen“), Code `voiceTodo`:
+- Tageszeiten (früh, morgens, Vormittag, Mittag, Nachmittag, Abend, nachts, auch „vormittags“, „abends“ …) und übrig gebliebene Füllwörter wie „für“ nicht in den Titel übernehmen. Die Tageszeit zur Uhrzeit auswerten („7 Uhr abends“ = 19:00).
+- Groß-/Kleinschreibung der Spracherkennung im Titel behalten (bisher geht sie in `voiceNorm` verloren), auch bei Unterpunkten (`voiceTodoAdd`).
+- Bei ToDos länger zuhören: Sprechpausen dürfen das ToDo nicht vorzeitig anlegen. Die Stille-Vorgaben von Android (`EXTRA_SPEECH_INPUT_*_SILENCE_LENGTH_MILLIS`) darf die Erkennung ignorieren, deshalb nicht allein darauf verlassen, sondern nach einer Pause weiter zuhören und den Text anhängen. Andere Befehle bleiben schnell (Vorschlag, Nutzer noch nicht bestätigt).
+- Ohne Inhalt (nur „Neue ToDo“, Uhrzeit oder Tag mit Uhrzeit) nichts eintragen, sondern „Wofür ist das ToDo?“ vorlesen, zuhören und die Antwort als Titel nehmen; Datum und Uhrzeit bleiben erhalten (`followUp`).
+- Nach dem Eintragen eine Bestätigung mit Titel und Fälligkeit (bisher nur kurz als Text; vorgelesen oder nur angezeigt ist noch offen).
 
 ## 4. Funktionsumfang
 
