@@ -68,7 +68,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 ### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
 
-- Zurzeit leer.
+- Energiefluss (Nutzer 26.12.2026, Screenshot): Akku-Kachel zeigt bei 1 % und 0 W „ruht“, soll „leer“ zeigen. SENEC lässt immer 1 % übrig: ohne Lade-/Entladeleistung gilt der Akku bei ≤ 1 % als „leer“, „ruht“ nur darüber. Wenn er lädt, bleibt die Leistung stehen. Auch die Sprachantwort zum Akku angleichen.
 
 ## 4. Funktionsumfang
 
