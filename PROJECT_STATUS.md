@@ -70,7 +70,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 ### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
 
-- Zurzeit leer.
+- Energiefluss (Nutzer 26.12.2026, Screenshot): Akku-Kachel zeigt bei 100 % und 0 W „ruht“, soll „voll“ zeigen (gerundet 100 %, nur ohne Lade-/Entladeleistung; Gegenstück zu `senecEmpty`). Sprachantwort: „Der Hausakku ist voll“. „Ruht“ bleibt nur für Ladestände dazwischen.
 
 ## 4. Funktionsumfang
 
