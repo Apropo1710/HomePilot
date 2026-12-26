@@ -69,6 +69,8 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 ### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
 
 - Energiefluss (Nutzer 26.12.2026, Screenshot): Akku-Kachel zeigt bei 1 % und 0 W „ruht“, soll „leer“ zeigen. SENEC lässt immer 1 % übrig: ohne Lade-/Entladeleistung gilt der Akku bei ≤ 1 % als „leer“, „ruht“ nur darüber. Wenn er lädt, bleibt die Leistung stehen. Auch die Sprachantwort zum Akku angleichen.
+- 3D-Drucker, Fertig-Zeit (Nutzer 26.12.2026, Screenshot: „Noch 41:54 h · Fertig 07:29“ wirkt wie morgen früh, ist aber übermorgen): Tag dazuschreiben, wenn der Druck nicht heute fertig wird: „Fertig morgen 07:29“, „Fertig übermorgen 07:29“, danach Wochentag und Datum. Heute bleibt nur die Uhrzeit. Auch in der Sprachantwort (`voicePrinter`).
+- 3D-Drucker, von Claude auf demselben Screenshot gesehen: Titel zeigt „Majora&apos;s“ statt „Majora's“ (im Modell doppelt kodiert, der Adapter dekodiert nur einmal) – beim Anzeigen in der App dekodieren, damit auch der vorhandene Verlauf stimmt. Rutscht „Schicht …“ in die nächste Zeile, soll die Zeile nicht mit „·“ beginnen.
 
 ## 4. Funktionsumfang
 
