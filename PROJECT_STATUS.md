@@ -72,6 +72,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 ### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
 
+- Luftreiniger-Kachel auf der Startseite mit Produktfoto wie bei X20+, EVE Plus und MOVA (Nutzer 27.12.2026, Screenshot): Foto links auf weißem Feld, rechts Zustand, Modus und Feinstaub; Schalter auf der Kachel bleibt.
 - Keine Push-Nachricht „HomePilot wurde aktualisiert“ nach einem Update (Nutzer 27.12.2026: stößt das Update selbst an und sieht dabei zu; eingebaut mit 1.58.0). Freigabe für genau diese Änderung am Update-Ablauf: nur den `notify`-Aufruf in `ApkInstaller.onPackageReplaced` entfernen; Meldung „HomePilot-Update fehlgeschlagen“ (gleicher Kanal `homepilot_updates`), Installation, Startversuch der App und Neuplanung der ToDo-Wecker nach dem Update unverändert lassen.
 
 ## 4. Funktionsumfang
