@@ -68,11 +68,11 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 23. 1.61.0 am Gerät prüfen: Tag bei der Fertig-Zeit, Modellname mit Apostroph, Umbruch vor „Schicht“ ohne Trenner, Akku-Kachel „leer“ bei 1 %.
 
-24. 1.62.0/1.62.1 am Gerät prüfen: Luftreiniger (Anzeige der Kachel am 27.12.2026 bestätigt; offen: Räume/Geräte/Gerätesuche, Schalter, Modus, Timer, Raumwechsel auf beiden Handys, Filter-Reset mit Bestätigung, Sprachbefehle, Filter-Push); Akku-Kachel „voll“ bei 100 %.
+24. 1.62.0/1.62.1 am Gerät prüfen: Luftreiniger (Anzeige der Kachel am 27.12.2026 bestätigt; Räume, Geräte und Gerätesuche mit 1.62.1 vom Nutzer als funktionierend gemeldet; offen: Schalter, Modus, Timer, Raumwechsel auf beiden Handys, Filter-Reset mit Bestätigung, Sprachbefehle, Filter-Push); Akku-Kachel „voll“ bei 100 %.
 
 ### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
 
-- Derzeit leer.
+- Keine Push-Nachricht „HomePilot wurde aktualisiert“ nach einem Update (Nutzer 27.12.2026: stößt das Update selbst an und sieht dabei zu; eingebaut mit 1.58.0). Freigabe für genau diese Änderung am Update-Ablauf: Nachricht samt Kanal `homepilot_updates` entfernen, Installation, Startversuch der App und Neuplanung der ToDo-Wecker nach dem Update unverändert lassen.
 
 ## 4. Funktionsumfang
 
