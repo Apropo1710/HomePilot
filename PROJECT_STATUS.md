@@ -68,11 +68,11 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 23. 1.61.0 am Gerät prüfen: Tag bei der Fertig-Zeit, Modellname mit Apostroph, Umbruch vor „Schicht“ ohne Trenner, Akku-Kachel „leer“ bei 1 %.
 
-24. 1.62.0 bis 1.62.2 am Gerät prüfen: Produktfoto der Luftreiniger-Kachel lädt; keine Nachricht nach dem Update auf die Version nach 1.62.1; Luftreiniger (Anzeige der Kachel am 27.12.2026 bestätigt; Räume, Geräte und Gerätesuche mit 1.62.1 vom Nutzer als funktionierend gemeldet; offen: Schalter, Modus, Timer, Raumwechsel auf beiden Handys, Filter-Reset mit Bestätigung, Sprachbefehle, Filter-Push); Akku-Kachel „voll“ bei 100 %.
+24. 1.62.0 bis 1.62.2 am Gerät prüfen: Produktfoto der Luftreiniger-Kachel lädt (27.12.2026 per Screenshot bestätigt); keine Nachricht nach dem Update auf die Version nach 1.62.1; Luftreiniger (Anzeige der Kachel am 27.12.2026 bestätigt; Räume, Geräte und Gerätesuche mit 1.62.1 vom Nutzer als funktionierend gemeldet; offen: Schalter, Modus, Timer, Raumwechsel auf beiden Handys, Filter-Reset mit Bestätigung, Sprachbefehle, Filter-Push); Akku-Kachel „voll“ bei 100 %.
 
 ### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
 
-- Derzeit leer.
+- Luftreiniger-Kachel: Gerät im Foto senkrecht mittig setzen (Nutzer 27.12.2026, Screenshot). Das Philips-Bild hat unten mehr Rand als oben; das Gerät sitzt dadurch rund 4 dp zu hoch. In `AirProductPhoto` ausgleichen.
 
 ## 4. Funktionsumfang
 
