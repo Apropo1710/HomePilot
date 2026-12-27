@@ -950,7 +950,7 @@ private fun HomePilotApp() {
         for (i in devices.indices) {
             val item = devices[i]
             val id = item.stateId ?: continue
-            devices[i] = item.copy(name = customNames[id] ?: item.name, room = deviceRooms[id] ?: when { id.contains("6EDB6C") -> "Wohnzimmer"; id.contains("376CC3") -> "Hauswirtschaft"; else -> "Nicht zugeordnet" }, kind = deviceKinds[id] ?: item.kind)
+            devices[i] = item.copy(name = customNames[id] ?: item.name, room = if (id == AirIds.POWER) airRoom(deviceRooms[id], rooms) else deviceRooms[id] ?: when { id.contains("6EDB6C") -> "Wohnzimmer"; id.contains("376CC3") -> "Hauswirtschaft"; else -> "Nicht zugeordnet" }, kind = deviceKinds[id] ?: item.kind)
         }
         for (i in lights.indices) {
             val item = lights[i]; val id = item.stateId ?: continue
@@ -1256,6 +1256,21 @@ private fun HomePilotApp() {
         }
     }
 
+    /**
+     * Nimmt den Luftreiniger wie die Shelly-Geräte automatisch in die Geräteliste auf (seit 1.62.1): Raum, Name,
+     * Favorit und Ausblenden laufen damit wie bei jedem Gerät.
+     */
+    fun addAirPurifier() {
+        ioClient.getObject(AirIds.POWER) { obj, _ ->
+            if (obj == null) return@getObject
+            if (AirIds.POWER !in hiddenIds && devices.none { it.stateId == AirIds.POWER }) {
+                devices.add(DeviceItem("Luftreiniger", "Philips · ioBroker", "device", stateId = AirIds.POWER))
+                applyCustomConfig()
+                refreshStates(ioClient, serverUrl, devices, lights)
+            }
+        }
+    }
+
     var onBrightnessUploadToken by remember { mutableIntStateOf(0) }
     /** Schreibt einen fremden Stand der gemeinsamen Konfiguration in die Oberfläche. */
     fun applySharedToUi(shared: HomePilotSharedConfig) {
@@ -1517,7 +1532,22 @@ private fun HomePilotApp() {
                         applyCustomConfig()
                         refreshStates(ioClient, serverUrl, devices, lights)
                         restoreImportedDevices()
+                        addAirPurifier()
                     } else connectionStatus = "$connectionStatus · Shelly-Objektabfrage fehlgeschlagen: $err"
+                    if (err != null) addAirPurifier()
+                }
+                // Eine gemeinsame Meldung, sobald alle Suchen geantwortet haben (seit 1.62.1).
+                var openSearches = 2
+                var foundNew = false
+                val searchErrors = mutableListOf<String>()
+                fun searchDone(anyNew: Boolean, error: String? = null) {
+                    if (!manualDeviceSearch) return
+                    openSearches--
+                    foundNew = foundNew || anyNew
+                    error?.let { searchErrors += it }
+                    if (openSearches > 0) return
+                    if (searchErrors.isNotEmpty()) scanResultMessage = searchErrors.joinToString("\n\n")
+                    else if (!foundNew) scanResultMessage = "Keine neuen Geräte gefunden."
                 }
                 ioClient.discoverSwitches(serverUrl, "tuya") { tuyaFound, tuyaErr ->
                     if (manualDeviceSearch) {
@@ -1530,13 +1560,9 @@ private fun HomePilotApp() {
                             selectedTuyaRooms = candidates.associate { it.stateId.orEmpty() to (deviceRooms[it.stateId.orEmpty()] ?: "Nicht zugeordnet") }
                             discoveredNames = discoveredNames + candidates.associate { it.stateId.orEmpty() to (customNames[it.stateId.orEmpty()] ?: it.name) }
                             showTuyaImportDialog = candidates.isNotEmpty()
-                            if (candidates.isEmpty() && tuyaFound.isEmpty()) {
-                                scanResultMessage = "Keine Tuya-Schalter gefunden. Prüfe, ob ein Tuya-Adapter (tuya.0, tuya.1 usw.) aktiv ist und schaltbare Datenpunkte bereitstellt."
-                            } else if (candidates.isEmpty()) {
-                                scanResultMessage = "Keine neuen Tuya-Geräte gefunden. Die bereits eingebundenen oder ausgeblendeten Geräte werden nicht erneut angeboten."
-                            }
+                            searchDone(candidates.isNotEmpty())
                         } else {
-                            scanResultMessage = "Tuya-Suche fehlgeschlagen: $tuyaErr"
+                            searchDone(false, "Tuya-Suche fehlgeschlagen: $tuyaErr")
                         }
                     }
                 }
@@ -1550,13 +1576,7 @@ private fun HomePilotApp() {
                             selectedLightIds = emptySet()
                             discoveredNames = discoveredNames + candidates.associate { it.stateId.orEmpty() to (customNames[it.stateId.orEmpty()] ?: it.name) }
                             showLightImportDialog = candidates.isNotEmpty()
-                            if (candidates.isEmpty()) {
-                                scanResultMessage = if (found.isEmpty()) {
-                                    "Keine Hue-Lampen erkannt. Prüfe, ob der ioBroker-Adapter hue.0 aktiv ist und Lampen über ihn bereitstellt."
-                                } else {
-                                    "Keine neuen Hue-Lampen gefunden. Bereits ausgewählte oder ausgeblendete Lampen werden nicht erneut angeboten."
-                                }
-                            }
+                            searchDone(candidates.isNotEmpty())
                         }
                         // Restore previously selected lights, but never auto-import new ones.
                         lights.clear()
@@ -1565,7 +1585,7 @@ private fun HomePilotApp() {
                         refreshStates(ioClient, serverUrl, devices, lights)
                     } else {
                         connectionStatus = "Hue-Suche fehlgeschlagen: $err"
-                        if (manualDeviceSearch) scanResultMessage = "Die Hue-Suche ist fehlgeschlagen. Prüfe die WebSocket-Verbindung und den Adapter hue.0. Details: $err"
+                        searchDone(false, "Hue-Suche fehlgeschlagen: $err")
                     }
                 }
             }
@@ -1884,7 +1904,7 @@ private fun HomePilotApp() {
                     ) {
                     key(displayedTab, homePilotAccount?.username, userProfileSyncToken) {
                     when (displayedTab) {
-                        Tab.HOME -> HomeScreen(rooms, lights, devices, floodAlarm, floodBattery, floodKnown, floodBatteryKnown, panel, text, selectedRoom, searchQuery, weatherCity, serverUrl, connected, ioClient, purifierRoom = airRoom(deviceRooms[AirIds.POWER], rooms), favoriteIds = favoriteIds, onToggleFavorite = toggleFavorite, onOpenMova = { selectedTab = Tab.MOVA }, onOpenRoidmi = { selectedTab = Tab.ROIDMI }, onOpenX20Plus = { selectedTab = Tab.X20PLUS }, onSearch = { searchQuery = it }, onSelectRoom = { selectedRoom = it.takeIf { room -> room.isNotBlank() } }, onOpenRoom = { room -> selectedRoom = room }, onTab = { navigateTo(it) }, onEditDevice = { item -> editDevice = item; editName = item.name; editRoom = item.room; editKind = deviceKinds[item.stateId] ?: item.kind }, onSetNumeric = { item, id, value -> ioClient.setNumericState(serverUrl, id, value) { ok, message -> connectionStatus = message } }, onToggle = { item, value ->
+                        Tab.HOME -> HomeScreen(rooms, lights, devices, floodAlarm, floodBattery, floodKnown, floodBatteryKnown, panel, text, selectedRoom, searchQuery, weatherCity, serverUrl, connected, ioClient, purifierName = customNames[AirIds.POWER] ?: "Luftreiniger", purifierRoom = airRoom(deviceRooms[AirIds.POWER], rooms).takeIf { AirIds.POWER !in hiddenIds }, favoriteIds = favoriteIds, onToggleFavorite = toggleFavorite, onOpenMova = { selectedTab = Tab.MOVA }, onOpenRoidmi = { selectedTab = Tab.ROIDMI }, onOpenX20Plus = { selectedTab = Tab.X20PLUS }, onSearch = { searchQuery = it }, onSelectRoom = { selectedRoom = it.takeIf { room -> room.isNotBlank() } }, onOpenRoom = { room -> selectedRoom = room }, onTab = { navigateTo(it) }, onEditDevice = { item -> editDevice = item; editName = item.name; editRoom = item.room; editKind = deviceKinds[item.stateId] ?: item.kind }, onSetNumeric = { item, id, value -> ioClient.setNumericState(serverUrl, id, value) { ok, message -> connectionStatus = message } }, onToggle = { item, value ->
                             val id = item.stateId
                             if (id != null && item.writable) ioClient.setState(serverUrl, id, value) { ok, message ->
                                 connectionStatus = message
@@ -1976,10 +1996,8 @@ private fun HomePilotApp() {
                             onEdit = { item -> editDevice = item; editName = item.name; editRoom = item.room; editKind = deviceKinds[item.stateId] ?: item.kind })
                         Tab.ENERGY -> EnergyScreen(devices + lights, energyPrice, onPrice = { energyPrice = it; prefs.edit().putString("energyPrice", it).apply() }, panel, text, connected, ioClient, onBattery = { navigateTo(Tab.BATTERY) })
                         Tab.BATTERY -> SenecBatteryScreen(connected, ioClient, panel, text)
-                        Tab.AIR -> AirScreen(serverUrl, connected, ioClient, panel, text, rooms, airRoom(deviceRooms[AirIds.POWER], rooms)) { room ->
-                            deviceRooms = deviceRooms + (AirIds.POWER to room)
-                            persistDeviceRooms()
-                        }
+                        Tab.AIR -> AirScreen(serverUrl, connected, ioClient, panel, text, customNames[AirIds.POWER] ?: "Luftreiniger", airRoom(deviceRooms[AirIds.POWER], rooms),
+                            onEdit = devices.firstOrNull { it.stateId == AirIds.POWER }?.let { item -> { editDevice = item; editName = item.name; editRoom = item.room; editKind = deviceKinds[item.stateId] ?: item.kind } })
                         Tab.DEVICE_HEALTH -> DeviceHealthScreen(devices + lights, connected, connectionStatus, floodBattery, floodBatteryKnown, panel, text)
                         Tab.MORE -> MoreScreen(serverUrl, connected, ioClient, panel, text, heatingAllowed, onTab = { navigateTo(it) })
                         Tab.MEDIA -> SofabatonScreen(serverUrl, connected, ioClient, panel, text)
@@ -2012,7 +2030,10 @@ private fun HomePilotApp() {
                             onSetDefaultBrightness = { item, percent -> prefs.edit().putInt("lightOnBrightness:" + (item.stateId ?: item.name), percent).apply(); saveSharedConfiguration() },
                             defaultBrightness = { item -> lightOnBrightnessFor(prefs, item) },
                             onSelectRoom = { selectedRoom = it }, onAddRoom = { roomNameInput = ""; showRoomDialog = true },
-                            onRenameRoom = { old, new -> if (new.isNotBlank() && new !in rooms) { rooms = rooms.map { if (it == old) new.trim() else it }.toMutableList(); persistRooms(); devices.indices.forEach { i -> if (devices[i].room == old) devices[i] = devices[i].copy(room = new.trim()) }; lights.indices.forEach { i -> if (lights[i].room == old) lights[i] = lights[i].copy(room = new.trim()) } } },
+                            onRenameRoom = { old, new -> if (new.isNotBlank() && new !in rooms) {
+                                // Zuordnungen mitnehmen, sonst stünden die Geräte nach dem nächsten Verbinden wieder im alten Raum.
+                                deviceRooms = deviceRooms.mapValues { (_, room) -> if (room == old) new.trim() else room } + (devices + lights).filter { it.room == old }.mapNotNull { it.stateId }.associateWith { new.trim() }
+                                rooms = rooms.map { if (it == old) new.trim() else it }.toMutableList(); persistRooms(); persistDeviceRooms(); devices.indices.forEach { i -> if (devices[i].room == old) devices[i] = devices[i].copy(room = new.trim()) }; lights.indices.forEach { i -> if (lights[i].room == old) lights[i] = lights[i].copy(room = new.trim()) } } },
                             selectedRoom = selectedRoom, onEditDevice = { item -> editDevice = item; editName = item.name; editRoom = item.room; editKind = deviceKinds[item.stateId] ?: item.kind },
                             hiddenItems = hiddenItems,
                             onShowHidden = { showHiddenDevices = true },
@@ -4265,7 +4286,7 @@ private fun DeviceItemCard(
     var brightness by remember(item.stateId) { mutableFloatStateOf(item.currentBrightness?.toFloat() ?: 100f) }
     LaunchedEffect(item.currentBrightness) { item.currentBrightness?.let { brightness = it.toFloat() } }
     CardBlock(panel, text, item.name, item.room + " · " + if (item.initialOn) "Eingeschaltet" else "Ausgeschaltet",
-        if (item.kind == "light") Icons.Default.Lightbulb else Icons.Default.Power,
+        if (item.stateId == AirIds.POWER) Icons.Default.Air else if (item.kind == "light") Icons.Default.Lightbulb else Icons.Default.Power,
         action = onEdit, actionIcon = Icons.Default.Edit, modifier = modifier) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(if (item.initialOn) "Eingeschaltet" else "Ausgeschaltet", color = if (item.initialOn) Green else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
@@ -4299,7 +4320,9 @@ private fun HomeScreen(
     panel: Color, text: Color, selectedRoom: String?, searchQuery: String, weatherCity: String, serverUrl: String, connected: Boolean, ioClient: IoBrokerClient, onOpenMova: () -> Unit, onOpenRoidmi: () -> Unit, onOpenX20Plus: () -> Unit,
     onSearch: (String) -> Unit, onSelectRoom: (String) -> Unit, onOpenRoom: (String) -> Unit, onTab: (Tab) -> Unit, onToggle: (DeviceItem, Boolean) -> Unit, onSetNumeric: (DeviceItem, String, Double) -> Unit,
     onEditDevice: (DeviceItem) -> Unit = {},
-    favoriteIds: Set<String> = emptySet(), onToggleFavorite: (DeviceItem) -> Unit = {}, purifierRoom: String = "Nicht zugeordnet"
+    favoriteIds: Set<String> = emptySet(), onToggleFavorite: (DeviceItem) -> Unit = {}, purifierName: String = "Luftreiniger",
+    /** null = der Luftreiniger ist ausgeblendet. */
+    purifierRoom: String? = null
 ) {
     if (selectedRoom != null) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -4313,13 +4336,12 @@ private fun HomeScreen(
         val roomItems = (devices + lights).filter {
             if (selectedRoom == "Nicht zugeordnet") it.room.isBlank() || it.room == "Nicht zugeordnet" else it.room == selectedRoom
         }.distinctBy { it.stateId ?: it.name }
-        val purifierHere = purifierRoom == selectedRoom
-        if (purifierHere) AirHomeTile(serverUrl, connected, ioClient, panel, text, purifierRoom) { onSelectRoom(""); onTab(Tab.AIR) }
-        if (roomItems.isEmpty() && !purifierHere) Text("In diesem Raum sind noch keine Geräte zugeordnet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (roomItems.isEmpty()) Text("In diesem Raum sind noch keine Geräte zugeordnet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         val roomItemById = roomItems.associateBy { it.stateId ?: it.name }
         ReorderableCards("homeRoomCardOrder", roomItems.map { it.stateId ?: it.name }) { cardId ->
             val item = roomItemById[cardId] ?: return@ReorderableCards
-            DeviceItemCard(item, panel, text, onToggle, onSetNumeric, onEdit = { onEditDevice(item) }, trailing = {
+            val openPage = if (item.stateId == AirIds.POWER) Modifier.clickable { onSelectRoom(""); onTab(Tab.AIR) } else Modifier
+            DeviceItemCard(item, panel, text, onToggle, onSetNumeric, onEdit = { onEditDevice(item) }, modifier = openPage, trailing = {
                 item.stateId?.let { id -> FavoriteStarButton(id in favoriteIds) { onToggleFavorite(item) } }
             })
         }
@@ -4354,7 +4376,7 @@ private fun HomeScreen(
     } }
     var draggingHomeCard by remember { mutableStateOf<String?>(null) }
     var homeDragOffset by remember { mutableFloatStateOf(0f) }
-    homeCardOrder.forEach { cardId ->
+    homeCardOrder.filter { it != "purifier" || purifierRoom != null }.forEach { cardId ->
         val isDraggingHomeCard = draggingHomeCard == cardId
         Box(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
@@ -4403,7 +4425,7 @@ private fun HomeScreen(
                         else Text(String.format(java.util.Locale.GERMANY, "Aktuell %.1f W · %d Geräte", measured.sumOf { it.powerWatts ?: 0.0 }, measured.size), color = text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
-                "purifier" -> AirHomeTile(serverUrl, connected, ioClient, panel, text, purifierRoom) { onTab(Tab.AIR) }
+                "purifier" -> AirHomeTile(serverUrl, connected, ioClient, panel, text, purifierName, purifierRoom.orEmpty()) { onTab(Tab.AIR) }
                 "fritzbox" -> FritzBoxHomeTile(serverUrl, connected, ioClient, panel, text) { onTab(Tab.FRITZBOX) }
                 "safety" -> CardBlock(panel, text, "Sicherheit", "Wassermelder Küche", Icons.Default.WaterDrop, action = { onTab(Tab.SAFETY) }) {
                     if (floodAlarm) Text("WASSERALARM – Wasser erkannt!", color = Color(0xFFD62828), fontWeight = FontWeight.Bold)
@@ -5015,7 +5037,7 @@ private fun DevicesScreen(devices: List<DeviceItem>, rooms: List<String>, panel:
                         onDragCancel = { dragOffset = 0f; isDraggingDevice = false }
                     )
                 }) {
-                CardBlock(panel, text, item.name, item.subtitle, when { item.name == "Wasser" -> Icons.Default.WaterDrop; item.kind == "light" -> Icons.Default.Lightbulb; item.kind == "device" -> Icons.Default.Devices; else -> Icons.Default.Power }, action = { onEditDevice(item) }, actionIcon = Icons.Default.Edit) {
+                CardBlock(panel, text, item.name, item.subtitle, when { item.stateId == AirIds.POWER -> Icons.Default.Air; item.name == "Wasser" -> Icons.Default.WaterDrop; item.kind == "light" -> Icons.Default.Lightbulb; item.kind == "device" -> Icons.Default.Devices; else -> Icons.Default.Power }, action = { onEditDevice(item) }, actionIcon = Icons.Default.Edit) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Column(Modifier.weight(1f)) {
                             Text(if (item.initialOn) "Eingeschaltet" else "Ausgeschaltet", color = if (item.initialOn) Green else text, fontWeight = FontWeight.SemiBold)
@@ -5181,7 +5203,7 @@ private fun RoomsScreen(rooms: List<String>, devices: List<DeviceItem>, lights: 
             ordered_Other.forEach { item ->
                 val roomItemId_Other = item.stateId ?: item.name
                 var roomDragOffset_Other by remember(roomItemId_Other) { mutableFloatStateOf(0f) }
-                CardBlock(panel, text, item.name, "", Icons.Default.Devices, action = { onEditDevice(item) }, actionIcon = Icons.Default.Edit, modifier = Modifier.pointerInput(roomItemId_Other, ordered_Other.size) {
+                CardBlock(panel, text, item.name, "", if (item.stateId == AirIds.POWER) Icons.Default.Air else Icons.Default.Devices, action = { onEditDevice(item) }, actionIcon = Icons.Default.Edit, modifier = Modifier.pointerInput(roomItemId_Other, ordered_Other.size) {
                     detectDragGesturesAfterLongPress(onDragStart = { roomDragOffset_Other = 0f }, onDrag = { change, amount ->
                         change.consume(); roomDragOffset_Other += amount.y
                         val threshold = size.height.toFloat().coerceAtLeast(1f) * 0.75f
@@ -5200,7 +5222,10 @@ private fun RoomsScreen(rooms: List<String>, devices: List<DeviceItem>, lights: 
                     }, onDragEnd = { roomDragOffset_Other = 0f }, onDragCancel = { roomDragOffset_Other = 0f })
                 }) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(item.detail.ifBlank { item.kind }, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                        if (item.stateId == AirIds.POWER) {
+                            Text(if (item.initialOn) "Eingeschaltet" else "Ausgeschaltet", color = if (item.initialOn) Green else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                            Switch(checked = item.initialOn, enabled = connected && item.writable, onCheckedChange = { onToggle(item, it) })
+                        } else Text(item.detail.ifBlank { item.kind }, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
                     }
                 }
             }
@@ -7837,12 +7862,12 @@ private fun rememberAirState(client: IoBrokerClient, connected: Boolean): Pair<A
 private fun airLevelColor(level: Int): Color = when (level) { 0 -> Green; 1 -> Color(0xFFB7791F); 2 -> Color(0xFFE0663A); else -> Color(0xFFD62828) }
 
 @Composable
-private fun AirHomeTile(serverUrl: String, connected: Boolean, client: IoBrokerClient, panel: Color, text: Color, room: String, onOpen: () -> Unit) {
+private fun AirHomeTile(serverUrl: String, connected: Boolean, client: IoBrokerClient, panel: Color, text: Color, name: String, room: String, onOpen: () -> Unit) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val red = Color(0xFFD62828)
     val (state, loaded) = rememberAirState(client, connected)
     var error by remember { mutableStateOf<String?>(null) }
-    CardBlock(panel, text, "Luftreiniger", room, Icons.Default.Air, action = onOpen, modifier = Modifier.clickable(onClick = onOpen)) {
+    CardBlock(panel, text, name, room, Icons.Default.Air, action = onOpen, modifier = Modifier.clickable(onClick = onOpen)) {
         when {
             !connected -> Text("Verbindung fehlt", color = red, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             state == null -> Text(if (loaded) "Keine Daten vom Adapter philips-air" else "Wird geladen …", color = muted, fontSize = 12.sp)
@@ -7867,7 +7892,7 @@ private fun AirHomeTile(serverUrl: String, connected: Boolean, client: IoBrokerC
 }
 
 @Composable
-private fun AirScreen(serverUrl: String, connected: Boolean, client: IoBrokerClient, panel: Color, text: Color, rooms: List<String>, room: String, onRoom: (String) -> Unit) {
+private fun AirScreen(serverUrl: String, connected: Boolean, client: IoBrokerClient, panel: Color, text: Color, name: String, room: String, onEdit: (() -> Unit)?) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val red = Color(0xFFD62828)
     val scope = rememberCoroutineScope()
@@ -7905,7 +7930,10 @@ private fun AirScreen(serverUrl: String, connected: Boolean, client: IoBrokerCli
         }
     }
 
-    Text("Luftreiniger", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = text)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(name, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = text, modifier = Modifier.weight(1f))
+        if (onEdit != null) IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, contentDescription = "Gerät bearbeiten", tint = Blue) }
+    }
     val state = current
     if (!connected) { Text("Bitte zuerst die ioBroker-Verbindung herstellen.", color = muted); return }
     if (state == null) { Text(if (loaded) "Keine Daten vom Luftreiniger (${AirIds.PREFIX}). Der Adapter philips-air muss laufen und auf das Modell AC0950 eingestellt sein." else "Luftreiniger wird geladen …", color = muted); return }
@@ -7959,10 +7987,6 @@ private fun AirScreen(serverUrl: String, connected: Boolean, client: IoBrokerCli
         }
         FilterRow("Vorfilter", "Jetzt reinigen", state.preFilter, false)
         FilterRow("HEPA-Filter", "Jetzt wechseln", state.hepaFilter, true)
-    }
-
-    CardBlock(panel, text, "Raum", "Gilt für alle Handys", Icons.Default.RoomPreferences) {
-        ScheduleChoice("Steht in", room, rooms.map { it to it }) { onRoom(it) }
     }
 
     CardBlock(panel, text, "Weitere Einstellungen", "Display, Töne, Tastensperre", Icons.Default.Tune, action = { moreOpen = !moreOpen },

@@ -2,9 +2,14 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.62.1 – 27.12.2026
+- Der Luftreiniger ist jetzt ein normales Gerät: Er steht in seinem Raum, bei den Geräten und in den Raumeinstellungen. Raum und Name änderst du wie überall mit dem Stift. Die eigene Kachel „Raum“ auf seiner Seite ist weg.
+- Der Luftreiniger wird beim Verbinden automatisch gefunden und lässt sich als Favorit markieren oder ausblenden.
+- Gerätesuche: Gibt es nichts Neues, steht dort nur noch „Keine neuen Geräte gefunden.“ statt einer Meldung nur zu Tuya oder Hue.
+- Wird ein Raum umbenannt, bleiben seine Geräte auch nach dem nächsten Start in diesem Raum.
+
 ## 1.62.0 – 27.12.2026
 - Neu: Luftreiniger. Die Kachel auf der Startseite zeigt an oder aus, den Modus und den Feinstaubwert, mit Schalter direkt auf der Kachel. Antippen öffnet die Seite mit Modus, Timer, Filtern und weiteren Einstellungen.
-- Den Raum des Luftreinigers änderst du auf seiner Seite unter „Raum“. Er erscheint dann auch in der Ansicht dieses Raums, auf allen Handys.
 - Luftreiniger per Sprache: „Luftreiniger an“, „Luftreiniger auf Turbo“, „Luftreiniger Timer 3 Stunden“, „Wie ist die Luft?“.
 - Neue Push-Nachricht, wenn ein Filter gereinigt oder gewechselt werden muss. Abschaltbar in den Push-Einstellungen.
 - Energiefluss: Ist der Hausakku bei 100 %, steht dort „voll“ statt „ruht“. Auch die Sprachantwort sagt „voll“.

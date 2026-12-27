@@ -17,7 +17,7 @@
 
 # HomePilot – verbindlicher Projektstatus
 
-**Letzter Abgleich:** 27.12.2026 (Version 1.62.0)
+**Letzter Abgleich:** 27.12.2026 (Version 1.62.1)
 **Repository:** https://github.com/Apropo1710/HomePilot
 
 Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches, Builds, Tests, Regeln, offene Punkte); es gibt keine weitere Statusdatei. Die README dient als Einstieg. Der aktuelle Code auf GitHub bleibt maßgeblich; diese Datei ersetzt nicht das Lesen des Codes.
@@ -68,7 +68,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 23. 1.61.0 am Gerät prüfen: Tag bei der Fertig-Zeit, Modellname mit Apostroph, Umbruch vor „Schicht“ ohne Trenner, Akku-Kachel „leer“ bei 1 %.
 
-24. 1.62.0 am Gerät prüfen: Luftreiniger (Kachel, Schalter, Modus, Timer, Raumwechsel auf beiden Handys, Filter-Reset mit Bestätigung, Sprachbefehle, Filter-Push); Akku-Kachel „voll“ bei 100 %.
+24. 1.62.0/1.62.1 am Gerät prüfen: Luftreiniger (Anzeige der Kachel am 27.12.2026 bestätigt; offen: Räume/Geräte/Gerätesuche, Schalter, Modus, Timer, Raumwechsel auf beiden Handys, Filter-Reset mit Bestätigung, Sprachbefehle, Filter-Push); Akku-Kachel „voll“ bei 100 %.
 
 ### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
 
@@ -126,7 +126,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 ### Luftreiniger (seit 1.62.0)
 - Philips AC0950 über den ioBroker-Adapter `philips-air` (Instanz `philips-air.0`, Fork Apropo1710/ioBroker.philips-air, AC0950 im Branch `feature/ac0950`). Startseiten-Kachel `purifier` (umsortierbar) und Seite `Tab.AIR`; Bedienung und Filter-Reset für alle Konten (Nutzer 27.12.2026). Auswertung und Sprachbefehle in `AirPurifier.kt` (`AirPurifierTest`).
 - Werte aus dem Abo-Zwischenspeicher, einmal `getStates` beim Öffnen; keine Abfragen am Gerät. Keine Temperatur/Luftfeuchte (liefert das Modell nicht). Bewertung nach Philips-Grenzen: PM2,5 12/35/55 µg/m³, Allergen-Index 3/6/9.
-- Raum in `deviceRooms` der gemeinsamen Einrichtung unter `philips-air.0.control.power`, Vorgabe Schlafzimmer, änderbar auf der Seite; die Kachel erscheint auch in der Raumansicht der Startseite.
+- Seit 1.62.1 normales Gerät in `devices` (`addAirPurifier`, automatisch beim Verbinden wie Shelly, wenn `philips-air.0.control.power` existiert; Art `device`): Raum (Vorgabe Schlafzimmer), Name, Favorit und Ausblenden über „Gerät bearbeiten“, sichtbar in Räumen, Geräten und Raumansicht. Keine eigene Raumauswahl auf der Seite (Nutzer 27.12.2026). Ausgeblendet verschwindet auch die Startseiten-Kachel.
 - Filter-Reset über `control.resetFilterCleaning`/`resetFilterLife`; Erfolg erst, wenn das Gerät die volle Laufzeit meldet (bis 60 s).
 - Push „Luftreiniger-Filter“ (`homepilot_filter`, Standard an, wenn Wassermelder oder Geräte-Push an sind, damit das Update keinen neuen Dienst startet) bei Restlaufzeit 0, einmal je Fälligkeit und Handy, über den bestehenden Hintergrunddienst.
 
@@ -222,6 +222,7 @@ Arbeitsweise:
 
 ## 8. Verlauf (kompakt)
 
+- **27.12.2026 – 1.62.1:** Luftreiniger als normales Gerät statt eigener Raum-Kachel (Nutzer 27.12.2026). Raum umbenennen aktualisiert jetzt auch `deviceRooms` (vorher fielen Geräte nach dem nächsten Verbinden auf den alten Raumnamen zurück). Updater unverändert. Nicht am Gerät bestätigt.
 - **27.12.2026 – 1.62.0:** Luftreiniger (Nutzer 27.12.2026, siehe Abschnitt 4) und Akku „voll“ bei gerundet 100 % ohne Leistung (`senecFull`). Updater unverändert. Nicht am Gerät bestätigt.
 - **26.12.2026 – 1.61.0:** Nutzerwünsche: Tag bei der Fertig-Zeit der Drucker (`bambuFinishDay`), Akku bei ≤ 1 % ohne Leistung „leer“ (`senecEmpty`), dazu doppelt kodierte Modellnamen (`decodeEntities`) und Trenner nicht am Zeilenanfang (`SeparatedFlow`). Tagesangabe und Namen lokal geprüft, sonst nur CI, nicht am Gerät bestätigt.
 - **26.12.2026 – 1.60.0:** Sprach-ToDos nach Nutzerwunsch: Tageszeiten nicht im Titel, Groß-/Kleinschreibung, längeres Zuhören, Rückfrage ohne Inhalt, vorgelesene Bestätigung. Satzauswertung mit den Fällen aus `VoiceTodoTest` lokal geprüft; Zuhören und Vorlesen nur gebaut, nicht am Gerät bestätigt.
