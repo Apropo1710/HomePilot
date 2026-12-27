@@ -37,6 +37,8 @@ internal enum class PushType(val key: String, val label: String, val channelId: 
     TODO("pushTodo", "ToDo-Erinnerungen", "homepilot_todo"),
     WATER("pushWater", "Wassermelder", "homepilot_water_alarm"),
     APPLIANCE("pushAppliance", "Waschmaschine & Co.", "homepilot_appliance"),
+    /** Seit 1.62.0: Vorfilter reinigen oder HEPA-Filter wechseln (Adapter philips-air). */
+    FILTER("pushFilter", "Luftreiniger-Filter", "homepilot_filter"),
     /** Seit 1.55.0: Hausakku voll, PV-Überschuss, Sonnenprognose am Morgen (SENEC). Standard aus. */
     ENERGY("pushEnergy", "Hausakku & Sonne", "homepilot_energy", defaultOn = false)
 }
@@ -62,7 +64,12 @@ internal object PushSettings {
     fun master(context: Context) = !BuildConfig.DEBUG && prefs(context).getBoolean(KEY_MASTER, true)
     fun setMaster(context: Context, value: Boolean) { prefs(context).edit().putBoolean(KEY_MASTER, value).apply(); HomePilotPushService.sync(context) }
 
-    fun typeOn(context: Context, type: PushType) = prefs(context).getBoolean(type.key, type.defaultOn)
+    /**
+     * „Luftreiniger-Filter“ ist nur dann von selbst an, wenn der Hintergrunddienst ohnehin läuft: Wer
+     * Wassermelder und Geräte abgeschaltet hat, soll durch das Update keinen neuen Dienst bekommen (Akku).
+     */
+    fun typeOn(context: Context, type: PushType): Boolean = prefs(context).getBoolean(type.key,
+        if (type == PushType.FILTER) typeOn(context, PushType.WATER) || typeOn(context, PushType.APPLIANCE) else type.defaultOn)
     fun setType(context: Context, type: PushType, value: Boolean) { prefs(context).edit().putBoolean(type.key, value).apply(); HomePilotPushService.sync(context) }
 
     /** Darf diese Art Nachricht auf diesem Handy erscheinen? */
@@ -98,9 +105,9 @@ internal object PushSettings {
     fun surplusWatts(context: Context) = prefs(context).getInt("surplusMinWatts", DEFAULT_SURPLUS_WATTS)
     fun surplusMinutes(context: Context) = prefs(context).getInt("surplusMinMinutes", DEFAULT_SURPLUS_MINUTES)
 
-    /** Hintergrunddienst nur, wenn etwas ihn braucht (Wassermelder, Haushaltsgeräte oder Hausakku & Sonne). */
+    /** Hintergrunddienst nur, wenn etwas ihn braucht (Wassermelder, Haushaltsgeräte, Luftreiniger-Filter oder Hausakku & Sonne). */
     fun needsService(context: Context) = master(context) &&
-        (typeOn(context, PushType.WATER) || typeOn(context, PushType.APPLIANCE) || typeOn(context, PushType.ENERGY))
+        (typeOn(context, PushType.WATER) || typeOn(context, PushType.APPLIANCE) || typeOn(context, PushType.FILTER) || typeOn(context, PushType.ENERGY))
 }
 
 /** Einheitliches Aussehen: weißes HomePilot-Haus in der Statusleiste, farbiges Logo mit Symbol in der Nachricht. */
@@ -109,13 +116,15 @@ internal object HomePilotNotify {
         BELL(R.drawable.ic_badge_bell),
         WATER(R.drawable.ic_badge_water),
         LAUNDRY(R.drawable.ic_badge_laundry),
-        SUN(R.drawable.ic_badge_sun)
+        SUN(R.drawable.ic_badge_sun),
+        AIR(R.drawable.ic_badge_air)
     }
 
     val SMALL_ICON = R.drawable.ic_stat_homepilot
     val CHANNEL_WATER = PushType.WATER.channelId
     val CHANNEL_APPLIANCE = PushType.APPLIANCE.channelId
     val CHANNEL_ENERGY = PushType.ENERGY.channelId
+    val CHANNEL_FILTER = PushType.FILTER.channelId
     const val CHANNEL_BACKGROUND = "homepilot_background"
     private const val BLUE = 0xFF1769AA.toInt()
     private val cache = mutableMapOf<Badge, Bitmap>()
@@ -156,6 +165,10 @@ internal object HomePilotNotify {
             NotificationChannel(CHANNEL_ENERGY, "HomePilot Hausakku & Sonne", NotificationManager.IMPORTANCE_DEFAULT).apply {
                 description = "Hausakku voll, Strom-Überschuss und Sonnenprognose"
             })
+        if (manager.getNotificationChannel(CHANNEL_FILTER) == null) manager.createNotificationChannel(
+            NotificationChannel(CHANNEL_FILTER, "HomePilot Luftreiniger-Filter", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "Meldung, wenn ein Filter gereinigt oder gewechselt werden muss"
+            })
         if (manager.getNotificationChannel(CHANNEL_BACKGROUND) == null) manager.createNotificationChannel(
             NotificationChannel(CHANNEL_BACKGROUND, "HomePilot im Hintergrund", NotificationManager.IMPORTANCE_MIN).apply {
                 description = "Dauerhafte Anzeige, solange HomePilot auf Wassermelder und Geräte achtet"; setShowBadge(false)
@@ -175,6 +188,8 @@ private const val BACKGROUND_NOTIFICATION_ID = 7311
 private const val ENERGY_FULL_NOTIFICATION_ID = 7313
 private const val ENERGY_SURPLUS_NOTIFICATION_ID = 7314
 private const val ENERGY_MORNING_NOTIFICATION_ID = 7315
+private const val FILTER_PRE_NOTIFICATION_ID = 7316
+private const val FILTER_HEPA_NOTIFICATION_ID = 7317
 private const val SENEC_SOC_ID = "senec.0.ENERGY.GUI_BAT_DATA_FUEL_CHARGE"
 private const val SENEC_GRID_ID = "senec.0.ENERGY.GUI_GRID_POW"
 internal const val FLOOD_STATE_ID = "shelly.0.SHWT-1#AC5FD3#1.sensor.flood"
@@ -217,6 +232,7 @@ class HomePilotPushService : Service() {
         /** Geräte der gerade angezeigten Geräte-Nachricht (seit 1.52.0, zum Zusammenführen). */
         private const val KEY_SHOWN = "pushApplianceShown"
         private const val KEY_WATER_ACTIVE = "pushWaterNotifiedActive"
+        private const val KEY_FILTER_NOTIFIED = "pushFilterNotified:"
         private const val ENERGY_INTERVAL_MS = 5 * 60_000L
         private const val SURPLUS_PAUSE_MS = 30 * 60_000L
         private const val KEY_ENERGY_LAST = "pushEnergyLastSample"
@@ -384,6 +400,14 @@ class HomePilotPushService : Service() {
         main.postDelayed(energyCheck, 5_000)
         client.emit("subscribe", FLOOD_STATE_ID)
         client.emit("subscribe", "$APPLIANCE_PREFIX*")
+        // Filterstunden des Luftreinigers ändern sich höchstens stündlich; der Adapter meldet sie selbst.
+        listOf(AirIds.PRE_LEFT, AirIds.HEPA_LEFT).forEach { id ->
+            client.emit("subscribe", id)
+            client.emit("getState", id, IoBrokerAck { args ->
+                val state = args.getOrNull(1) as? JSONObject
+                main.post { if (socket === client) onState(id, state, live = false) }
+            })
+        }
         client.emit("getState", FLOOD_STATE_ID, IoBrokerAck { args ->
             val state = args.getOrNull(1) as? JSONObject
             main.post { if (socket === client) onState(FLOOD_STATE_ID, state, live = false) }
@@ -427,6 +451,11 @@ class HomePilotPushService : Service() {
             val notified = prefs.getBoolean(KEY_WATER_ACTIVE, false)
             if (alarm && !notified) { postWaterAlarmNotification(this); prefs.edit().putBoolean(KEY_WATER_ACTIVE, true).apply() }
             if (!alarm && notified) prefs.edit().putBoolean(KEY_WATER_ACTIVE, false).apply()
+            return
+        }
+        if (id == AirIds.PRE_LEFT || id == AirIds.HEPA_LEFT) {
+            val left = when (val v = state?.opt("val")) { is Number -> v.toDouble(); is String -> v.toDoubleOrNull(); else -> null }
+            if (left != null) handleFilter(id, left)
             return
         }
         if (live && id.startsWith(APPLIANCE_PREFIX) && id.endsWith(APPLIANCE_SUFFIX)) {
@@ -600,13 +629,28 @@ class HomePilotPushService : Service() {
         } finally { connection.disconnect() }
     }
 
-    private fun postEnergyNotification(id: Int, title: String, text: String) {
-        if (!PushSettings.allowed(this, PushType.ENERGY)) return
+    /** Einmal je Fälligkeit und Handy; nach dem Zurücksetzen (Stunden wieder über 0) beginnt es neu. */
+    private fun handleFilter(id: String, left: Double) {
+        val key = KEY_FILTER_NOTIFIED + id
+        val notified = prefs.getBoolean(key, false)
+        if (left > 0) { if (notified) prefs.edit().putBoolean(key, false).apply(); return }
+        if (notified || !PushSettings.allowed(this, PushType.FILTER)) return
+        prefs.edit().putBoolean(key, true).apply()
+        if (id == AirIds.PRE_LEFT) post(PushType.FILTER, HomePilotNotify.Badge.AIR, FILTER_PRE_NOTIFICATION_ID, "Luftreiniger: Vorfilter reinigen",
+            "Der Vorfilter ist fällig. Danach in HomePilot beim Luftreiniger zurücksetzen.")
+        else post(PushType.FILTER, HomePilotNotify.Badge.AIR, FILTER_HEPA_NOTIFICATION_ID, "Luftreiniger: HEPA-Filter wechseln",
+            "Der HEPA-Filter ist abgelaufen. Nach dem Wechsel in HomePilot beim Luftreiniger zurücksetzen.")
+    }
+
+    private fun postEnergyNotification(id: Int, title: String, text: String) = post(PushType.ENERGY, HomePilotNotify.Badge.SUN, id, title, text)
+
+    private fun post(type: PushType, badge: HomePilotNotify.Badge, id: Int, title: String, text: String) {
+        if (!PushSettings.allowed(this, type)) return
         if (Build.VERSION.SDK_INT >= 33 && this.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val manager = getSystemService(NotificationManager::class.java) ?: return
-        manager.notify(id, Notification.Builder(this, HomePilotNotify.CHANNEL_ENERGY)
+        manager.notify(id, Notification.Builder(this, type.channelId)
             .setSmallIcon(HomePilotNotify.SMALL_ICON)
-            .setLargeIcon(HomePilotNotify.largeIcon(this, HomePilotNotify.Badge.SUN))
+            .setLargeIcon(HomePilotNotify.largeIcon(this, badge))
             .setColor(0xFF1769AA.toInt())
             .setContentTitle(title)
             .setContentText(text)

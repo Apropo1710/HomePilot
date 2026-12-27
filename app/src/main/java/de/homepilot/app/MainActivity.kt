@@ -774,7 +774,8 @@ private enum class Tab(val label: String, val icon: ImageVector) {
     MEDIA("Fernbedienung", Icons.Default.SettingsRemote),
     HEATING("Heizung", Icons.Default.Thermostat),
     VOICE_HELP("Sprachbefehle", Icons.Default.Mic),
-    BATTERY("Hausakku", Icons.Default.BatteryChargingFull)
+    BATTERY("Hausakku", Icons.Default.BatteryChargingFull),
+    AIR("Luftreiniger", Icons.Default.Air)
 }
 
 private data class DeviceItem(
@@ -1883,7 +1884,7 @@ private fun HomePilotApp() {
                     ) {
                     key(displayedTab, homePilotAccount?.username, userProfileSyncToken) {
                     when (displayedTab) {
-                        Tab.HOME -> HomeScreen(rooms, lights, devices, floodAlarm, floodBattery, floodKnown, floodBatteryKnown, panel, text, selectedRoom, searchQuery, weatherCity, serverUrl, connected, ioClient, favoriteIds = favoriteIds, onToggleFavorite = toggleFavorite, onOpenMova = { selectedTab = Tab.MOVA }, onOpenRoidmi = { selectedTab = Tab.ROIDMI }, onOpenX20Plus = { selectedTab = Tab.X20PLUS }, onSearch = { searchQuery = it }, onSelectRoom = { selectedRoom = it.takeIf { room -> room.isNotBlank() } }, onOpenRoom = { room -> selectedRoom = room }, onTab = { navigateTo(it) }, onEditDevice = { item -> editDevice = item; editName = item.name; editRoom = item.room; editKind = deviceKinds[item.stateId] ?: item.kind }, onSetNumeric = { item, id, value -> ioClient.setNumericState(serverUrl, id, value) { ok, message -> connectionStatus = message } }, onToggle = { item, value ->
+                        Tab.HOME -> HomeScreen(rooms, lights, devices, floodAlarm, floodBattery, floodKnown, floodBatteryKnown, panel, text, selectedRoom, searchQuery, weatherCity, serverUrl, connected, ioClient, purifierRoom = airRoom(deviceRooms[AirIds.POWER], rooms), favoriteIds = favoriteIds, onToggleFavorite = toggleFavorite, onOpenMova = { selectedTab = Tab.MOVA }, onOpenRoidmi = { selectedTab = Tab.ROIDMI }, onOpenX20Plus = { selectedTab = Tab.X20PLUS }, onSearch = { searchQuery = it }, onSelectRoom = { selectedRoom = it.takeIf { room -> room.isNotBlank() } }, onOpenRoom = { room -> selectedRoom = room }, onTab = { navigateTo(it) }, onEditDevice = { item -> editDevice = item; editName = item.name; editRoom = item.room; editKind = deviceKinds[item.stateId] ?: item.kind }, onSetNumeric = { item, id, value -> ioClient.setNumericState(serverUrl, id, value) { ok, message -> connectionStatus = message } }, onToggle = { item, value ->
                             val id = item.stateId
                             if (id != null && item.writable) ioClient.setState(serverUrl, id, value) { ok, message ->
                                 connectionStatus = message
@@ -1975,6 +1976,10 @@ private fun HomePilotApp() {
                             onEdit = { item -> editDevice = item; editName = item.name; editRoom = item.room; editKind = deviceKinds[item.stateId] ?: item.kind })
                         Tab.ENERGY -> EnergyScreen(devices + lights, energyPrice, onPrice = { energyPrice = it; prefs.edit().putString("energyPrice", it).apply() }, panel, text, connected, ioClient, onBattery = { navigateTo(Tab.BATTERY) })
                         Tab.BATTERY -> SenecBatteryScreen(connected, ioClient, panel, text)
+                        Tab.AIR -> AirScreen(serverUrl, connected, ioClient, panel, text, rooms, airRoom(deviceRooms[AirIds.POWER], rooms)) { room ->
+                            deviceRooms = deviceRooms + (AirIds.POWER to room)
+                            persistDeviceRooms()
+                        }
                         Tab.DEVICE_HEALTH -> DeviceHealthScreen(devices + lights, connected, connectionStatus, floodBattery, floodBatteryKnown, panel, text)
                         Tab.MORE -> MoreScreen(serverUrl, connected, ioClient, panel, text, heatingAllowed, onTab = { navigateTo(it) })
                         Tab.MEDIA -> SofabatonScreen(serverUrl, connected, ioClient, panel, text)
@@ -4294,7 +4299,7 @@ private fun HomeScreen(
     panel: Color, text: Color, selectedRoom: String?, searchQuery: String, weatherCity: String, serverUrl: String, connected: Boolean, ioClient: IoBrokerClient, onOpenMova: () -> Unit, onOpenRoidmi: () -> Unit, onOpenX20Plus: () -> Unit,
     onSearch: (String) -> Unit, onSelectRoom: (String) -> Unit, onOpenRoom: (String) -> Unit, onTab: (Tab) -> Unit, onToggle: (DeviceItem, Boolean) -> Unit, onSetNumeric: (DeviceItem, String, Double) -> Unit,
     onEditDevice: (DeviceItem) -> Unit = {},
-    favoriteIds: Set<String> = emptySet(), onToggleFavorite: (DeviceItem) -> Unit = {}
+    favoriteIds: Set<String> = emptySet(), onToggleFavorite: (DeviceItem) -> Unit = {}, purifierRoom: String = "Nicht zugeordnet"
 ) {
     if (selectedRoom != null) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -4308,7 +4313,9 @@ private fun HomeScreen(
         val roomItems = (devices + lights).filter {
             if (selectedRoom == "Nicht zugeordnet") it.room.isBlank() || it.room == "Nicht zugeordnet" else it.room == selectedRoom
         }.distinctBy { it.stateId ?: it.name }
-        if (roomItems.isEmpty()) Text("In diesem Raum sind noch keine Geräte zugeordnet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val purifierHere = purifierRoom == selectedRoom
+        if (purifierHere) AirHomeTile(serverUrl, connected, ioClient, panel, text, purifierRoom) { onSelectRoom(""); onTab(Tab.AIR) }
+        if (roomItems.isEmpty() && !purifierHere) Text("In diesem Raum sind noch keine Geräte zugeordnet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         val roomItemById = roomItems.associateBy { it.stateId ?: it.name }
         ReorderableCards("homeRoomCardOrder", roomItems.map { it.stateId ?: it.name }) { cardId ->
             val item = roomItemById[cardId] ?: return@ReorderableCards
@@ -4339,7 +4346,7 @@ private fun HomeScreen(
     }
     RoomMenu(rooms, selectedRoom, panel, text, { room -> onOpenRoom(room) }, listOf("Ohne Raum" to { onOpenRoom("Nicht zugeordnet") }))
     val context = LocalContext.current
-    val homeCardIds = listOf("weather", "mova", "roidmi", "x20plus", "safety", "energy", "fritzbox")
+    val homeCardIds = listOf("weather", "mova", "roidmi", "x20plus", "safety", "energy", "fritzbox", "purifier")
     val homeCardOrder = remember { mutableStateListOf<String>().apply {
         val saved = context.getSharedPreferences("homepilot", Context.MODE_PRIVATE).getString("homeCardOrder", null)
         val stored = saved?.split("|")?.filter { it in homeCardIds }.orEmpty()
@@ -4396,6 +4403,7 @@ private fun HomeScreen(
                         else Text(String.format(java.util.Locale.GERMANY, "Aktuell %.1f W · %d Geräte", measured.sumOf { it.powerWatts ?: 0.0 }, measured.size), color = text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
+                "purifier" -> AirHomeTile(serverUrl, connected, ioClient, panel, text, purifierRoom) { onTab(Tab.AIR) }
                 "fritzbox" -> FritzBoxHomeTile(serverUrl, connected, ioClient, panel, text) { onTab(Tab.FRITZBOX) }
                 "safety" -> CardBlock(panel, text, "Sicherheit", "Wassermelder Küche", Icons.Default.WaterDrop, action = { onTab(Tab.SAFETY) }) {
                     if (floodAlarm) Text("WASSERALARM – Wasser erkannt!", color = Color(0xFFD62828), fontWeight = FontWeight.Bold)
@@ -7339,6 +7347,7 @@ private suspend fun handleVoiceCommand(cmd: String, raw: String, env: VoiceEnv):
     voiceTodoAdd(cmd, raw, env)?.let { return it }
     voiceTodo(cmd, raw, env)?.let { return it }
     voiceHeating(cmd, env)?.let { return it }
+    voiceAir(cmd, env)?.let { return it }
     if (!question) voiceSwitch(cmd, env)?.let { return it }
     voiceFritz(cmd, env)?.let { return it }
     voiceRobot(cmd, env, question)?.let { return it }
@@ -7538,6 +7547,8 @@ private val VOICE_HELP = listOf(
         listOf("Fernsehen starten", "FireTV starten", "Lauter", "3 mal leiser", "Stumm", "Pause", "Alles aus")),
     VoiceHelpSection("FRITZ!Box", Icons.Default.Router, "Vor dem Neustart kommt eine Sicherheitsfrage – „Ja“ oder „Nein“ sagen oder tippen.",
         listOf("Gästewlan an", "Gästewlan aus", "FRITZ!Box neu starten")),
+    VoiceHelpSection("Luftreiniger", Icons.Default.Air, "Modi: Auto, Schlaf, Mittel, Turbo. Timer von 1 bis 12 Stunden.",
+        listOf("Luftreiniger an", "Luftreiniger auf Turbo", "Luftreiniger Schlafmodus", "Luftreiniger Timer 3 Stunden", "Wie ist die Luft?", "Wie ist der Filter vom Luftreiniger?")),
     VoiceHelpSection("Heizung", Icons.Default.Thermostat, "Betriebsarten: Frostschutz, Reduziert, Normal, Komfort, Zeitprogramm. Komfortstufe −3 bis +3.",
         listOf("Heizung Komfort", "Heizung Zeitprogramm", "Heizung wärmer", "Heizung 2 kühler", "Heizung Stufe minus 1", "Wie ist die Heizung?"), adminOnly = true),
     VoiceHelpSection("Seiten öffnen", Icons.Default.OpenInNew, "Auch Räume lassen sich öffnen.",
@@ -7624,6 +7635,7 @@ private suspend fun voiceNavigation(cmd: String, env: VoiceEnv): VoiceReply? {
         listOf("fernbedienung", "fernseher", "tv", "sofabaton") to Tab.MEDIA,
         listOf("heizung", "fußbodenheizung") to Tab.HEATING,
         listOf("fritzbox", "anrufe", "anrufliste", "router") to Tab.FRITZBOX,
+        listOf("luftreiniger", "luftfilter") to Tab.AIR,
         listOf("hausakku", "akku", "speicher", "stromspeicher") to Tab.BATTERY,
         listOf("energie", "strom", "verbrauch") to Tab.ENERGY,
         listOf("licht", "lichter", "lampen") to Tab.LIGHTS,
@@ -7802,6 +7814,217 @@ private suspend fun voiceHeating(cmd: String, env: VoiceEnv): VoiceReply? {
     }
     val m = env.num("$TEKMAR.betriebsart")?.toInt() ?: return VoiceReply("Keine Heizungsdaten in ioBroker.", ok = false, speak = true)
     return VoiceReply("Heizung: ${TEKMAR_MODES[m] ?: "unbekannt"}, Komfortstufe ${current?.let { tekmarLevelLabel(it) } ?: "unbekannt"}.", speak = true)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Luftreiniger (Adapter philips-air, seit 1.62.0). Werte kommen über das bestehende subscribe("*");
+// HomePilot fragt das Gerät nie selbst ab. Auswertung in AirPurifier.kt.
+// ---------------------------------------------------------------------------------------------
+
+/** Aktueller Stand und ob ioBroker schon geantwortet hat. */
+@Composable
+private fun rememberAirState(client: IoBrokerClient, connected: Boolean): Pair<AirState?, Boolean> {
+    var state by remember { mutableStateOf(AirState.read(client::cachedText)) }
+    var loaded by remember { mutableStateOf(state != null) }
+    LaunchedEffect(connected) {
+        if (!connected) return@LaunchedEffect
+        client.getStatesPattern("${AirIds.PREFIX}.*") { state = AirState.read(client::cachedText); loaded = true }
+        while (true) { delay(1_000); state = AirState.read(client::cachedText) }
+    }
+    return state to loaded
+}
+
+private fun airLevelColor(level: Int): Color = when (level) { 0 -> Green; 1 -> Color(0xFFB7791F); 2 -> Color(0xFFE0663A); else -> Color(0xFFD62828) }
+
+@Composable
+private fun AirHomeTile(serverUrl: String, connected: Boolean, client: IoBrokerClient, panel: Color, text: Color, room: String, onOpen: () -> Unit) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val red = Color(0xFFD62828)
+    val (state, loaded) = rememberAirState(client, connected)
+    var error by remember { mutableStateOf<String?>(null) }
+    CardBlock(panel, text, "Luftreiniger", room, Icons.Default.Air, action = onOpen, modifier = Modifier.clickable(onClick = onOpen)) {
+        when {
+            !connected -> Text("Verbindung fehlt", color = red, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            state == null -> Text(if (loaded) "Keine Daten vom Adapter philips-air" else "Wird geladen …", color = muted, fontSize = 12.sp)
+            else -> {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        if (state.online == false) Text("Nicht erreichbar", color = red, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        else {
+                            Text(if (state.power) listOfNotNull("An", state.modeLabel).joinToString(" · ") else "Aus", color = if (state.power) Green else muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            state.pm25?.let { pm -> val level = airPmLevel(pm); Text("Feinstaub ${pm.roundToInt()} µg/m³ · ${airLevelLabel(level)}", color = airLevelColor(level), fontSize = 12.sp) }
+                        }
+                    }
+                    Switch(checked = state.power, enabled = state.online != false, onCheckedChange = { on ->
+                        client.setState(serverUrl, AirIds.POWER, on) { ok, message -> error = if (ok) null else message }
+                    })
+                }
+                (state.filterDue ?: state.warning)?.let { Text(it, color = red, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                error?.let { Text(it, color = red, fontSize = 12.sp) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AirScreen(serverUrl: String, connected: Boolean, client: IoBrokerClient, panel: Color, text: Color, rooms: List<String>, room: String, onRoom: (String) -> Unit) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val red = Color(0xFFD62828)
+    val scope = rememberCoroutineScope()
+    val (current, loaded) = rememberAirState(client, connected)
+    val latest by rememberUpdatedState(current)
+    var feedback by remember { mutableStateOf<Pair<String, Color>?>(null) }
+    var feedbackJob by remember { mutableStateOf<Job?>(null) }
+    var confirmReset by remember { mutableStateOf<Boolean?>(null) }
+    var resetting by remember { mutableStateOf(false) }
+    var moreOpen by remember { mutableStateOf(false) }
+
+    fun show(message: String, color: Color, keep: Boolean = false) {
+        feedbackJob?.cancel()
+        feedback = message to color
+        if (!keep) feedbackJob = scope.launch { delay(4_000); feedback = null }
+    }
+    fun switchTo(id: String, value: Boolean, label: String) =
+        client.setState(serverUrl, id, value) { ok, message -> show(if (ok) "$label gesendet" else message, if (ok) Green else red, keep = !ok) }
+    fun choose(id: String, value: String, label: String) =
+        client.setTextState(serverUrl, id, value) { ok, message -> show(if (ok) "$label gesendet" else message, if (ok) Green else red, keep = !ok) }
+    /** Erfolg erst, wenn das Gerät die volle Laufzeit zurückmeldet. */
+    fun reset(hepa: Boolean) {
+        val name = if (hepa) "HEPA-Filter" else "Vorfilter"
+        fun filter() = if (hepa) latest?.hepaFilter else latest?.preFilter
+        resetting = true
+        show("$name wird zurückgesetzt …", Color(0xFFB7791F), keep = true)
+        client.setState(serverUrl, if (hepa) AirIds.RESET_HEPA else AirIds.RESET_PRE, true) { ok, message ->
+            if (!ok) { resetting = false; show(message, red, keep = true) }
+            else scope.launch {
+                var waited = 0
+                while (waited < 60 && filter()?.let { it.left >= it.total - 1 } != true) { delay(1_000); waited++ }
+                resetting = false
+                if (waited < 60) show("$name zurückgesetzt", Green) else show("Der Luftreiniger hat das Zurücksetzen nicht bestätigt.", red, keep = true)
+            }
+        }
+    }
+
+    Text("Luftreiniger", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = text)
+    val state = current
+    if (!connected) { Text("Bitte zuerst die ioBroker-Verbindung herstellen.", color = muted); return }
+    if (state == null) { Text(if (loaded) "Keine Daten vom Luftreiniger (${AirIds.PREFIX}). Der Adapter philips-air muss laufen und auf das Modell AC0950 eingestellt sein." else "Luftreiniger wird geladen …", color = muted); return }
+    val enabled = state.online != false
+    if (!enabled) Text("Luftreiniger nicht erreichbar – die Werte sind der letzte bekannte Stand.", color = red, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+    state.warning?.let { Text(it, color = red, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+    feedback?.let { (message, color) -> Text(message, color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
+
+    CardBlock(panel, text, "Luft", room, Icons.Default.Air) {
+        @Composable
+        fun Value(label: String, value: String, level: Int) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, color = text, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            Text("$value · ${airLevelLabel(level)}", color = airLevelColor(level), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        }
+        state.pm25?.let { Value("Feinstaub (PM2,5)", "${it.roundToInt()} µg/m³", airPmLevel(it)) }
+        state.allergen?.let { Value("Allergen-Index", it.roundToInt().toString(), airAllergenLevel(it)) }
+        if (state.pm25 == null && state.allergen == null) Text("Noch keine Messwerte.", color = muted, fontSize = 12.sp)
+    }
+
+    CardBlock(panel, text, "Steuerung", if (state.power) "Eingeschaltet" else "Ausgeschaltet", Icons.Default.Power) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Luftreiniger", color = text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            Switch(checked = state.power, enabled = enabled, onCheckedChange = { switchTo(AirIds.POWER, it, if (it) "Einschalten" else "Ausschalten") })
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            AIR_MODES.forEach { (value, label) ->
+                RoidmiModeChoice(label, state.power && state.mode == value, enabled && state.power, Modifier.weight(1f)) { choose(AirIds.MODE, value, label) }
+            }
+        }
+        if (!state.power) Text("Modus und Timer gehen nur, wenn er eingeschaltet ist.", color = muted, fontSize = 11.sp)
+        else if (enabled) ScheduleChoice("Ausschalten nach", state.timer ?: "off", AIR_TIMERS) { choose(AirIds.TIMER, it, "Timer") }
+    }
+
+    CardBlock(panel, text, "Filter", "Restlaufzeit", Icons.Default.FilterAlt) {
+        @Composable
+        fun FilterRow(name: String, dueText: String, filter: AirFilter?, hepa: Boolean) {
+            if (filter == null) { Text("$name: keine Angabe", color = muted, fontSize = 12.sp); return }
+            val color = when { filter.due -> red; filter.soon -> Color(0xFFB7791F); else -> Green }
+            Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(name, color = text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        Text(if (filter.due) dueText else "${filter.percent} % · noch ${filter.left} Stunden", color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    TextButton(enabled = enabled && !resetting, onClick = { confirmReset = hepa }) { Text("Zurücksetzen") }
+                }
+                Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(color.copy(alpha = 0.18f))) {
+                    Box(Modifier.fillMaxWidth(filter.percent / 100f).fillMaxHeight().background(color))
+                }
+            }
+        }
+        FilterRow("Vorfilter", "Jetzt reinigen", state.preFilter, false)
+        FilterRow("HEPA-Filter", "Jetzt wechseln", state.hepaFilter, true)
+    }
+
+    CardBlock(panel, text, "Raum", "Gilt für alle Handys", Icons.Default.RoomPreferences) {
+        ScheduleChoice("Steht in", room, rooms.map { it to it }) { onRoom(it) }
+    }
+
+    CardBlock(panel, text, "Weitere Einstellungen", "Display, Töne, Tastensperre", Icons.Default.Tune, action = { moreOpen = !moreOpen },
+        actionIcon = if (moreOpen) Icons.Default.ExpandLess else Icons.Default.ExpandMore, modifier = Modifier.clickable { moreOpen = !moreOpen }) {
+        if (moreOpen) {
+            @Composable
+            fun Toggle(label: String, value: Boolean?, id: String) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(label, color = text, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                Switch(checked = value == true, enabled = enabled && value != null, onCheckedChange = { switchTo(id, it, label) })
+            }
+            Toggle("Tastensperre am Gerät", state.childLock, AirIds.CHILD_LOCK)
+            Toggle("Tastentöne", state.beep, AirIds.BEEP)
+            if (enabled) {
+                state.display?.let { ScheduleChoice("Display", it, AIR_DISPLAY) { v -> choose(AirIds.DISPLAY, v, "Display") } }
+                state.index?.let { ScheduleChoice("Anzeige am Gerät", it, AIR_INDEX) { v -> choose(AirIds.INDEX, v, "Anzeige") } }
+            }
+        }
+    }
+
+    confirmReset?.let { hepa ->
+        HomePilotDialog(
+            onDismissRequest = { confirmReset = null },
+            title = { Text(if (hepa) "HEPA-Filter zurücksetzen?" else "Vorfilter zurücksetzen?") },
+            text = { Text(if (hepa) "Nur bestätigen, wenn du den HEPA-Filter gewechselt hast. Die Laufzeit beginnt dann von vorn." else "Nur bestätigen, wenn du den Vorfilter gereinigt hast. Die Laufzeit beginnt dann von vorn.") },
+            confirmButton = { TextButton(onClick = { confirmReset = null; reset(hepa) }) { Text("Zurücksetzen") } },
+            dismissButton = { TextButton(onClick = { confirmReset = null }) { Text("Abbrechen") } }
+        )
+    }
+}
+
+private suspend fun voiceAir(cmd: String, env: VoiceEnv): VoiceReply? {
+    val command = parseAirVoice(cmd) ?: return null
+    voiceAwait<Boolean> { done -> env.client.getStatesPattern("${AirIds.PREFIX}.*") { done(true) } }
+    val state = AirState.read(env.client::cachedText) ?: return VoiceReply("Keine Daten vom Luftreiniger in ioBroker.", ok = false, speak = true)
+    if (state.online == false) return VoiceReply("Der Luftreiniger ist nicht erreichbar.", ok = false, speak = true)
+    val failed = VoiceReply("Der Luftreiniger konnte nicht geschaltet werden.", ok = false)
+    val airText = state.pm25?.let { "Der Feinstaubwert ist ${it.roundToInt()}, das ist ${airLevelLabel(airPmLevel(it))}." } ?: "Der Feinstaubwert ist unbekannt."
+    /** Modus und Timer nimmt das Gerät nur eingeschaltet an. */
+    suspend fun ensureOn(): Boolean {
+        if (state.power) return true
+        if (!env.setBool(AirIds.POWER, true)) return false
+        delay(2_000)
+        return true
+    }
+    return when (command) {
+        is AirVoice.Power -> if (env.setBool(AirIds.POWER, command.on)) VoiceReply("Luftreiniger ${if (command.on) "an" else "aus"}") else failed
+        is AirVoice.Mode -> if (ensureOn() && env.setText(AirIds.MODE, command.mode)) VoiceReply("Luftreiniger: ${AIR_MODES.first { it.first == command.mode }.second}") else failed
+        is AirVoice.Timer -> when {
+            command.hours == 0 -> if (env.setText(AirIds.TIMER, "off")) VoiceReply("Luftreiniger: Timer aus") else failed
+            !state.power -> VoiceReply("Der Luftreiniger ist aus, der Timer geht nur, wenn er läuft.", ok = false, speak = true)
+            env.setText(AirIds.TIMER, "${command.hours}h") -> VoiceReply("Luftreiniger geht in ${if (command.hours == 1) "einer Stunde" else "${command.hours} Stunden"} aus")
+            else -> failed
+        }
+        AirVoice.TimerUnclear -> VoiceReply("Der Timer geht von 1 bis 12 Stunden.", ok = false, speak = true)
+        AirVoice.Air -> VoiceReply(airText, speak = true)
+        AirVoice.Filter -> {
+            fun part(name: String, due: String, f: AirFilter?) = f?.let { if (it.due) "$name: $due" else "$name noch ${it.percent} Prozent" }
+            val parts = listOfNotNull(part("Vorfilter", "jetzt reinigen", state.preFilter), part("HEPA-Filter", "jetzt wechseln", state.hepaFilter))
+            VoiceReply(if (parts.isEmpty()) "Der Filterstand ist unbekannt." else voiceListText(parts) + ".", ok = parts.isNotEmpty(), speak = true)
+        }
+        AirVoice.Status -> VoiceReply("Der Luftreiniger ist ${if (state.power) "an" + (state.modeLabel?.let { ", Modus $it" } ?: "") else "aus"}. $airText" + (state.filterDue?.let { " $it." } ?: ""), speak = true)
+    }
 }
 
 // --- Lichter und Geräte schalten ---
@@ -8523,6 +8746,8 @@ private const val SENEC_FLOW_MIN_W = 5.0
 
 /** SENEC lässt immer 1 % im Akku: gerundet höchstens 1 % heißt „leer“. */
 private fun senecEmpty(soc: Double?): Boolean = soc != null && soc.roundToInt() <= 1
+/** Gerundet 100 % heißt „voll“ (seit 1.62.0). */
+private fun senecFull(soc: Double?): Boolean = soc != null && soc.roundToInt() >= 100
 
 /** Kompakte Werte für die Energie-Kachel der Startseite. */
 @Composable
@@ -8596,7 +8821,7 @@ private fun SenecFlowCard(s: SenecSnapshot, panel: Color, text: Color, onBattery
                 if (s.grid == null) "–" else senecW(abs(grid)), when { grid > SENEC_FLOW_MIN_W -> red; grid < -SENEC_FLOW_MIN_W -> Green; else -> text })
             Node(Modifier.align(Alignment.CenterEnd).clip(RoundedCornerShape(14.dp)).clickable(onClick = onBattery), Icons.Default.BatteryChargingFull,
                 "Akku " + senecPercent(s.soc),
-                when { s.battery == null -> "–"; bat > SENEC_FLOW_MIN_W -> "+" + senecW(bat); bat < -SENEC_FLOW_MIN_W -> "−" + senecW(-bat); senecEmpty(s.soc) -> "leer"; else -> "ruht" })
+                when { s.battery == null -> "–"; bat > SENEC_FLOW_MIN_W -> "+" + senecW(bat); bat < -SENEC_FLOW_MIN_W -> "−" + senecW(-bat); senecEmpty(s.soc) -> "leer"; senecFull(s.soc) -> "voll"; else -> "ruht" })
             Node(Modifier.align(Alignment.BottomCenter), Icons.Default.Home, "Haus", senecW(s.house))
         }
         Text("Akku antippen für Details. + lädt, − gibt Strom ab.", color = muted, fontSize = 11.sp)
@@ -8733,6 +8958,7 @@ private suspend fun voiceSenec(cmd: String, env: VoiceEnv): VoiceReply? {
     fun gridText(): String? = g?.let { when { it > SENEC_FLOW_MIN_W -> "Aus dem Netz kommen ${voiceWatt(it)}."; it < -SENEC_FLOW_MIN_W -> "Wir speisen ${voiceWatt(-it)} ein."; else -> "Über das Netz fließt gerade kaum Strom." } }
     if (akku) {
         if (senecEmpty(soc) && (bat == null || abs(bat) <= SENEC_FLOW_MIN_W)) return VoiceReply("Der Hausakku ist leer.", speak = true)
+        if (senecFull(soc) && (bat == null || abs(bat) <= SENEC_FLOW_MIN_W)) return VoiceReply("Der Hausakku ist voll.", speak = true)
         val head = soc?.let { "Der Hausakku ist zu ${voiceFmt(it)} Prozent geladen" } ?: "Der Ladestand ist unbekannt"
         val flow = when { bat == null -> ""; bat > SENEC_FLOW_MIN_W -> " und lädt mit ${voiceWatt(bat)}"; bat < -SENEC_FLOW_MIN_W -> " und gibt ${voiceWatt(-bat)} ans Haus ab"; else -> "" }
         return VoiceReply("$head$flow.", speak = true)

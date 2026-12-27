@@ -2,6 +2,13 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.62.0 – 27.12.2026
+- Neu: Luftreiniger. Die Kachel auf der Startseite zeigt an oder aus, den Modus und den Feinstaubwert, mit Schalter direkt auf der Kachel. Antippen öffnet die Seite mit Modus, Timer, Filtern und weiteren Einstellungen.
+- Den Raum des Luftreinigers änderst du auf seiner Seite unter „Raum“. Er erscheint dann auch in der Ansicht dieses Raums, auf allen Handys.
+- Luftreiniger per Sprache: „Luftreiniger an“, „Luftreiniger auf Turbo“, „Luftreiniger Timer 3 Stunden“, „Wie ist die Luft?“.
+- Neue Push-Nachricht, wenn ein Filter gereinigt oder gewechselt werden muss. Abschaltbar in den Push-Einstellungen.
+- Energiefluss: Ist der Hausakku bei 100 %, steht dort „voll“ statt „ruht“. Auch die Sprachantwort sagt „voll“.
+
 ## 1.61.0 – 26.12.2026
 - 3D-Drucker: Wird ein Druck nicht heute fertig, steht der Tag dabei: „Fertig morgen 07:29“, „Fertig übermorgen 07:29“, danach mit Wochentag und Datum. Auch die Sprachantwort nennt den Tag.
 - 3D-Drucker: Modellnamen mit Apostroph werden richtig angezeigt, auch im Druckverlauf. Der Trennpunkt steht nicht mehr am Anfang einer Zeile.

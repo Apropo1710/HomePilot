@@ -17,7 +17,7 @@
 
 # HomePilot – verbindlicher Projektstatus
 
-**Letzter Abgleich:** 26.12.2026 (Version 1.61.0)
+**Letzter Abgleich:** 27.12.2026 (Version 1.62.0)
 **Repository:** https://github.com/Apropo1710/HomePilot
 
 Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches, Builds, Tests, Regeln, offene Punkte); es gibt keine weitere Statusdatei. Die README dient als Einstieg. Der aktuelle Code auf GitHub bleibt maßgeblich; diese Datei ersetzt nicht das Lesen des Codes.
@@ -68,9 +68,11 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 23. 1.61.0 am Gerät prüfen: Tag bei der Fertig-Zeit, Modellname mit Apostroph, Umbruch vor „Schicht“ ohne Trenner, Akku-Kachel „leer“ bei 1 %.
 
+24. 1.62.0 am Gerät prüfen: Luftreiniger (Kachel, Schalter, Modus, Timer, Raumwechsel auf beiden Handys, Filter-Reset mit Bestätigung, Sprachbefehle, Filter-Push); Akku-Kachel „voll“ bei 100 %.
+
 ### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
 
-- Energiefluss (Nutzer 26.12.2026, Screenshot): Akku-Kachel zeigt bei 100 % und 0 W „ruht“, soll „voll“ zeigen (gerundet 100 %, nur ohne Lade-/Entladeleistung; Gegenstück zu `senecEmpty`). Sprachantwort: „Der Hausakku ist voll“. „Ruht“ bleibt nur für Ladestände dazwischen.
+- Derzeit leer.
 
 ## 4. Funktionsumfang
 
@@ -120,6 +122,13 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 - **Adapter 4.x liest die Anrufliste nur beim Start und nach einem Anruf, den der Anrufmonitor meldet** (`callmonitor.lastCall.timestamp`). Damit sie aktuell bleibt, müssen „Anrufmonitor aktivieren“ im Adapter und der Anrufmonitor der FRITZ!Box (`#96*5*`) an sein.
 - Neustart: `tr-064.0.states.reboot` = true nach Bestätigungsdialog.
 - Gäste-WLAN (seit 1.45.0): Schalter auf `tr-064.0.states.wlanGuest` (Adapter liest den Zustand regelmäßig, App alle 15 s bei offener Seite). QR-Code im Standardformat `WIFI:T:WPA;S:…;P:…;;` nur bei eingeschaltetem Gäste-WLAN. **tr-064 4.x liefert weder Namen noch aktuelles Passwort** (`wlanGuestPassword` ist nur ein Schreib-Datenpunkt zum Setzen), deshalb seit 1.45.1 von einem Admin unter Einstellungen → „FRITZ!Box“ (Bereich nur für Admins) eintragen; gespeichert in der gemeinsamen Einrichtung (`HomePilotSharedConfig.guestWifiSsid`/`guestWifiPassword`, optionale Felder) und damit über ioBroker und gekoppelte Handys für alle sichtbar; lokale Kopie in `fritzGuestSsid`/`fritzGuestPassword` (übernimmt die Werte aus 1.45.0). Ein älterer Stand ohne Werte überschreibt vorhandene nicht. Passwort steht damit im ioBroker-Datenpunkt der Einrichtung (Nutzer: nur er hat ioBroker-Zugriff). Schalter am Gerät bestätigt (08.12.2026).
+
+### Luftreiniger (seit 1.62.0)
+- Philips AC0950 über den ioBroker-Adapter `philips-air` (Instanz `philips-air.0`, Fork Apropo1710/ioBroker.philips-air, AC0950 im Branch `feature/ac0950`). Startseiten-Kachel `purifier` (umsortierbar) und Seite `Tab.AIR`; Bedienung und Filter-Reset für alle Konten (Nutzer 27.12.2026). Auswertung und Sprachbefehle in `AirPurifier.kt` (`AirPurifierTest`).
+- Werte aus dem Abo-Zwischenspeicher, einmal `getStates` beim Öffnen; keine Abfragen am Gerät. Keine Temperatur/Luftfeuchte (liefert das Modell nicht). Bewertung nach Philips-Grenzen: PM2,5 12/35/55 µg/m³, Allergen-Index 3/6/9.
+- Raum in `deviceRooms` der gemeinsamen Einrichtung unter `philips-air.0.control.power`, Vorgabe Schlafzimmer, änderbar auf der Seite; die Kachel erscheint auch in der Raumansicht der Startseite.
+- Filter-Reset über `control.resetFilterCleaning`/`resetFilterLife`; Erfolg erst, wenn das Gerät die volle Laufzeit meldet (bis 60 s).
+- Push „Luftreiniger-Filter“ (`homepilot_filter`, Standard an, wenn Wassermelder oder Geräte-Push an sind, damit das Update keinen neuen Dienst startet) bei Restlaufzeit 0, einmal je Fälligkeit und Handy, über den bestehenden Hintergrunddienst.
 
 ### Einstellungen (Aufbau seit 1.54.0)
 - Feste Gruppen nach Geltung, kein Umsortieren mehr (Prefs-Schlüssel `settingsSectionOrder` entfernt): **Mein Konto** (`account`: Passwort, Benutzer wechseln) · **App** – nur dieses Handy (`display` Dark Mode/Schriftgröße, `reminders` Push-Nachrichten (nur Schalter), `background` Hintergrund & Zustellung (seit 1.57.0, ersetzt `power` Energiesparen), `voice` Stimme; Nicht-Admins sehen offline zusätzlich Status und „Verbinden“) · **System** – nur Admins, alle Handys (`users` Benutzer & Rechte inkl. Heizungsfreigabe je Person, `devices`, `connection` ioBroker-Adresse/Status/Einrichtungs-QR, `pairing`, `weather`, `fritzbox`, `voiceroom` Standardraum „Licht“, `diagnostics`) · **Über HomePilot** (Update-Kachel, Changelog). Dark-Mode-Schalter zusätzlich oben rechts. Diagnosetexte wirken nur bei Admins.
@@ -213,6 +222,7 @@ Arbeitsweise:
 
 ## 8. Verlauf (kompakt)
 
+- **27.12.2026 – 1.62.0:** Luftreiniger (Nutzer 27.12.2026, siehe Abschnitt 4) und Akku „voll“ bei gerundet 100 % ohne Leistung (`senecFull`). Updater unverändert. Nicht am Gerät bestätigt.
 - **26.12.2026 – 1.61.0:** Nutzerwünsche: Tag bei der Fertig-Zeit der Drucker (`bambuFinishDay`), Akku bei ≤ 1 % ohne Leistung „leer“ (`senecEmpty`), dazu doppelt kodierte Modellnamen (`decodeEntities`) und Trenner nicht am Zeilenanfang (`SeparatedFlow`). Tagesangabe und Namen lokal geprüft, sonst nur CI, nicht am Gerät bestätigt.
 - **26.12.2026 – 1.60.0:** Sprach-ToDos nach Nutzerwunsch: Tageszeiten nicht im Titel, Groß-/Kleinschreibung, längeres Zuhören, Rückfrage ohne Inhalt, vorgelesene Bestätigung. Satzauswertung mit den Fällen aus `VoiceTodoTest` lokal geprüft; Zuhören und Vorlesen nur gebaut, nicht am Gerät bestätigt.
 - **23.12.2026 – 1.59.0:** Sammelliste: „Start“ gesperrt, solange der Roboter arbeitet (X20+ `X20_PLUS_WORKING_STATES` = 1, 7, 9, 10, 11, 12, 14, 22, 30; EVE Plus Status 4; bei Pause, Rückfahrt und in der Station frei); Geräte-Push mit „Uhr“; Stimmenliste ohne Verweis-Einträge und Dubletten (`groupVoices`). Knopf „Auswertung öffnen“ (SOLECTRUS) auf Nutzerwunsch gestrichen, SolarPilot ersetzt das. Nur CI, nicht am Gerät bestätigt.
