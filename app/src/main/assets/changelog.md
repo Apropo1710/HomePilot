@@ -2,6 +2,10 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.62.2 – 27.12.2026
+- Startseite: Die Kachel des Luftreinigers hat jetzt ein Produktfoto wie die Roboter.
+- Nach einem HomePilot-Update kommt keine Push-Nachricht mehr. Nur wenn das Update fehlschlägt, meldet sich HomePilot weiterhin.
+
 ## 1.62.1 – 27.12.2026
 - Der Luftreiniger ist jetzt ein normales Gerät: Er steht in seinem Raum, bei den Geräten und in den Raumeinstellungen. Raum und Name änderst du wie überall mit dem Stift. Die eigene Kachel „Raum“ auf seiner Seite ist weg.
 - Der Luftreiniger wird beim Verbinden automatisch gefunden und lässt sich als Favorit markieren oder ausblenden.

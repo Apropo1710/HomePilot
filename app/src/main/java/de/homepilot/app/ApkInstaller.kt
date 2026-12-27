@@ -87,14 +87,13 @@ internal object ApkInstaller {
     /**
      * Nach erfolgreichem Update (MY_PACKAGE_REPLACED): Android beendet die App dabei. HomePilot versucht,
      * sich wieder zu öffnen (gelingt nur, wenn das System das Starten aus dem Hintergrund erlaubt, bei
-     * Xiaomi z. B. „Pop-up-Fenster im Hintergrund anzeigen“), und meldet sich zusätzlich per Nachricht.
+     * Xiaomi z. B. „Pop-up-Fenster im Hintergrund anzeigen“). Keine Nachricht mehr (Nutzer 27.12.2026).
      */
     internal fun onPackageReplaced(context: Context) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val version = prefs.getString(KEY_PENDING_VERSION, null) ?: return
+        if (prefs.getString(KEY_PENDING_VERSION, null) == null) return
         prefs.edit().remove(KEY_PENDING_VERSION).apply()
         runCatching { downloadedApk(context).delete() }
-        notify(context, "HomePilot wurde aktualisiert", "Version $version ist installiert. Antippen zum Öffnen.")
         context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { launch ->
             runCatching { context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         }

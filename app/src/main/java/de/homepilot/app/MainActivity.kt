@@ -7871,23 +7871,36 @@ private fun AirHomeTile(serverUrl: String, connected: Boolean, client: IoBrokerC
         when {
             !connected -> Text("Verbindung fehlt", color = red, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             state == null -> Text(if (loaded) "Keine Daten vom Adapter philips-air" else "Wird geladen …", color = muted, fontSize = 12.sp)
-            else -> {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        if (state.online == false) Text("Nicht erreichbar", color = red, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                        else {
-                            Text(if (state.power) listOfNotNull("An", state.modeLabel).joinToString(" · ") else "Aus", color = if (state.power) Green else muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                            state.pm25?.let { pm -> val level = airPmLevel(pm); Text("Feinstaub ${pm.roundToInt()} µg/m³ · ${airLevelLabel(level)}", color = airLevelColor(level), fontSize = 12.sp) }
-                        }
+            else -> Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                AirProductPhoto(104.dp)
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        val label = when { state.online == false -> "Nicht erreichbar"; state.power -> listOfNotNull("An", state.modeLabel).joinToString(" · "); else -> "Aus" }
+                        Text(label, color = when { state.online == false -> red; state.power -> Green; else -> muted }, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        Switch(checked = state.power, enabled = state.online != false, onCheckedChange = { on ->
+                            client.setState(serverUrl, AirIds.POWER, on) { ok, message -> error = if (ok) null else message }
+                        })
                     }
-                    Switch(checked = state.power, enabled = state.online != false, onCheckedChange = { on ->
-                        client.setState(serverUrl, AirIds.POWER, on) { ok, message -> error = if (ok) null else message }
-                    })
+                    if (state.online != false) state.pm25?.let { pm -> val level = airPmLevel(pm); Text("Feinstaub ${pm.roundToInt()} µg/m³ · ${airLevelLabel(level)}", color = airLevelColor(level), fontSize = 13.sp) }
+                    (state.filterDue ?: state.warning)?.let { Text(it, color = red, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                    error?.let { Text(it, color = red, fontSize = 12.sp) }
+                    Text("Zur Steuerung  ›", color = Blue, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
-                (state.filterDue ?: state.warning)?.let { Text(it, color = red, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
-                error?.let { Text(it, color = red, fontSize = 12.sp) }
             }
         }
+    }
+}
+
+/** Produktbild von philips.de (Nutzer 27.12.2026); lässt es sich nicht laden, steht dort das Luft-Symbol. */
+private const val AirProductImage = "https://images.philips.com/is/image/philipsconsumer/vrs_ca36dae9_2797_4864_b5d4a395cb8d93e5?\$png\$&wid=410&hei=410&fit=constrain"
+
+@Composable
+private fun AirProductPhoto(size: androidx.compose.ui.unit.Dp) {
+    var failed by remember { mutableStateOf(false) }
+    Box(Modifier.size(size).clip(RoundedCornerShape(16.dp)).background(Color.White), contentAlignment = Alignment.Center) {
+        if (failed) Icon(Icons.Default.Air, contentDescription = "Luftreiniger", tint = Blue, modifier = Modifier.size(size / 2))
+        else AsyncImage(model = AirProductImage, contentDescription = "Philips Luftreiniger AC0950", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(6.dp), onError = { failed = true })
     }
 }
 
