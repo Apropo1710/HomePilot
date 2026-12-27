@@ -17,7 +17,7 @@
 
 # HomePilot – verbindlicher Projektstatus
 
-**Letzter Abgleich:** 27.12.2026 (Version 1.62.2)
+**Letzter Abgleich:** 27.12.2026 (Version 1.62.3)
 **Repository:** https://github.com/Apropo1710/HomePilot
 
 Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches, Builds, Tests, Regeln, offene Punkte); es gibt keine weitere Statusdatei. Die README dient als Einstieg. Der aktuelle Code auf GitHub bleibt maßgeblich; diese Datei ersetzt nicht das Lesen des Codes.
@@ -68,12 +68,11 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 23. 1.61.0 am Gerät prüfen: Tag bei der Fertig-Zeit, Modellname mit Apostroph, Umbruch vor „Schicht“ ohne Trenner, Akku-Kachel „leer“ bei 1 %.
 
-24. 1.62.0 bis 1.62.2 am Gerät prüfen: Produktfoto der Luftreiniger-Kachel lädt (27.12.2026 per Screenshot bestätigt); keine Nachricht nach dem Update auf die Version nach 1.62.1; Luftreiniger (Anzeige der Kachel am 27.12.2026 bestätigt; Räume, Geräte und Gerätesuche mit 1.62.1 vom Nutzer als funktionierend gemeldet; offen: Schalter, Modus, Timer, Raumwechsel auf beiden Handys, Filter-Reset mit Bestätigung, Sprachbefehle, Filter-Push); Akku-Kachel „voll“ bei 100 %.
+24. 1.62.0 bis 1.62.3 am Gerät prüfen: eingebaute Gerätefotos auf Startseite und Detailseiten (1.62.3), „Akku · leer“; keine Nachricht nach dem Update auf die Version nach 1.62.1; Luftreiniger (Anzeige der Kachel am 27.12.2026 bestätigt; Räume, Geräte und Gerätesuche mit 1.62.1 vom Nutzer als funktionierend gemeldet; offen: Schalter, Modus, Timer, Raumwechsel auf beiden Handys, Filter-Reset mit Bestätigung, Sprachbefehle, Filter-Push); Akku-Kachel „voll“ bei 100 %.
 
 ### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
 
-- Energie-Kachel der Startseite: „Akku · Akku leer“ zeigt „Akku“ doppelt (Nutzer 27.12.2026, Screenshot), soll „Akku · leer“ heißen. In `SenecMiniGrid` ein führendes „Akku“ aus dem SENEC-Statustext (`s.status`) weglassen; übrige Statustexte unverändert.
-- Luftreiniger-Kachel: Gerät im Foto senkrecht mittig setzen (Nutzer 27.12.2026, Screenshot). Das Philips-Bild hat unten mehr Rand als oben; das Gerät sitzt dadurch rund 4 dp zu hoch. In `AirProductPhoto` ausgleichen. Dabei das Gerät etwas kleiner zeigen, passend zu den Roboter-Fotos (Nutzer 27.12.2026): Höhe rund 70 % des weißen Felds statt bisher rund 80 % (Innenabstand etwa 12 dp statt 6 dp); das weiße Feld bleibt gleich groß.
+- Derzeit leer.
 
 ## 4. Funktionsumfang
 
@@ -125,7 +124,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 - Gäste-WLAN (seit 1.45.0): Schalter auf `tr-064.0.states.wlanGuest` (Adapter liest den Zustand regelmäßig, App alle 15 s bei offener Seite). QR-Code im Standardformat `WIFI:T:WPA;S:…;P:…;;` nur bei eingeschaltetem Gäste-WLAN. **tr-064 4.x liefert weder Namen noch aktuelles Passwort** (`wlanGuestPassword` ist nur ein Schreib-Datenpunkt zum Setzen), deshalb seit 1.45.1 von einem Admin unter Einstellungen → „FRITZ!Box“ (Bereich nur für Admins) eintragen; gespeichert in der gemeinsamen Einrichtung (`HomePilotSharedConfig.guestWifiSsid`/`guestWifiPassword`, optionale Felder) und damit über ioBroker und gekoppelte Handys für alle sichtbar; lokale Kopie in `fritzGuestSsid`/`fritzGuestPassword` (übernimmt die Werte aus 1.45.0). Ein älterer Stand ohne Werte überschreibt vorhandene nicht. Passwort steht damit im ioBroker-Datenpunkt der Einrichtung (Nutzer: nur er hat ioBroker-Zugriff). Schalter am Gerät bestätigt (08.12.2026).
 
 ### Luftreiniger (seit 1.62.0)
-- Philips AC0950 über den ioBroker-Adapter `philips-air` (Instanz `philips-air.0`, Fork Apropo1710/ioBroker.philips-air, AC0950 im Branch `feature/ac0950`). Startseiten-Kachel `purifier` (umsortierbar, seit 1.62.2 mit Produktfoto per Link von images.philips.com, Ersatz Luft-Symbol) und Seite `Tab.AIR`; Bedienung und Filter-Reset für alle Konten (Nutzer 27.12.2026). Auswertung und Sprachbefehle in `AirPurifier.kt` (`AirPurifierTest`).
+- Philips AC0950 über den ioBroker-Adapter `philips-air` (Instanz `philips-air.0`, Fork Apropo1710/ioBroker.philips-air, AC0950 im Branch `feature/ac0950`). Startseiten-Kachel `purifier` (umsortierbar, seit 1.62.2 mit Produktfoto) und Seite `Tab.AIR`; Bedienung und Filter-Reset für alle Konten (Nutzer 27.12.2026). Auswertung und Sprachbefehle in `AirPurifier.kt` (`AirPurifierTest`).
 - Werte aus dem Abo-Zwischenspeicher, einmal `getStates` beim Öffnen; keine Abfragen am Gerät. Keine Temperatur/Luftfeuchte (liefert das Modell nicht). Bewertung nach Philips-Grenzen: PM2,5 12/35/55 µg/m³, Allergen-Index 3/6/9.
 - Seit 1.62.1 normales Gerät in `devices` (`addAirPurifier`, automatisch beim Verbinden wie Shelly, wenn `philips-air.0.control.power` existiert; Art `device`): Raum (Vorgabe Schlafzimmer), Name, Favorit und Ausblenden über „Gerät bearbeiten“, sichtbar in Räumen, Geräten und Raumansicht. Keine eigene Raumauswahl auf der Seite (Nutzer 27.12.2026). Ausgeblendet verschwindet auch die Startseiten-Kachel.
 - Filter-Reset über `control.resetFilterCleaning`/`resetFilterLife`; Erfolg erst, wenn das Gerät die volle Laufzeit meldet (bis 60 s).
@@ -223,6 +222,7 @@ Arbeitsweise:
 
 ## 8. Verlauf (kompakt)
 
+- **27.12.2026 – 1.62.3:** Alle Gerätefotos fest in `res/drawable-nodpi/photo_*.webp` statt per Internet-Link (Nutzer 27.12.2026: Bilder dürfen nie fehlen; auch künftige Gerätebilder einbauen, nicht verlinken), Coil entfernt, gemeinsame Funktion `ProductPhoto`; Luftreiniger-Foto mittig und kleiner; doppeltes „Akku“ in `SenecMiniGrid` behoben. Updater unverändert. Nicht am Gerät bestätigt.
 - **27.12.2026 – 1.62.2:** Produktfoto auf der Luftreiniger-Kachel; Nachricht „HomePilot wurde aktualisiert“ entfernt (ausdrückliche Nutzerfreigabe 27.12.2026 für genau diese Änderung in `ApkInstaller.onPackageReplaced`; Fehlermeldung im Kanal `homepilot_updates`, Installation und Startversuch unverändert). Nicht am Gerät bestätigt.
 - **27.12.2026 – 1.62.1:** Luftreiniger als normales Gerät statt eigener Raum-Kachel (Nutzer 27.12.2026). Raum umbenennen aktualisiert jetzt auch `deviceRooms` (vorher fielen Geräte nach dem nächsten Verbinden auf den alten Raumnamen zurück). Updater unverändert. Nicht am Gerät bestätigt.
 - **27.12.2026 – 1.62.0:** Luftreiniger (Nutzer 27.12.2026, siehe Abschnitt 4) und Akku „voll“ bei gerundet 100 % ohne Leistung (`senecFull`). Updater unverändert. Nicht am Gerät bestätigt.

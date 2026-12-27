@@ -64,7 +64,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import coil.compose.AsyncImage
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -2494,12 +2493,7 @@ private fun WeatherForecastCard(city: String, panel: Color, text: Color) {
 
 @Composable
 private fun MovaIllustration(size: androidx.compose.ui.unit.Dp) {
-    AsyncImage(
-        model = "https://dreame.de/cdn/shop/files/Mova_1000_WB_01.jpg?v=1745999938&width=1000",
-        contentDescription = "Originalproduktbild MOVA 1000",
-        contentScale = ContentScale.Fit,
-        modifier = Modifier.size(size).clip(RoundedCornerShape(14.dp)).background(Color.White)
-    )
+    ProductPhoto(R.drawable.photo_mova, "MOVA 1000", size)
 }
 
 @Composable
@@ -2742,9 +2736,8 @@ private fun roidmiErrorLabel(value: Int): String = when (value) {
     36 -> "Wasserpumpenfehler"; 37 -> "Firmware-Update fehlgeschlagen"
     else -> "Unbekannter Fehlercode ($value)"
 }
-private const val RoidmiProductImage = "https://storage.googleapis.com/bucket-two-leobotics/product/1-2.jpg"
 @Composable private fun RoidmiProductPhoto(size: androidx.compose.ui.unit.Dp) {
-    AsyncImage(model = RoidmiProductImage, contentDescription = "Roidmi EVE Plus mit Absaugstation", modifier = Modifier.size(size).clip(RoundedCornerShape(16.dp)).background(Color.White), contentScale = ContentScale.Fit)
+    ProductPhoto(R.drawable.photo_roidmi, "Roidmi EVE Plus mit Absaugstation", size)
 }
 private data class EvePlusScheduleUi(
     val index: Int,
@@ -2843,16 +2836,10 @@ private fun parseX20PlusScheduleUi(raw: String?): List<X20PlusScheduleUi> = runC
     }
 }.getOrDefault(emptyList())
 
-private const val X20PlusProductImage = "https://i05.appmifile.com/182_item_ro/10/01/2025/3538593aa9a7b3b0fae9f82a668ea27c.png?q=85&thumb=1"
 
 @Composable
 private fun X20PlusProductPhoto(size: androidx.compose.ui.unit.Dp) {
-    AsyncImage(
-        model = X20PlusProductImage,
-        contentDescription = "Xiaomi X20+ mit All-in-One-Reinigungsstation",
-        modifier = Modifier.size(size).clip(RoundedCornerShape(16.dp)).background(Color.White),
-        contentScale = ContentScale.Fit
-    )
+    ProductPhoto(R.drawable.photo_x20plus, "Xiaomi X20+ mit All-in-One-Reinigungsstation", size)
 }
 
 private fun x20PlusStatusLabel(value: Int?): String = when (value) {
@@ -7872,7 +7859,7 @@ private fun AirHomeTile(serverUrl: String, connected: Boolean, client: IoBrokerC
             !connected -> Text("Verbindung fehlt", color = red, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             state == null -> Text(if (loaded) "Keine Daten vom Adapter philips-air" else "Wird geladen …", color = muted, fontSize = 12.sp)
             else -> Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                AirProductPhoto(104.dp)
+                ProductPhoto(R.drawable.photo_air, "Philips Luftreiniger AC0950", 104.dp)
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -7892,16 +7879,15 @@ private fun AirHomeTile(serverUrl: String, connected: Boolean, client: IoBrokerC
     }
 }
 
-/** Produktbild von philips.de (Nutzer 27.12.2026); lässt es sich nicht laden, steht dort das Luft-Symbol. */
-private const val AirProductImage = "https://images.philips.com/is/image/philipsconsumer/vrs_ca36dae9_2797_4864_b5d4a395cb8d93e5?\$png\$&wid=410&hei=410&fit=constrain"
-
+/** Gerätefoto fest aus der App (seit 1.62.3); nichts wird mehr aus dem Internet geladen. */
 @Composable
-private fun AirProductPhoto(size: androidx.compose.ui.unit.Dp) {
-    var failed by remember { mutableStateOf(false) }
-    Box(Modifier.size(size).clip(RoundedCornerShape(16.dp)).background(Color.White), contentAlignment = Alignment.Center) {
-        if (failed) Icon(Icons.Default.Air, contentDescription = "Luftreiniger", tint = Blue, modifier = Modifier.size(size / 2))
-        else AsyncImage(model = AirProductImage, contentDescription = "Philips Luftreiniger AC0950", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(6.dp), onError = { failed = true })
-    }
+private fun ProductPhoto(image: Int, description: String, size: androidx.compose.ui.unit.Dp) {
+    androidx.compose.foundation.Image(
+        painter = androidx.compose.ui.res.painterResource(image),
+        contentDescription = description,
+        contentScale = ContentScale.Fit,
+        modifier = Modifier.size(size).clip(RoundedCornerShape(16.dp)).background(Color.White)
+    )
 }
 
 @Composable
@@ -8806,7 +8792,7 @@ private fun SenecMiniGrid(s: SenecSnapshot, text: Color) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 2.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Cell(Modifier.weight(1f), Icons.Default.SolarPower, "PV", senecW(s.pv))
-            Cell(Modifier.weight(1f), Icons.Default.BatteryChargingFull, "Akku" + (s.status?.let { " · $it" } ?: ""), senecPercent(s.soc))
+            Cell(Modifier.weight(1f), Icons.Default.BatteryChargingFull, "Akku" + (s.status?.replace(Regex("^Akku\\s+", RegexOption.IGNORE_CASE), "")?.let { " · $it" } ?: ""), senecPercent(s.soc))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Cell(Modifier.weight(1f), Icons.Default.Home, "Haus", senecW(s.house))

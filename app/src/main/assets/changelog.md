@@ -2,6 +2,11 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.62.3 – 27.12.2026
+- Die Fotos der Saugroboter, des Mähroboters und des Luftreinigers sind jetzt fest in der App. Sie sind sofort da und fehlen nicht mehr, auch ohne Internet.
+- Das Foto des Luftreinigers sitzt mittig und ist etwas kleiner, passend zu den Robotern.
+- Energie-Kachel: Beim Hausakku steht „Akku · leer“ statt „Akku · Akku leer“.
+
 ## 1.62.2 – 27.12.2026
 - Startseite: Die Kachel des Luftreinigers hat jetzt ein Produktfoto wie die Roboter.
 - Nach einem HomePilot-Update kommt keine Push-Nachricht mehr. Nur wenn das Update fehlschlägt, meldet sich HomePilot weiterhin.
