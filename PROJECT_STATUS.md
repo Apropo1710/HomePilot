@@ -73,7 +73,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 ### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
 
 - Energie-Kachel der Startseite: „Akku · Akku leer“ zeigt „Akku“ doppelt (Nutzer 27.12.2026, Screenshot), soll „Akku · leer“ heißen. In `SenecMiniGrid` ein führendes „Akku“ aus dem SENEC-Statustext (`s.status`) weglassen; übrige Statustexte unverändert.
-- Luftreiniger-Kachel: Gerät im Foto senkrecht mittig setzen (Nutzer 27.12.2026, Screenshot). Das Philips-Bild hat unten mehr Rand als oben; das Gerät sitzt dadurch rund 4 dp zu hoch. In `AirProductPhoto` ausgleichen.
+- Luftreiniger-Kachel: Gerät im Foto senkrecht mittig setzen (Nutzer 27.12.2026, Screenshot). Das Philips-Bild hat unten mehr Rand als oben; das Gerät sitzt dadurch rund 4 dp zu hoch. In `AirProductPhoto` ausgleichen. Dabei das Gerät etwas kleiner zeigen, passend zu den Roboter-Fotos (Nutzer 27.12.2026): Höhe rund 70 % des weißen Felds statt bisher rund 80 % (Innenabstand etwa 12 dp statt 6 dp); das weiße Feld bleibt gleich groß.
 
 ## 4. Funktionsumfang
 
