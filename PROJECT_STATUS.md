@@ -31,9 +31,8 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 ## 2. Branches und Pull Requests
 
 - Offene PRs: **keine**. PR #1 (`feat/roidmi-eve-plus-options`) am 05.11.2026 gemergt; PR #2 (`docs/status-refresh-2026-11-16`) ohne Merge geschlossen.
-- Remote-Branches: `main` und `test/startseite` (Testversion „Startseite“, Nutzer 09.12.2026: Startseite mit „Jetzt aktiv“ und Bereichen, Menüpunkt „Mehr“, Medien-Seite für den Adapter `sofabaton.0`). Der Branch baut über `.github/workflows/test-version.yml` die Debug-APK „HomePilot Test“ (App-ID `de.homepilot.app.test`, eigenes Icon, ohne Update-Hinweis, Push und ToDo-Wecker) und legt sie ins Vorab-Release `test-startseite`. Nach der Entscheidung des Nutzers wird er ohne diesen Workflow nach `main` übernommen oder gelöscht. Menü „Mehr“ und Fernbedienung sind seit 1.47.0 in neuer Form auf `main` (Nutzer 10.12.2026); offen ist nur noch die neue Startseite. `feature/bambu-status` am 28.11.2026 gelöscht.
-- Zu löschen (Nutzer, siehe 1.58.0): Branch `test/updater`, Vorab-Release und Tag `test-updater`.
-- Releases: `latest` (Produktion, `HomePilot.apk`, vom Updater gelesen) und das Vorab-Release `test-startseite` (`HomePilot-Test.apk`, wird mit dem Test-Branch gelöscht).
+- Remote-Branch: `main`. Zu löschen (Nutzer, auf GitHub; aus der Claude-Sitzung nicht möglich): `test/startseite` (Testversion „Startseite“ vom 09.12.2026, Nutzerentscheidung 28.12.2026: wird nicht übernommen; Menü „Mehr“ und Fernbedienung sind seit 1.47.0 auf `main`), `test/updater` (siehe 1.58.0) und `check/bambu-detail` (Kompilierprüfung für 1.64.0, Stand liegt auf `main`), dazu die Vorab-Releases und Tags `test-startseite` und `test-updater`.
+- Releases: `latest` (Produktion, `HomePilot.apk`, vom Updater gelesen).
 - Workflows: `.github/workflows/android.yml` baut bei Push auf `main` (außer `[skip ci]`) die Release-APK, veröffentlicht sie im Release `latest` und pflegt den automatischen Block oben. `.github/workflows/branch-validation.yml` prüft andere Branches (Unit-Tests, Release-Kotlin-Kompilierung) ohne APK oder Veröffentlichung. `.github/workflows/docs-guard.yml` prüft bei jedem Push und täglich, dass `PROJECT_STATUS.md` die einzige Statusdatei bleibt.
 
 ## 3. Offene Punkte
