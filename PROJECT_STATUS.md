@@ -73,6 +73,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 ### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
 
 - Luftreiniger-Seite, Karte „Zeitpläne“: Untertitel „Gelten für alle Handys“ entfernen (Nutzer 28.12.2026, Screenshot).
+- Luftreiniger-Seite, Karte „Steuerung“: Symbol `Icons.Default.Gamepad` statt `Power` wie bei den Robotern, damit die Karte dasselbe Blau wie die übrigen bekommt (`CardBlock` färbt nach Symbol; Nutzer 28.12.2026).
 
 ## 4. Funktionsumfang
 
