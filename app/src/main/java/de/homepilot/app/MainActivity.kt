@@ -466,6 +466,43 @@ private class IoBrokerClient(private val credentialStore: IoBrokerCredentialsSto
         })
     }
 
+    /** Writes a file into the ioBroker file storage (ws.0 `writeFile64`), e.g. printer pictures in 0_userdata.0. */
+    fun writeFile(adapter: String, fileName: String, bytes: ByteArray, callback: (Boolean, String?) -> Unit) {
+        val client = try { requireSocket() } catch (e: Exception) { post { callback(false, e.message ?: "Nicht verbunden") }; return }
+        val base64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+        client.emit("writeFile64", adapter, fileName, base64, IoBrokerAck { args ->
+            val error = args.firstOrNull()?.takeUnless { it == JSONObject.NULL }
+            post { callback(error == null, error?.toString()) }
+        })
+    }
+
+    /** Deletes a file from the ioBroker file storage (ws.0 `deleteFile`). */
+    fun deleteFile(adapter: String, fileName: String, callback: (Boolean) -> Unit) {
+        val client = try { requireSocket() } catch (_: Exception) { post { callback(false) }; return }
+        client.emit("deleteFile", adapter, fileName, IoBrokerAck { args ->
+            val error = args.firstOrNull()?.takeUnless { it == JSONObject.NULL }
+            post { callback(error == null) }
+        })
+    }
+
+    /** Sends a message to an adapter instance (ws.0 `sendTo`); the reply object or null on error/timeout. */
+    fun sendTo(instance: String, command: String, message: JSONObject, callback: (JSONObject?) -> Unit) {
+        val client = try { requireSocket() } catch (_: Exception) { post { callback(null) }; return }
+        val answered = java.util.concurrent.atomic.AtomicBoolean(false)
+        client.emit("sendTo", instance, command, message, IoBrokerAck { args ->
+            if (!answered.compareAndSet(false, true)) return@IoBrokerAck
+            val reply = args.firstOrNull { it is JSONObject } as? JSONObject
+            post { callback(reply) }
+        })
+        // An adapter that does not know the command never answers.
+        mainHandler.postDelayed({ if (answered.compareAndSet(false, true)) callback(null) }, 8_000)
+    }
+
+    /** Writes any value as a command (ack = false); the callback reports success. */
+    fun setValue(id: String, value: Any, callback: (Boolean, String) -> Unit) {
+        setAnyState(id, value, "Befehl gesendet", "Befehl fehlgeschlagen", callback)
+    }
+
     fun getNumericState(baseUrl: String, id: String, callback: (Double?) -> Unit) {
         val client = try { requireSocket() } catch (_: Exception) { callback(null); return }
         client.emit("getState", id, IoBrokerAck { args ->
@@ -6228,6 +6265,35 @@ private fun BambuScreen(serverUrl: String, connected: Boolean, client: IoBrokerC
     var listError by remember { mutableStateOf<String?>(null) }
     var listed by remember { mutableStateOf(false) }
     val previewCache = remember { mutableStateMapOf<String, androidx.compose.ui.graphics.ImageBitmap?>() }
+    // Seit 1.64.0: Antippen einer Druckerkarte öffnet die Detailseite.
+    var detailId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    var cameraAccess by remember { mutableStateOf<Map<String, BambuCameraAccess>?>(null) }
+    var cameraAccessError by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(detailId, connected) {
+        if (detailId != null && connected && cameraAccess == null) {
+            client.sendTo(BAMBU_ADAPTER, "getCameraAccess", JSONObject()) { reply ->
+                val list = reply?.optJSONArray("printers")
+                if (list == null) cameraAccessError = "Für die Kamera wird BambuLab Connect mit Kamerazugang benötigt (Adapter aktualisieren)."
+                else cameraAccess = (0 until list.length()).mapNotNull { i -> list.optJSONObject(i) }.associate { o ->
+                    "$BAMBU_ADAPTER.${o.optString("id")}" to BambuCameraAccess(o.optString("host"), o.optString("accessCode"), o.optString("cameraType"))
+                }
+            }
+        }
+    }
+    detailId?.let { openId ->
+        val printer = printers[openId]
+        if (printer != null) {
+            BackHandler { detailId = null }
+            BambuDetailScreen(printer, serverUrl, connected, client, panel, text, previewCache,
+                cameraAccess?.get(openId)?.takeIf { it.host.isNotBlank() && it.accessCode.isNotBlank() },
+                if (cameraAccess != null && cameraAccess?.get(openId) == null) "Kein Kamerazugang für diesen Drucker im Adapter." else cameraAccessError) { detailId = null }
+            // Die Liste lädt weiter im Hintergrund, damit Status und Fortschritt aktuell bleiben.
+            LaunchedEffect(serverUrl, connected) {
+                while (connected) { refreshBambuPrinter(client, serverUrl, openId, printers); delay(10_000) }
+            }
+            return
+        }
+    }
     LaunchedEffect(serverUrl, connected) {
         if (connected) {
             var round = 0
@@ -6260,7 +6326,7 @@ private fun BambuScreen(serverUrl: String, connected: Boolean, client: IoBrokerC
         ReorderableCards("bambuPrinterOrder", sortedPrinters.map { it.id }) { cardId ->
             val printer = printerById[cardId] ?: return@ReorderableCards
             Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Blue.copy(alpha = if (panel == Color.White) 0.14f else 0.24f)).padding(horizontal = 12.dp, vertical = 8.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Blue.copy(alpha = if (panel == Color.White) 0.14f else 0.24f)).clickable { detailId = printer.id }.padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -6341,6 +6407,342 @@ private fun BambuScreen(serverUrl: String, connected: Boolean, client: IoBrokerC
                 }
             }
         }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Drucker-Detailseite (seit 1.64.0): Auftrag, Temperaturen, AMS, Steuerung und Live-Kamera.
+// Gelesen werden nur ioBroker-Zustände des Adapters; Befehle gehen über <Drucker>.control.*.
+// Druckerbilder liegen im ioBroker-Dateispeicher (0_userdata.0/homepilot/printers), damit sie
+// auf allen Handys gleich sind und einen Handywechsel überstehen.
+// ---------------------------------------------------------------------------------------------
+
+private const val BAMBU_PICTURE_META = "0_userdata.0"
+private fun bambuPicturePath(printerId: String) = "homepilot/printers/${printerId.substringAfterLast('.')}.jpg"
+
+private data class BambuTray(val label: String, val color: Color?, val type: String?, val remain: Int?, val active: Boolean)
+private data class BambuAmsUnit(val name: String, val humidity: String?, val trays: List<BambuTray>)
+
+private fun bambuTrayColor(raw: String?): Color? {
+    val hex = raw?.trim()?.removePrefix("#")?.takeIf { it.length >= 6 } ?: return null
+    val rgb = hex.substring(0, 6).toLongOrNull(16) ?: return null
+    val alpha = if (hex.length >= 8) hex.substring(6, 8).toLongOrNull(16) ?: 0xFF else 0xFF
+    if (alpha == 0L) return null
+    return Color((0xFF000000 or rgb).toInt())
+}
+
+/** AMS-Einheiten aus <Drucker>.ams.units.<n>.tray.<m>.* (vom Adapter); tray_now 254 = externe Spule. */
+private fun parseBambuAms(client: IoBrokerClient, printerId: String): List<BambuAmsUnit> {
+    val prefix = "$printerId.ams.units."
+    val trayRegex = Regex("""^${Regex.escape(prefix)}(\d+)\.tray\.(\d+)\.tray_type$""")
+    val trayNow = client.cachedText("$printerId.ams.tray_now")?.toIntOrNull()
+    val unitIndexes = client.cachedIds(prefix).mapNotNull { it.removePrefix(prefix).substringBefore('.').toIntOrNull() }.distinct().sorted()
+    var slotNumber = 0
+    val units = unitIndexes.map { unitIndex ->
+        val unitPrefix = "$prefix$unitIndex."
+        val unitId = client.cachedText(unitPrefix + "id")?.toIntOrNull() ?: unitIndex
+        val trayIndexes = client.cachedIds(unitPrefix + "tray.").mapNotNull { trayRegex.find(it)?.groupValues?.get(2)?.toIntOrNull() }.distinct().sorted()
+        val trays = trayIndexes.map { trayIndex ->
+            val t = "${unitPrefix}tray.$trayIndex."
+            slotNumber++
+            val type = client.cachedText(t + "tray_type")?.takeIf { it.isNotBlank() }
+            val global = if (unitId >= 128) unitId else unitId * 4 + trayIndex
+            BambuTray(slotNumber.toString(), if (type != null) bambuTrayColor(client.cachedText(t + "tray_color")) else null, type,
+                client.cachedNumber(t + "remain")?.toInt()?.takeIf { it in 0..100 }, trayNow != null && trayNow == global)
+        }
+        val humidity = client.cachedText(unitPrefix + "humidity_raw")?.let { "$it %" } ?: client.cachedText(unitPrefix + "humidity")?.let { "Stufe $it" }
+        BambuAmsUnit(if (trays.size == 1) "AMS HT" else "AMS ${unitIndex + 1}", humidity, trays)
+    }
+    val externalType = client.cachedText("$printerId.ams.vt_tray.tray_type")?.takeIf { it.isNotBlank() }
+    val external = if (externalType == null) emptyList() else listOf(BambuAmsUnit("Externe Spule", null, listOf(
+        BambuTray("E", bambuTrayColor(client.cachedText("$printerId.ams.vt_tray.tray_color")), externalType, null, trayNow == 254)
+    )))
+    return units.filter { it.trays.isNotEmpty() } + external
+}
+
+private val BambuSpeedLevels = listOf(1 to "Leise", 2 to "Standard", 3 to "Sport", 4 to "Turbo")
+
+@Composable
+private fun BambuInfoChip(label: String, value: String, icon: ImageVector, text: Color, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
+    Row(
+        modifier.clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.10f))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, null, tint = Blue, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Column {
+            Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, maxLines = 1)
+            Text(value, color = text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
+    }
+}
+
+/** Druckerbild aus dem ioBroker-Dateispeicher; ohne Bild ein Platzhalter. */
+@Composable
+private fun BambuPrinterPicture(bitmap: androidx.compose.ui.graphics.ImageBitmap?, loading: Boolean, modifier: Modifier) {
+    Box(modifier.clip(RoundedCornerShape(14.dp)).background(Color.White), contentAlignment = Alignment.Center) {
+        if (bitmap != null) androidx.compose.foundation.Image(bitmap, contentDescription = "Druckerbild", contentScale = androidx.compose.ui.layout.ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(6.dp))
+        else if (!loading) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(Icons.Default.Print, null, tint = Color(0xFF9AA3AD), modifier = Modifier.size(48.dp))
+            Text("Bild antippen\nzum Auswählen", color = Color(0xFF6B7280), fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
+    }
+}
+
+/** Bild verkleinern (längste Seite 900 px) und als JPEG speichern; Fotos werden dabei richtig gedreht. */
+private fun bambuPrepareImage(context: Context, uri: android.net.Uri): ByteArray? = runCatching {
+    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
+    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    var sample = 1
+    while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 900) sample *= 2
+    var bitmap = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
+    val rotation = runCatching {
+        when (android.media.ExifInterface(java.io.ByteArrayInputStream(bytes)).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1)) {
+            6 -> 90f; 3 -> 180f; 8 -> 270f; else -> 0f
+        }
+    }.getOrDefault(0f)
+    val scale = 900f / maxOf(bitmap.width, bitmap.height)
+    val matrix = android.graphics.Matrix().apply { if (scale < 1f) postScale(scale, scale); if (rotation != 0f) postRotate(rotation) }
+    if (scale < 1f || rotation != 0f) bitmap = android.graphics.Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+    // PNG mit Transparenz (z. B. Produktbilder) auf Weiß legen, JPEG kennt keine Transparenz.
+    val flat = android.graphics.Bitmap.createBitmap(bitmap.width, bitmap.height, android.graphics.Bitmap.Config.ARGB_8888)
+    android.graphics.Canvas(flat).apply { drawColor(android.graphics.Color.WHITE); drawBitmap(bitmap, 0f, 0f, null) }
+    java.io.ByteArrayOutputStream().also { flat.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, it) }.toByteArray()
+}.getOrNull()
+
+@Composable
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+private fun BambuDetailScreen(
+    printer: BambuPrinterUi, serverUrl: String, connected: Boolean, client: IoBrokerClient, panel: Color, text: Color,
+    previewCache: androidx.compose.runtime.snapshots.SnapshotStateMap<String, androidx.compose.ui.graphics.ImageBitmap?>,
+    cameraAccess: BambuCameraAccess?, cameraAccessError: String?, onBack: () -> Unit
+) {
+    val id = printer.id
+    val context = LocalContext.current
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    var tick by remember { mutableStateOf(0) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var picture by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    var pictureLoading by remember { mutableStateOf(true) }
+    var showPictureMenu by remember { mutableStateOf(false) }
+    var confirmStop by remember { mutableStateOf(false) }
+    var editTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var editValue by remember { mutableStateOf("") }
+    var cameraOn by remember { mutableStateOf(true) }
+
+    fun loadPicture() {
+        client.readFile(BAMBU_PICTURE_META, bambuPicturePath(id)) { bytes ->
+            picture = bytes?.let { runCatching { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }.getOrNull() }
+            pictureLoading = false
+        }
+    }
+    val pickImage = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            val jpeg = bambuPrepareImage(context, uri)
+            if (jpeg == null) message = "Bild konnte nicht gelesen werden."
+            else client.writeFile(BAMBU_PICTURE_META, bambuPicturePath(id), jpeg) { ok, error ->
+                message = if (ok) "Bild gespeichert – gilt auf allen Handys." else "Bild konnte nicht gespeichert werden: $error"
+                if (ok) loadPicture()
+            }
+        }
+    }
+
+    LaunchedEffect(id, connected) {
+        if (!connected) return@LaunchedEffect
+        loadPicture()
+        while (true) {
+            // Nur ioBroker-Zustände lesen; der Adapter bekommt die Werte ohnehin per MQTT vom Drucker.
+            listOf("ams", "control", "temperature", "camera.ipcam").forEach { folder ->
+                client.getStatesPattern("$id.$folder.*") { tick++ }
+            }
+            delay(5_000)
+        }
+    }
+
+    fun send(state: String, value: Any, done: String) {
+        client.setValue("$id.control.$state", value) { ok, result -> message = if (ok) done else result; if (ok) client.getStatesPattern("$id.control.*") { tick++ } }
+    }
+
+    // tick sorgt dafür, dass neu gelesene Werte angezeigt werden.
+    @Suppress("UNUSED_EXPRESSION") tick
+    fun num(path: String) = client.cachedNumber("$id.$path")
+    val online = printer.online != false
+    val nozzle = num("temperature.nozzle_temper") ?: printer.nozzle
+    val nozzleTarget = num("control.nozzle_target_temper") ?: num("temperature.nozzle_target_temper")
+    val bed = num("temperature.bed_temper") ?: printer.bed
+    val bedTarget = num("control.bed_target_temper") ?: num("temperature.bed_target_temper")
+    val chamber = (num("temperature.chamber_temper") ?: printer.chamber)?.takeIf { it > 0 }
+    val speed = num("control.spd_lvl")?.toInt()
+    val light = client.cachedText("$id.control.lightChamber")
+    val fans = listOf(
+        Triple("cooling_fan_speed", "Bauteillüfter", num("control.cooling_fan_speed")),
+        Triple("big_fan1_speed", "Hilfslüfter", num("control.big_fan1_speed")),
+        Triple("big_fan2_speed", "Kammerlüfter", num("control.big_fan2_speed"))
+    ).filter { it.third != null }
+    val ams = parseBambuAms(client, id)
+    val activeTray = ams.flatMap { it.trays }.firstOrNull { it.active }
+    val active = bambuActive(printer.gcodeState)
+    fun temp(value: Double?, target: Double?) = (value?.let { "${it.toInt()} °C" } ?: "–") + (target?.takeIf { it > 0 }?.let { " / ${it.toInt()} °C" } ?: "")
+
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Zurück", tint = Blue) }
+            Column(Modifier.weight(1f)) {
+                Text(printer.name, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("3D-Drucker · Status und Steuerung", fontSize = 12.sp, color = muted)
+            }
+            Text(bambuStateLabel(printer), color = bambuStateColor(printer, text), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        }
+        message?.let { Text(it, color = muted, fontSize = 12.sp) }
+
+        if (online && active) CardBlock(panel, text, "Druckauftrag", "", Icons.Default.Print) {
+            val job = printer.currentJob
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (job?.previewFile != null) { BambuPreviewImage(client, job.previewFile, previewCache, 64.dp); Spacer(Modifier.width(10.dp)) }
+                Column(Modifier.weight(1f)) {
+                    Text(job?.title ?: printer.jobName ?: "Druck", color = text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    printer.percent?.let { Text("${it.toInt()} %", color = text, fontSize = 22.sp, fontWeight = FontWeight.Bold) }
+                }
+            }
+            printer.percent?.let { BambuProgressBar((it / 100.0).toFloat(), printer.gcodeState == "PAUSE", muted.copy(alpha = 0.18f)) }
+            val finish = printer.finishTime?.let { runCatching { java.time.Instant.parse(it) }.getOrNull() }
+            SeparatedFlow(listOfNotNull(
+                printer.remaining?.takeIf { it != "00:00" }?.let { "Noch $it h" },
+                finish?.let { listOfNotNull("Fertig", bambuFinishDay(it), bambuLocalTime(it, "HH:mm")).joinToString(" ") },
+                if (printer.layer != null && printer.totalLayers != null && printer.totalLayers > 0) "Schicht ${printer.layer.toInt()}/${printer.totalLayers.toInt()}" else null
+            ), muted)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (printer.gcodeState == "PAUSE") Button(onClick = { send("resume", true, "Druck wird fortgesetzt") }) { Icon(Icons.Default.PlayArrow, null); Spacer(Modifier.width(4.dp)); Text("Fortsetzen") }
+                else OutlinedButton(onClick = { send("pause", true, "Druck wird pausiert") }) { Icon(Icons.Default.Pause, null); Spacer(Modifier.width(4.dp)); Text("Pause") }
+                OutlinedButton(onClick = { confirmStop = true }, colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFD62828))) { Icon(Icons.Default.Stop, null); Spacer(Modifier.width(4.dp)); Text("Abbrechen") }
+            }
+        }
+
+        CardBlock(panel, text, "Drucker", if (online) "Temperaturen antippen zum Ändern" else "Offline – zuletzt bekannte Werte", Icons.Default.Thermostat) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BambuInfoChip("Düse", temp(nozzle, nozzleTarget), Icons.Default.Whatshot, text, Modifier.fillMaxWidth(), onClick = if (online) ({ editTarget = "nozzle_target_temper" to "Düse"; editValue = nozzleTarget?.toInt()?.toString() ?: "" }) else null)
+                    BambuInfoChip("Kammer", chamber?.let { "${it.toInt()} °C" } ?: "–", Icons.Default.Thermostat, text, Modifier.fillMaxWidth())
+                }
+                BambuPrinterPicture(picture, pictureLoading, Modifier.size(120.dp).clickable { showPictureMenu = true })
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BambuInfoChip("Filament", activeTray?.type ?: "–", Icons.Default.Circle, text, Modifier.fillMaxWidth())
+                    BambuInfoChip("Bett", temp(bed, bedTarget), Icons.Default.Layers, text, Modifier.fillMaxWidth(), onClick = if (online) ({ editTarget = "bed_target_temper" to "Bett"; editValue = bedTarget?.toInt()?.toString() ?: "" }) else null)
+                }
+            }
+        }
+
+        ams.forEach { unit ->
+            CardBlock(panel, text, unit.name, unit.humidity?.let { "Luftfeuchte $it" } ?: "", Icons.Default.Inventory2) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    unit.trays.forEach { tray ->
+                        Column(
+                            Modifier.width(64.dp).clip(RoundedCornerShape(12.dp))
+                                .background(if (tray.active) Green.copy(alpha = 0.18f) else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.08f))
+                                .then(if (tray.active) Modifier.border(2.dp, Green, RoundedCornerShape(12.dp)) else Modifier)
+                                .padding(vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(tray.label, color = muted, fontSize = 11.sp)
+                            Box(Modifier.padding(vertical = 4.dp).size(30.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                                .background(tray.color ?: Color.Transparent)
+                                .border(2.dp, if (tray.color == null) muted.copy(alpha = 0.5f) else Color.Black.copy(alpha = 0.25f), androidx.compose.foundation.shape.CircleShape))
+                            Text(tray.type ?: "Leer", color = text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            tray.remain?.let { Text("$it %", color = muted, fontSize = 11.sp) }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (online) CardBlock(panel, text, "Steuerung", "", Icons.Default.Tune) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Lightbulb, null, tint = Blue)
+                Spacer(Modifier.width(8.dp))
+                Text("Kammerlicht", color = text, modifier = Modifier.weight(1f))
+                Switch(checked = light == "true", onCheckedChange = { send("lightChamber", it, if (it) "Licht an" else "Licht aus") })
+            }
+            Text("Tempo", color = text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                BambuSpeedLevels.forEach { (level, label) ->
+                    val selected = speed == level
+                    Text(label, color = if (selected) Color.White else text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(if (selected) Blue else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.10f))
+                            .clickable(enabled = active) { send("spd_lvl", level, "Tempo: $label") }.padding(vertical = 10.dp),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1)
+                }
+            }
+            if (!active) Text("Das Tempo lässt sich nur während eines Drucks ändern.", color = muted, fontSize = 11.sp)
+            fans.forEach { (state, label, value) ->
+                var position by remember(state, value) { mutableStateOf((value ?: 0.0).toFloat()) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Air, null, tint = Blue)
+                    Spacer(Modifier.width(8.dp))
+                    Text(label, color = text, modifier = Modifier.weight(1f))
+                    Text("${position.toInt()} %", color = muted, fontSize = 13.sp)
+                }
+                Slider(value = position, onValueChange = { position = it }, valueRange = 0f..100f, steps = 9,
+                    onValueChangeFinished = { send(state, position.toInt(), "$label: ${position.toInt()} %") })
+            }
+        }
+
+        CardBlock(panel, text, "Live-Kamera", "", Icons.Default.Videocam) {
+            val rtspUrl = client.cachedText("$id.camera.ipcam.rtsp_url")
+            when {
+                !online -> Text("Drucker ist offline.", color = muted, fontSize = 13.sp)
+                cameraAccess == null -> Text(cameraAccessError ?: "Kamerazugang wird vom Adapter geladen …", color = muted, fontSize = 13.sp)
+                cameraAccess.type == "rtsp" && (rtspUrl == null || !rtspUrl.startsWith("rtsp")) ->
+                    Text("Der Drucker gibt den Videostream im Netz nicht frei (camera.ipcam.rtsp_url = ${rtspUrl ?: "leer"}).", color = muted, fontSize = 13.sp)
+                !cameraOn -> TextButton(onClick = { cameraOn = true }) { Text("Kamera einschalten") }
+                else -> {
+                    val cameraModifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).background(Color.Black)
+                    if (cameraAccess.type == "rtsp") BambuRtspCameraView(cameraAccess, android.net.Uri.parse(rtspUrl).path?.takeIf { it.isNotBlank() } ?: "/streaming/live/1", cameraModifier)
+                    else BambuJpegCameraView(cameraAccess, cameraModifier)
+                    TextButton(onClick = { cameraOn = false }) { Text("Kamera ausschalten") }
+                }
+            }
+        }
+    }
+
+    if (showPictureMenu) HomePilotDialog(
+        onDismissRequest = { showPictureMenu = false },
+        title = { Text("Druckerbild") },
+        text = { Text("Das Bild wird im ioBroker gespeichert und auf allen Handys angezeigt.") },
+        confirmButton = { TextButton(onClick = { showPictureMenu = false; pickImage.launch("image/*") }) { Text("Bild wählen") } },
+        dismissButton = {
+            Row {
+                if (picture != null) TextButton(onClick = {
+                    showPictureMenu = false
+                    client.deleteFile(BAMBU_PICTURE_META, bambuPicturePath(id)) { ok -> if (ok) picture = null; message = if (ok) "Bild entfernt." else "Bild konnte nicht entfernt werden." }
+                }) { Text("Entfernen") }
+                TextButton(onClick = { showPictureMenu = false }) { Text("Schließen") }
+            }
+        }
+    )
+    if (confirmStop) HomePilotDialog(
+        onDismissRequest = { confirmStop = false },
+        title = { Text("Druck abbrechen?") },
+        text = { Text("Der laufende Druck auf ${printer.name} wird beendet. Das lässt sich nicht rückgängig machen.") },
+        confirmButton = { TextButton(onClick = { confirmStop = false; send("stop", true, "Druck wird abgebrochen") }) { Text("Abbrechen", color = Color(0xFFD62828)) } },
+        dismissButton = { TextButton(onClick = { confirmStop = false }) { Text("Weiterdrucken") } }
+    )
+    editTarget?.let { (state, label) ->
+        val max = if (state == "bed_target_temper") 120 else 350
+        HomePilotDialog(
+            onDismissRequest = { editTarget = null },
+            title = { Text("Zieltemperatur $label") },
+            text = {
+                OutlinedTextField(value = editValue, onValueChange = { v -> editValue = v.filter { it.isDigit() }.take(3) }, singleLine = true,
+                    label = { Text("°C (0 = aus, höchstens $max)") }, keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number))
+            },
+            confirmButton = {
+                val value = editValue.toIntOrNull()
+                TextButton(enabled = value != null && value in 0..max, onClick = { editTarget = null; send(state, value!!, "$label: $value °C") }) { Text("Setzen") }
+            },
+            dismissButton = { TextButton(onClick = { editTarget = null }) { Text("Abbrechen") } }
+        )
     }
 }
 

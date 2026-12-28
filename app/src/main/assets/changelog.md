@@ -2,6 +2,13 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.64.0 – 28.12.2026
+- 3D-Drucker: Tippst du auf einen Drucker, öffnet sich seine eigene Seite. Dort siehst du Auftrag, Fortschritt, Düse, Bett, Kammer und das aktive Filament.
+- Die AMS-Einheiten zeigen jeden Platz mit Farbe, Material und Restmenge, dazu die Luftfeuchte. Der Platz, der gerade druckt, ist grün umrandet.
+- Steuerung: Kammerlicht, Tempo, Lüfter und Zieltemperaturen von Düse und Bett. Ein Druck lässt sich pausieren, fortsetzen und nach einer Rückfrage abbrechen.
+- Live-Kamera direkt auf der Druckerseite. Der Zugangscode kommt aus dem BambuLab-Adapter, du musst nichts eintippen. Gibt der Drucker den Videostream nicht frei, steht dort ein Hinweis.
+- Druckerbild: Bild antippen und ein Foto oder Bild aus der Galerie wählen. Es wird im ioBroker gespeichert und ist auf allen Handys zu sehen, auch nach einem Handywechsel.
+
 ## 1.63.0 – 28.12.2026
 - Neu: Zeitpläne für den Luftreiniger, auf seiner Seite unter „Zeitpläne“. Du legst fest, von wann bis wann er aus ist oder in welchem Modus er läuft und was danach gilt.
 - Wiederholung einmalig, jede Woche oder alle 2, 3 oder 4 Wochen ab einem Datum. Darunter stehen die nächsten Termine. Einzelne Termine lassen sich überspringen.
