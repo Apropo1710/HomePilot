@@ -7966,6 +7966,8 @@ private fun AirScreen(serverUrl: String, connected: Boolean, client: IoBrokerCli
         else if (enabled) ScheduleChoice("Ausschalten nach", state.timer ?: "off", AIR_TIMERS) { choose(AirIds.TIMER, it, "Timer") }
     }
 
+    AirScheduleCard(connected, client, panel, text)
+
     CardBlock(panel, text, "Filter", "Restlaufzeit", Icons.Default.FilterAlt) {
         @Composable
         fun FilterRow(name: String, dueText: String, filter: AirFilter?, hepa: Boolean) {
@@ -8014,6 +8016,164 @@ private fun AirScreen(serverUrl: String, connected: Boolean, client: IoBrokerCli
             dismissButton = { TextButton(onClick = { confirmReset = null }) { Text("Abbrechen") } }
         )
     }
+}
+
+/** Zeitpläne des Luftreinigers: Anzeige und Bearbeitung; ausgeführt werden sie vom ioBroker-Skript. */
+@Composable
+private fun AirScheduleCard(connected: Boolean, client: IoBrokerClient, panel: Color, text: Color) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val red = Color(0xFFD62828)
+    var items by remember { mutableStateOf<List<AirSchedule>?>(null) }
+    var script by remember { mutableStateOf<AirScheduleScript?>(null) }
+    var now by remember { mutableStateOf(java.time.LocalDateTime.now()) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var editing by remember { mutableStateOf<AirSchedule?>(null) }
+    var deleting by remember { mutableStateOf<AirSchedule?>(null) }
+
+    fun parse(raw: String?) = raw?.let { runCatching { AirSchedule.listFrom(JSONObject(it)) }.getOrNull() }
+    LaunchedEffect(connected) {
+        if (!connected) return@LaunchedEffect
+        client.getStatesPattern("$AIR_SCHEDULE_ID*") {
+            items = parse(client.cachedText(AIR_SCHEDULE_ID)) ?: items ?: emptyList()
+            script = AirScheduleScript.read(client.cachedText(AIR_SCHEDULE_STATUS_ID), System.currentTimeMillis())
+        }
+        while (true) {
+            delay(2_000)
+            now = java.time.LocalDateTime.now()
+            if (!busy) parse(client.cachedText(AIR_SCHEDULE_ID))?.let { items = it }
+            if (script != null) script = AirScheduleScript.read(client.cachedText(AIR_SCHEDULE_STATUS_ID), System.currentTimeMillis())
+        }
+    }
+
+    /** Liest vor dem Schreiben den aktuellen Stand, damit Änderungen vom anderen Handy erhalten bleiben. */
+    fun change(update: (List<AirSchedule>) -> List<AirSchedule>) {
+        busy = true; error = null
+        client.ensureJsonState(AIR_SCHEDULE_ID, "HomePilot: Zeitpläne Luftreiniger", AirSchedule.document(emptyList())) { doc, _, readError ->
+            if (doc == null) { busy = false; error = readError ?: "Zeitpläne konnten nicht gelesen werden."; return@ensureJsonState }
+            val next = update(AirSchedule.listFrom(doc))
+            client.setJsonState(AIR_SCHEDULE_ID, AirSchedule.document(next)) { ok, writeError ->
+                busy = false
+                if (ok) items = next else error = "Nicht gespeichert: ${writeError ?: "unbekannter Fehler"}"
+            }
+        }
+    }
+    fun save(item: AirSchedule) = change { list -> if (list.any { it.id == item.id }) list.map { if (it.id == item.id) item else it } else list + item }
+    fun newId() = java.util.UUID.randomUUID().toString()
+
+    CardBlock(panel, text, "Zeitpläne", "Gelten für alle Handys", Icons.Default.Schedule) {
+        val list = items
+        if (list == null) { Text("Wird geladen …", color = muted, fontSize = 12.sp); return@CardBlock }
+        if (script?.running == false) Text("Das ioBroker-Skript „luftreiniger-zeitplan“ läuft nicht. Ohne das Skript wird nichts geschaltet.", color = red, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        else script?.error?.let { Text(it, color = red, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
+        error?.let { Text(it, color = red, fontSize = 12.sp) }
+        list.forEach { item ->
+            val today = now.toLocalDate()
+            val coming = item.next(now, 3)
+            Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).clickable(enabled = !busy) { editing = item }) {
+                        Text(item.title, color = text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        Text(item.action, color = text, fontSize = 13.sp)
+                        Text(item.repeat, color = muted, fontSize = 12.sp)
+                    }
+                    IconButton(enabled = !busy, onClick = { editing = item }) { Icon(Icons.Default.Edit, contentDescription = "Zeitplan bearbeiten", tint = Blue) }
+                    Switch(checked = item.enabled, enabled = !busy, onCheckedChange = { on -> change { l -> l.map { if (it.id == item.id) it.copy(enabled = on) else it } } })
+                }
+                if (item.enabled) {
+                    Text(if (coming.isEmpty()) "Keine weiteren Termine" else "Nächste: " + coming.joinToString(", ") { AirSchedule.dateLabel(it) }, color = muted, fontSize = 12.sp)
+                    val skipped = item.skip.filter { it >= today }.sorted()
+                    if (skipped.isNotEmpty()) Text("Übersprungen: " + skipped.joinToString(", ") { AirSchedule.dateLabel(it) }, color = Color(0xFFB7791F), fontSize = 12.sp)
+                    Row {
+                        coming.firstOrNull()?.takeIf { item.every > 0 }?.let { day ->
+                            TextButton(enabled = !busy, onClick = { change { l -> l.map { s -> if (s.id == item.id) s.copy(skip = s.skip.filter { it >= today.minusDays(1) }.toSet() + day) else s } } }) { Text("${AirSchedule.dateLabel(day)} überspringen", fontSize = 12.sp) }
+                        }
+                        if (skipped.isNotEmpty()) TextButton(enabled = !busy, onClick = { change { l -> l.map { if (it.id == item.id) it.copy(skip = emptySet()) else it } } }) { Text("Rückgängig", fontSize = 12.sp) }
+                    }
+                }
+            }
+            Divider()
+        }
+        if (list.isEmpty()) OutlinedButton(enabled = connected && !busy, onClick = { editing = AirSchedule.nightShift(newId(), now.toLocalDate()) }, modifier = Modifier.fillMaxWidth()) { Text("Nachtschicht-Plan anlegen") }
+        OutlinedButton(enabled = connected && !busy, onClick = {
+            editing = AirSchedule(newId(), true, "sleep", "auto", (1..7).toSet(), "22:00", "07:00", now.toLocalDate(), 1)
+        }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("Zeitplan hinzufügen") }
+    }
+
+    editing?.let { original ->
+        AirScheduleEditor(original, isNew = items.orEmpty().none { it.id == original.id }, now = now, onDismiss = { editing = null },
+            onDelete = { editing = null; deleting = original }, onSave = { editing = null; save(it) })
+    }
+    deleting?.let { item ->
+        HomePilotDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text("Zeitplan löschen?") },
+            text = { Text("${item.title}\n${item.action}") },
+            confirmButton = { TextButton(onClick = { deleting = null; change { l -> l.filter { it.id != item.id } } }) { Text("Löschen") } },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Abbrechen") } }
+        )
+    }
+}
+
+@Composable
+private fun AirScheduleEditor(original: AirSchedule, isNew: Boolean, now: java.time.LocalDateTime, onDismiss: () -> Unit, onDelete: () -> Unit, onSave: (AirSchedule) -> Unit) {
+    val context = LocalContext.current
+    var draft by remember(original.id) { mutableStateOf(original) }
+    val problem = when {
+        draft.from == draft.to -> "Beginn und Ende dürfen nicht gleich sein."
+        draft.every > 0 && draft.days.isEmpty() -> "Bitte mindestens einen Wochentag wählen."
+        else -> null
+    }
+    @Composable
+    fun TimeButton(label: String, value: String, modifier: Modifier, onPicked: (String) -> Unit) = OutlinedButton(modifier = modifier, onClick = {
+        val t = java.time.LocalTime.parse(value)
+        android.app.TimePickerDialog(context, { _, h, m -> onPicked("%02d:%02d".format(java.util.Locale.ROOT, h, m)) }, t.hour, t.minute, true).show()
+    }) { Text("$label $value") }
+
+    HomePilotDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (isNew) "Neuer Zeitplan" else "Zeitplan bearbeiten") },
+        text = {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TimeButton("Von", draft.from, Modifier.weight(1f)) { draft = draft.copy(from = it) }
+                    TimeButton("Bis", draft.to, Modifier.weight(1f)) { draft = draft.copy(to = it) }
+                }
+                if (draft.to < draft.from) Text("Endet am nächsten Tag.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                ScheduleChoice("In dieser Zeit", draft.mode, AIR_SCHEDULE_MODES) { draft = draft.copy(mode = it) }
+                ScheduleChoice("Danach", draft.after, AIR_SCHEDULE_MODES) { draft = draft.copy(after = it) }
+                ScheduleChoice("Wiederholung", draft.every.toString(), AIR_REPEATS.map { it.first.toString() to it.second }) { draft = draft.copy(every = it.toInt()) }
+                OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
+                    val d = draft.start
+                    android.app.DatePickerDialog(context, { _, y, m, day -> draft = draft.copy(start = java.time.LocalDate.of(y, m + 1, day)) }, d.year, d.monthValue - 1, d.dayOfMonth).show()
+                }) {
+                    Text((if (draft.every == 0) "Am " else "Ab ") + AirSchedule.dateLabel(draft.start) + draft.start.year.toString(), modifier = Modifier.weight(1f), textAlign = TextAlign.Start)
+                    Icon(Icons.Default.CalendarMonth, contentDescription = "Datum wählen")
+                }
+                if (draft.every > 0) {
+                    if (draft.every > 1) Text("Die Woche mit diesem Datum ist die erste, danach wird weitergezählt.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Wochentage", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    listOf(1..4, 5..7).forEach { range ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            range.forEach { day ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Checkbox(checked = day in draft.days, onCheckedChange = { on -> draft = draft.copy(days = if (on) draft.days + day else draft.days - day) })
+                                    Text(AirSchedule.daysLabel(setOf(day)), fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+                if (problem != null) Text(problem, fontSize = 12.sp, color = Color(0xFFD62828), fontWeight = FontWeight.SemiBold)
+                else draft.next(now, 6).let { dates ->
+                    Text(if (dates.isEmpty()) "Keine Termine mehr, das Datum ist vorbei." else "Nächste Termine: " + dates.joinToString(", ") { AirSchedule.dateLabel(it) }, fontSize = 12.sp, color = Blue, fontWeight = FontWeight.SemiBold)
+                }
+                if (!isNew) TextButton(onClick = onDelete) { Text("Zeitplan löschen", color = Color(0xFFD62828)) }
+            }
+        },
+        confirmButton = { TextButton(enabled = problem == null, onClick = { onSave(draft) }) { Text("Speichern") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } }
+    )
 }
 
 private suspend fun voiceAir(cmd: String, env: VoiceEnv): VoiceReply? {

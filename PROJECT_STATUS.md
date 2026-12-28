@@ -17,7 +17,7 @@
 
 # HomePilot – verbindlicher Projektstatus
 
-**Letzter Abgleich:** 27.12.2026 (Version 1.62.3)
+**Letzter Abgleich:** 28.12.2026 (Version 1.63.0)
 **Repository:** https://github.com/Apropo1710/HomePilot
 
 Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches, Builds, Tests, Regeln, offene Punkte); es gibt keine weitere Statusdatei. Die README dient als Einstieg. Der aktuelle Code auf GitHub bleibt maßgeblich; diese Datei ersetzt nicht das Lesen des Codes.
@@ -68,7 +68,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 23. 1.61.0 am Gerät prüfen: Tag bei der Fertig-Zeit, Modellname mit Apostroph, Umbruch vor „Schicht“ ohne Trenner, Akku-Kachel „leer“ bei 1 %.
 
-24. 1.62.0 bis 1.62.3 am Gerät prüfen: eingebaute Gerätefotos auf Startseite und Detailseiten (1.62.3), „Akku · leer“; keine Nachricht nach dem Update auf die Version nach 1.62.1; Luftreiniger (Anzeige der Kachel am 27.12.2026 bestätigt; Räume, Geräte und Gerätesuche mit 1.62.1 vom Nutzer als funktionierend gemeldet; offen: Schalter, Modus, Timer, Raumwechsel auf beiden Handys, Filter-Reset mit Bestätigung, Sprachbefehle, Filter-Push); Akku-Kachel „voll“ bei 100 %.
+24. 1.63.0: Skript `luftreiniger-zeitplan` in ioBroker einrichten und Zeitplan am Gerät prüfen (Beginn, Ende, Überspringen; Nachtschicht ab 04.01.2027). 1.62.0 bis 1.62.3 am Gerät prüfen: eingebaute Gerätefotos auf Startseite und Detailseiten (1.62.3), „Akku · leer“; keine Nachricht nach dem Update auf die Version nach 1.62.1; Luftreiniger (Anzeige der Kachel am 27.12.2026 bestätigt; Räume, Geräte und Gerätesuche mit 1.62.1 vom Nutzer als funktionierend gemeldet; offen: Schalter, Modus, Timer, Raumwechsel auf beiden Handys, Filter-Reset mit Bestätigung, Sprachbefehle, Filter-Push); Akku-Kachel „voll“ bei 100 %.
 
 ### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
 
@@ -129,6 +129,11 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 - Seit 1.62.1 normales Gerät in `devices` (`addAirPurifier`, automatisch beim Verbinden wie Shelly, wenn `philips-air.0.control.power` existiert; Art `device`): Raum (Vorgabe Schlafzimmer), Name, Favorit und Ausblenden über „Gerät bearbeiten“, sichtbar in Räumen, Geräten und Raumansicht. Keine eigene Raumauswahl auf der Seite (Nutzer 27.12.2026). Ausgeblendet verschwindet auch die Startseiten-Kachel.
 - Filter-Reset über `control.resetFilterCleaning`/`resetFilterLife`; Erfolg erst, wenn das Gerät die volle Laufzeit meldet (bis 60 s).
 - Push „Luftreiniger-Filter“ (`homepilot_filter`, Standard an, wenn Wassermelder oder Geräte-Push an sind, damit das Update keinen neuen Dienst startet) bei Restlaufzeit 0, einmal je Fälligkeit und Handy, über den bestehenden Hintergrunddienst.
+
+### Zeitpläne Luftreiniger (seit 1.63.0)
+- HomePilot speichert in `0_userdata.0.HomePilot.airSchedule` (JSON, `AirSchedule.kt`), ausgeführt vom JavaScript-Adapter mit `iobroker/luftreiniger-zeitplan.js` (vom Nutzer einmal einzufügen). Zeitraum von/bis mit Modus oder Aus und „danach“; Wiederholung einmalig oder alle 1–4 Wochen, gezählt ab der Woche des Startdatums. Die Terminregel in Kotlin und Skript muss gleich bleiben (`AirScheduleTest`).
+- Das Skript schaltet nur an Beginn und Ende (Änderungen von Hand bleiben), wartet auf die Bestätigung des Adapters (`ack`), wiederholt bis zu 10-mal, merkt sich den laufenden Zeitraum in `airScheduleMemory` und meldet sich minütlich in `airScheduleStatus`; ohne Meldung seit 5 Minuten warnt HomePilot.
+- Vorlage Nachtschicht (Nutzer 28.12.2026): ab 04.01.2027 alle 3 Wochen, Di–Sa, Schlaf, danach Auto; 08:00–15:00 ist nur ein Vorschlag.
 
 ### Einstellungen (Aufbau seit 1.54.0)
 - Feste Gruppen nach Geltung, kein Umsortieren mehr (Prefs-Schlüssel `settingsSectionOrder` entfernt): **Mein Konto** (`account`: Passwort, Benutzer wechseln) · **App** – nur dieses Handy (`display` Dark Mode/Schriftgröße, `reminders` Push-Nachrichten (nur Schalter), `background` Hintergrund & Zustellung (seit 1.57.0, ersetzt `power` Energiesparen), `voice` Stimme; Nicht-Admins sehen offline zusätzlich Status und „Verbinden“) · **System** – nur Admins, alle Handys (`users` Benutzer & Rechte inkl. Heizungsfreigabe je Person, `devices`, `connection` ioBroker-Adresse/Status/Einrichtungs-QR, `pairing`, `weather`, `fritzbox`, `voiceroom` Standardraum „Licht“, `diagnostics`) · **Über HomePilot** (Update-Kachel, Changelog). Dark-Mode-Schalter zusätzlich oben rechts. Diagnosetexte wirken nur bei Admins.
@@ -222,6 +227,7 @@ Arbeitsweise:
 
 ## 8. Verlauf (kompakt)
 
+- **28.12.2026 – 1.63.0:** Zeitpläne für den Luftreiniger (Nutzer 28.12.2026, siehe Abschnitt 4). Updater unverändert. Skript mit simulierter Uhr getestet, nicht am Gerät bestätigt.
 - **27.12.2026 – 1.62.3:** Alle Gerätefotos fest in `res/drawable-nodpi/photo_*.webp` statt per Internet-Link (Nutzer 27.12.2026: Bilder dürfen nie fehlen; auch künftige Gerätebilder einbauen, nicht verlinken), Coil entfernt, gemeinsame Funktion `ProductPhoto`; Luftreiniger-Foto mittig und kleiner; doppeltes „Akku“ in `SenecMiniGrid` behoben. Updater unverändert. Nicht am Gerät bestätigt.
 - **27.12.2026 – 1.62.2:** Produktfoto auf der Luftreiniger-Kachel; Nachricht „HomePilot wurde aktualisiert“ entfernt (ausdrückliche Nutzerfreigabe 27.12.2026 für genau diese Änderung in `ApkInstaller.onPackageReplaced`; Fehlermeldung im Kanal `homepilot_updates`, Installation und Startversuch unverändert). Nicht am Gerät bestätigt.
 - **27.12.2026 – 1.62.1:** Luftreiniger als normales Gerät statt eigener Raum-Kachel (Nutzer 27.12.2026). Raum umbenennen aktualisiert jetzt auch `deviceRooms` (vorher fielen Geräte nach dem nächsten Verbinden auf den alten Raumnamen zurück). Updater unverändert. Nicht am Gerät bestätigt.

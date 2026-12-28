@@ -2,6 +2,12 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.63.0 – 28.12.2026
+- Neu: Zeitpläne für den Luftreiniger, auf seiner Seite unter „Zeitpläne“. Du legst fest, von wann bis wann er aus ist oder in welchem Modus er läuft und was danach gilt.
+- Wiederholung einmalig, jede Woche oder alle 2, 3 oder 4 Wochen ab einem Datum. Darunter stehen die nächsten Termine. Einzelne Termine lassen sich überspringen.
+- Vorlage „Nachtschicht-Plan“: alle 3 Wochen, Dienstag bis Samstag tagsüber im Schlafmodus, danach Auto. Die Uhrzeiten passt du an.
+- Geschaltet wird vom ioBroker, auch wenn kein Handy zu Hause ist. Dafür muss dort einmal das Skript „luftreiniger-zeitplan“ eingerichtet werden.
+
 ## 1.62.3 – 27.12.2026
 - Die Fotos der Saugroboter, des Mähroboters und des Luftreinigers sind jetzt fest in der App. Sie sind sofort da und fehlen nicht mehr, auch ohne Internet.
 - Das Foto des Luftreinigers sitzt mittig und ist etwas kleiner, passend zu den Robotern.
