@@ -2,6 +2,9 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.64.1 – 28.12.2026
+- Kamera beim H2C und X1C: HomePilot probiert jetzt zwei Verbindungsarten nacheinander. Klappt keine, steht dort in weißer Schrift, woran es lag – davon bitte ein Bildschirmfoto schicken.
+
 ## 1.64.0 – 28.12.2026
 - 3D-Drucker: Tippst du auf einen Drucker, öffnet sich seine eigene Seite. Dort siehst du Auftrag, Fortschritt, Düse, Bett, Kammer und das aktive Filament.
 - Die AMS-Einheiten zeigen jeden Platz mit Farbe, Material und Restmenge, dazu die Luftfeuchte. Der Platz, der gerade druckt, ist grün umrandet.

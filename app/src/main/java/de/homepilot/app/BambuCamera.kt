@@ -4,7 +4,8 @@ import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -108,46 +109,76 @@ internal fun BambuJpegCameraView(access: BambuCameraAccess, modifier: Modifier =
     Box(modifier, contentAlignment = Alignment.Center) {
         val current = frame
         if (current != null) Image(current, contentDescription = "Live-Kamera", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
-        else Text(error ?: "Kamera wird verbunden …", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+        else Text(error ?: "Kamera wird verbunden …", color = androidx.compose.ui.graphics.Color.White, fontSize = 13.sp, modifier = Modifier.padding(12.dp))
     }
 }
 
 /**
  * X1, H2 und P2: RTSP über TLS auf Port 322 (rtsps://bblp:<Code>@<IP>:322/streaming/live/1).
- * Media3 kennt kein „rtsps“; der Player bekommt deshalb eine rtsp-Adresse und eine TLS-Socket-Fabrik.
- * Am Gerät noch nicht bestätigt (die Drucker meldeten am 28.12.2026 rtsp_url = disable).
+ * Der Player bekommt eine TLS-Socket-Fabrik. Zuerst mit „rtsps“ in den RTSP-Anfragen, bei Fehler
+ * mit „rtsp“ (seit 1.64.1; 1.64.0 nur „rtsp“ → am H2C ERROR_CODE_IO_UNSPECIFIED, 28.12.2026).
+ * Die Fehlerursache wird vollständig angezeigt, damit sie sich vom Handy aus bestimmen lässt.
  */
 @Composable
 internal fun BambuRtspCameraView(access: BambuCameraAccess, path: String, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    var error by remember { mutableStateOf<String?>(null) }
-    val player = remember(access, path) {
-        val code = android.net.Uri.encode(access.accessCode)
-        val uri = "rtsp://bblp:$code@${access.host}:322$path"
-        val source = androidx.media3.exoplayer.rtsp.RtspMediaSource.Factory()
-            .setForceUseRtpTcp(true)
-            .setSocketFactory(BambuCameraTls.socketFactory)
-            .setTimeoutMs(10_000)
-            .createMediaSource(androidx.media3.common.MediaItem.fromUri(uri))
-        androidx.media3.exoplayer.ExoPlayer.Builder(context).build().apply {
-            setMediaSource(source)
-            volume = 0f
-            playWhenReady = true
-            addListener(object : androidx.media3.common.Player.Listener {
-                override fun onPlayerError(e: androidx.media3.common.PlaybackException) {
-                    error = "Kamera nicht erreichbar: ${e.errorCodeName}"
-                }
-                override fun onIsPlayingChanged(isPlaying: Boolean) { if (isPlaying) error = null }
-            })
-            prepare()
+    val schemes = listOf("rtsps", "rtsp")
+    var attempt by remember(access, path) { mutableStateOf(0) }
+    val errors = remember(access, path) { androidx.compose.runtime.mutableStateListOf<String>() }
+    var playing by remember(access, path) { mutableStateOf(false) }
+    val scheme = schemes.getOrNull(attempt)
+    val created = remember<Pair<androidx.media3.exoplayer.ExoPlayer?, String?>>(access, path, attempt) {
+        if (scheme == null) return@remember null to null
+        try {
+            val code = android.net.Uri.encode(access.accessCode)
+            val uri = "$scheme://bblp:$code@${access.host}:322$path"
+            val source = androidx.media3.exoplayer.rtsp.RtspMediaSource.Factory()
+                .setForceUseRtpTcp(true)
+                .setSocketFactory(BambuCameraTls.socketFactory)
+                .setTimeoutMs(10_000)
+                .createMediaSource(androidx.media3.common.MediaItem.fromUri(uri))
+            androidx.media3.exoplayer.ExoPlayer.Builder(context).build().apply {
+                setMediaSource(source)
+                volume = 0f
+                playWhenReady = true
+                addListener(object : androidx.media3.common.Player.Listener {
+                    override fun onPlayerError(e: androidx.media3.common.PlaybackException) {
+                        errors.add("$scheme: " + bambuErrorChain(e))
+                        attempt++
+                    }
+                    override fun onIsPlayingChanged(isPlaying: Boolean) { if (isPlaying) playing = true }
+                })
+                prepare()
+            } to null
+        } catch (e: Exception) {
+            null to "$scheme: " + bambuErrorChain(e)
         }
     }
-    DisposableEffect(player) { onDispose { player.release() } }
+    val player = created.first
+    LaunchedEffect(created) { created.second?.let { errors.add(it); attempt++ } }
+    DisposableEffect(player) { onDispose { player?.release() } }
     Box(modifier, contentAlignment = Alignment.Center) {
-        AndroidView(
-            factory = { ctx -> androidx.media3.ui.PlayerView(ctx).apply { useController = false; this.player = player } },
+        if (player != null) AndroidView(
+            factory = { ctx -> androidx.media3.ui.PlayerView(ctx).apply { useController = false } },
+            update = { view -> view.player = player },
             modifier = Modifier.fillMaxSize()
         )
-        error?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp) }
+        if (!playing) Text(
+            if (player == null) "Kamera nicht erreichbar.\n" + errors.joinToString("\n") else "Kamera wird verbunden …",
+            color = androidx.compose.ui.graphics.Color.White, fontSize = 12.sp,
+            modifier = Modifier.padding(12.dp)
+        )
     }
+}
+
+/** Fehler mit allen Ursachen („IOException: … ← SSLHandshakeException: …“), höchstens fünf Stufen. */
+private fun bambuErrorChain(e: Throwable): String {
+    val parts = mutableListOf<String>()
+    var current: Throwable? = e
+    while (current != null && parts.size < 5) {
+        val name = if (current is androidx.media3.common.PlaybackException) current.errorCodeName else current.javaClass.simpleName
+        parts += listOfNotNull(name, current.message?.takeIf { it.isNotBlank() && current !is androidx.media3.common.PlaybackException }).joinToString(": ")
+        current = current.cause?.takeIf { it !== current }
+    }
+    return parts.joinToString(" ← ")
 }
