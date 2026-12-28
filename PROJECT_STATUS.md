@@ -72,7 +72,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 ### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
 
-- Derzeit leer.
+- Luftreiniger-Seite, Karte „Zeitpläne“: Untertitel „Gelten für alle Handys“ entfernen (Nutzer 28.12.2026, Screenshot).
 
 ## 4. Funktionsumfang
 
