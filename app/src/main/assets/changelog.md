@@ -2,6 +2,9 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.64.2 – 28.12.2026
+- Kamera beim H2C und X1C: Der Drucker schickt eine Zeile, über die der Videoplayer stolperte („Malformed SDP line“). HomePilot korrigiert sie jetzt vorher, damit das Bild kommen kann.
+
 ## 1.64.1 – 28.12.2026
 - Kamera beim H2C und X1C: HomePilot probiert jetzt zwei Verbindungsarten nacheinander. Klappt keine, steht dort in weißer Schrift, woran es lag – davon bitte ein Bildschirmfoto schicken.
 

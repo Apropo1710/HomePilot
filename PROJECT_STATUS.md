@@ -233,6 +233,7 @@ Arbeitsweise:
 
 ## 8. Verlauf (kompakt)
 
+- **28.12.2026 – 1.64.2:** H2C mit 1.64.1: TLS und RTSP-Anmeldung über `rtsps://` funktionieren, Media3 lehnt aber die SDP ab („Malformed SDP line: i=Mon Dec 28 18:38:09 2026“). Hypothese: Der Drucker hängt an die Uhrzeit ein eigenes `\n` vor `\r\n`. `BambuSdpFixInputStream` ersetzt in den ersten 16 KB jedes `\n` nach einer Ziffer und vor `\r` durch ein Leerzeichen (gleiche Länge, `Content-Length` stimmt weiter); Socket-Fabrik `BambuRtspSocketFactory`. Unit-Test `BambuSdpFixTest`. Updater unverändert. Nicht am Gerät bestätigt.
 - **28.12.2026 – 1.64.1:** Kamera A1 Mini mit 1.64.0 am Gerät bestätigt (Nutzer 28.12.2026). H2C: Media3 meldete `ERROR_CODE_IO_UNSPECIFIED` (Adresse `rtsp://…:322`). Jetzt zuerst `rtsps://` in den RTSP-Anfragen, dann `rtsp://`, jeweils mit TLS-Socket-Fabrik; Fehler mit Ursachenkette weiß auf schwarz (vorher grau, kaum lesbar). Updater unverändert. Nur Kompilierprüfung.
 - **28.12.2026 – 1.64.0:** Drucker-Detailseite mit AMS, Steuerung, Live-Kamera und Druckerbild im ioBroker (Nutzer 28.12.2026, siehe Abschnitt 4). Neue Abhängigkeit Media3 1.5.1 (ExoPlayer, RTSP, UI). `IoBrokerClient`: `writeFile`, `deleteFile`, `sendTo`, `setValue`. Updater unverändert. Kompiliert und Unit-Tests grün (Branch-Prüfung), nicht am Gerät bestätigt.
 - **28.12.2026 – 1.63.0:** Zeitpläne für den Luftreiniger (Nutzer 28.12.2026, siehe Abschnitt 4). Updater unverändert. Skript mit simulierter Uhr getestet, nicht am Gerät bestätigt.

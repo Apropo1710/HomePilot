@@ -55,6 +55,95 @@ internal object BambuCameraTls {
 }
 
 /**
+ * Die Bambu-Drucker (H2C, 28.12.2026) schreiben in die SDP-Zeile „i=“ eine Uhrzeit mit eigenem
+ * Zeilenende („…2026\n\r\n“). Media3 lehnt die Zeile dann als „Malformed SDP line“ ab. Der Filter
+ * ersetzt in den ersten Kilobytes der Verbindung (RTSP-Antworten, noch vor den Videodaten) jedes
+ * „\n“ nach einer Ziffer und vor „\r“ durch ein Leerzeichen; die Länge der Antwort bleibt gleich.
+ */
+internal class BambuSdpFixInputStream(input: java.io.InputStream) : java.io.InputStream() {
+    private val source = java.io.PushbackInputStream(input, 1)
+    private var count = 0
+    private var previous = -1
+
+    override fun read(): Int {
+        val value = source.read()
+        if (value < 0) return value
+        count++
+        var result = value
+        if (count <= LIMIT && value == '\n'.code && previous in '0'.code..'9'.code) {
+            val next = source.read()
+            if (next >= 0) source.unread(next)
+            if (next == '\r'.code) result = ' '.code
+        }
+        previous = value
+        return result
+    }
+
+    override fun read(b: ByteArray, off: Int, len: Int): Int {
+        if (len == 0) return 0
+        if (count >= LIMIT) return source.read(b, off, len).also { if (it > 0) count += it }
+        val first = read()
+        if (first < 0) return -1
+        b[off] = first.toByte()
+        var n = 1
+        while (n < len && count < LIMIT && source.available() > 0) {
+            val c = read()
+            if (c < 0) break
+            b[off + n] = c.toByte()
+            n++
+        }
+        return n
+    }
+
+    override fun available(): Int = source.available()
+    override fun close() = source.close()
+
+    private companion object { const val LIMIT = 16_384 }
+}
+
+/** Socket, der nur den Eingangsstrom durch [BambuSdpFixInputStream] leitet; sonst unverändert. */
+private class BambuRtspSocket(private val inner: java.net.Socket) : java.net.Socket() {
+    private val input by lazy { BambuSdpFixInputStream(inner.getInputStream()) }
+    override fun getInputStream(): java.io.InputStream = input
+    override fun getOutputStream(): java.io.OutputStream = inner.getOutputStream()
+    override fun close() = inner.close()
+    override fun isClosed(): Boolean = inner.isClosed
+    override fun isConnected(): Boolean = inner.isConnected
+    override fun isInputShutdown(): Boolean = inner.isInputShutdown
+    override fun isOutputShutdown(): Boolean = inner.isOutputShutdown
+    override fun shutdownInput() = inner.shutdownInput()
+    override fun shutdownOutput() = inner.shutdownOutput()
+    override fun getInetAddress(): java.net.InetAddress? = inner.inetAddress
+    override fun getLocalAddress(): java.net.InetAddress? = inner.localAddress
+    override fun getPort(): Int = inner.port
+    override fun getLocalPort(): Int = inner.localPort
+    override fun getRemoteSocketAddress(): java.net.SocketAddress? = inner.remoteSocketAddress
+    override fun getLocalSocketAddress(): java.net.SocketAddress? = inner.localSocketAddress
+    override fun setSoTimeout(timeout: Int) { inner.soTimeout = timeout }
+    override fun getSoTimeout(): Int = inner.soTimeout
+    override fun setTcpNoDelay(on: Boolean) { inner.tcpNoDelay = on }
+    override fun getTcpNoDelay(): Boolean = inner.tcpNoDelay
+    override fun setKeepAlive(on: Boolean) { inner.keepAlive = on }
+    override fun getKeepAlive(): Boolean = inner.keepAlive
+    override fun setReceiveBufferSize(size: Int) { inner.receiveBufferSize = size }
+    override fun getReceiveBufferSize(): Int = inner.receiveBufferSize
+    override fun setSendBufferSize(size: Int) { inner.sendBufferSize = size }
+    override fun getSendBufferSize(): Int = inner.sendBufferSize
+}
+
+/** Socket-Fabrik für den RTSP-Player: TLS ohne Zertifikatsprüfung plus SDP-Korrektur. */
+internal object BambuRtspSocketFactory : javax.net.SocketFactory() {
+    private fun wrap(socket: java.net.Socket) = BambuRtspSocket(socket)
+    override fun createSocket(): java.net.Socket = throw java.net.SocketException("Unverbundener Socket wird nicht unterstützt")
+    override fun createSocket(host: String?, port: Int): java.net.Socket = wrap(BambuCameraTls.socketFactory.createSocket(host, port))
+    override fun createSocket(host: String?, port: Int, localHost: java.net.InetAddress?, localPort: Int): java.net.Socket =
+        wrap(BambuCameraTls.socketFactory.createSocket(host, port, localHost, localPort))
+    override fun createSocket(host: java.net.InetAddress?, port: Int): java.net.Socket = wrap(BambuCameraTls.socketFactory.createSocket(host, port))
+    override fun createSocket(address: java.net.InetAddress?, port: Int, localAddress: java.net.InetAddress?, localPort: Int): java.net.Socket =
+        wrap(BambuCameraTls.socketFactory.createSocket(address, port, localAddress, localPort))
+}
+
+/**
  * A1 und P1: Einzelbilder (JPEG) über TLS auf Port 6000. Anmeldung mit 80 Byte
  * (0x40, 0x3000, 0, 0, Benutzer „bblp“ und Access Code auf je 32 Byte), danach je Bild
  * 16 Byte Kopf (Länge in den ersten 4 Byte, Little Endian) und das JPEG.
@@ -134,7 +223,7 @@ internal fun BambuRtspCameraView(access: BambuCameraAccess, path: String, modifi
             val uri = "$scheme://bblp:$code@${access.host}:322$path"
             val source = androidx.media3.exoplayer.rtsp.RtspMediaSource.Factory()
                 .setForceUseRtpTcp(true)
-                .setSocketFactory(BambuCameraTls.socketFactory)
+                .setSocketFactory(BambuRtspSocketFactory)
                 .setTimeoutMs(10_000)
                 .createMediaSource(androidx.media3.common.MediaItem.fromUri(uri))
             androidx.media3.exoplayer.ExoPlayer.Builder(context).build().apply {
