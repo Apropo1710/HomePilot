@@ -68,7 +68,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 23. 1.61.0 am Gerät prüfen: Tag bei der Fertig-Zeit, Modellname mit Apostroph, Umbruch vor „Schicht“ ohne Trenner, Akku-Kachel „leer“ bei 1 %.
 
-24. 1.63.0: Skript `luftreiniger-zeitplan` in ioBroker einrichten und Zeitplan am Gerät prüfen (Beginn, Ende, Überspringen; Nachtschicht ab 04.01.2027). 1.62.0 bis 1.62.3 am Gerät prüfen: eingebaute Gerätefotos auf Startseite und Detailseiten (1.62.3), „Akku · leer“; keine Nachricht nach dem Update auf die Version nach 1.62.1; Luftreiniger (Anzeige der Kachel am 27.12.2026 bestätigt; Räume, Geräte und Gerätesuche mit 1.62.1 vom Nutzer als funktionierend gemeldet; offen: Schalter, Modus, Timer, Raumwechsel auf beiden Handys, Filter-Reset mit Bestätigung, Sprachbefehle, Filter-Push); Akku-Kachel „voll“ bei 100 %.
+24. 1.63.0: Skript `luftreiniger-zeitplan` ist in ioBroker eingerichtet, Zeitplan funktioniert laut Nutzer dem ersten Eindruck nach (28.12.2026); offen: Überspringen und der erste Nachtschicht-Termin am 05.01.2027. 1.62.0 bis 1.62.3 am Gerät prüfen: eingebaute Gerätefotos auf Startseite und Detailseiten (1.62.3), „Akku · leer“; keine Nachricht nach dem Update auf die Version nach 1.62.1; Luftreiniger (Anzeige der Kachel am 27.12.2026 bestätigt; Räume, Geräte und Gerätesuche mit 1.62.1 vom Nutzer als funktionierend gemeldet; offen: Schalter, Modus, Timer, Raumwechsel auf beiden Handys, Filter-Reset mit Bestätigung, Sprachbefehle, Filter-Push); Akku-Kachel „voll“ bei 100 %.
 
 ### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
 
