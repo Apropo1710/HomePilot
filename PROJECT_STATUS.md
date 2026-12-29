@@ -1,14 +1,14 @@
 <!-- AUTO-PRODUCTION-STATUS:START -->
 ## Automatisch gepflegter Produktionsstatus
 
-- Quellcommit des APK-Builds: 79c03ca1c091116b4508a064863e49914cf247dc
-- App-Version / versionCode: **1.65.0 / 261**
-- Build-Zeit: 2026-12-29 06:04:00 UTC
+- Quellcommit des APK-Builds: 21f526a33b24b120252d1c573514f8b30b2869d3
+- App-Version / versionCode: **1.66.0 / 262**
+- Build-Zeit: 2026-12-29 07:45:47 UTC
 - APK-Dateiname: **HomePilot.apk**
 - APK-Signaturprüfung: erfolgreich (apksigner verify --print-certs)
 - Build-Artefakt: kein Actions-Artefakt; APK wird im GitHub-Release latest veröffentlicht
-- APK-SHA-256: ecc7925b5168e5059b26a88ae9aa82ac5c398c82137ac11390b9820e08e0cf94
-- GitHub-Release: **erfolgreich veröffentlicht**; Asset HomePilot.apk wurde aktualisiert.
+- APK-SHA-256: edb10a2e942a716503af930b5fe6fbc835b8fadb987b315a570b6306ee3043ab
+- GitHub-Release: Veröffentlichung wird in diesem Workflow nach dem Statuscommit abgeschlossen.
 - Smartphone-Test: **nicht durch CI geprüft**; nur separat bestätigte Nutzerberichte gelten als Gerätetest.
 - ChatGPT-Bibliotheksakte: separate Langzeit-/Historienakte; wird durch diesen Workflow nicht verändert.
 
