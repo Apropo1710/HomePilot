@@ -2,6 +2,9 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.66.1 – 29.12.2026
+- 3D-Drucker: Keine kryptischen Fehlercodes mehr. Fehler erscheinen nur noch mit verständlichem Text und nur, solange der Drucker eingeschaltet ist.
+
 ## 1.66.0 – 29.12.2026
 - Filament-Infos: Bei Bambu-Filament stehen jetzt die Original-Farbnamen wie in der Bambu-App, zum Beispiel „Mistelzweig-Grün“, dazu die genaue Sorte (Basic, Matte, Silk …). Die Farbliste holt HomePilot direkt von Bambu Lab und frischt sie einmal pro Woche auf.
 

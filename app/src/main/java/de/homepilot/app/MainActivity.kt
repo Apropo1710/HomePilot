@@ -6104,12 +6104,8 @@ private fun parseBambuHmsErrors(raw: String?): List<String> = runCatching {
     (0 until array.length()).mapNotNull { index ->
         val entry = array.optJSONObject(index) ?: return@mapNotNull null
         val description = entry.optString("description").trim()
-        val code = entry.optString("code").trim()
-        when {
-            description.isNotBlank() && !description.startsWith("No description") -> description
-            code.isNotBlank() -> "Fehlercode $code"
-            else -> null
-        }
+        // Seit 1.66.1 nur noch verständliche Beschreibungen; reine Codes ohne Text zeigt HomePilot nicht an (Nutzer 29.12.2026).
+        description.takeIf { it.isNotBlank() && !description.startsWith("No description") }
     }
 }.getOrDefault(emptyList())
 
@@ -6381,7 +6377,7 @@ private fun BambuScreen(serverUrl: String, connected: Boolean, client: IoBrokerC
                     )
                     if (temps.isNotEmpty()) Text(temps.joinToString(" · "), color = muted, fontSize = 12.sp, maxLines = 1)
                 }
-                if (bambuHasFault(printer) || printer.gcodeState == "FAILED") printer.hmsErrors.forEach { Text("⚠ $it", color = Color(0xFFD62828), fontSize = 12.sp) }
+                if (printer.online != false && (bambuHasFault(printer) || printer.gcodeState == "FAILED")) printer.hmsErrors.forEach { Text("⚠ $it", color = Color(0xFFD62828), fontSize = 12.sp) }
             }
         }
         if (connected && sortedPrinters.isNotEmpty()) {
