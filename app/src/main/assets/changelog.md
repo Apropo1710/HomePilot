@@ -2,6 +2,10 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.66.3 – 29.12.2026
+- H2C: Die Düse zeigt jetzt die Temperatur der Düse, die gerade druckt, darunter klein die zweite Düse. Das aktive Filament wird richtig erkannt.
+- Zielwerte bei Düse und Bett werden nicht mehr abgeschnitten.
+
 ## 1.66.2 – 29.12.2026
 - Druckerseite: Beim H2C wird jetzt angezeigt, welches Filament gerade druckt, mit Platznummer. Antippen öffnet die Filament-Infos.
 - Düse und Bett: Der Zielwert steht in einer eigenen Zeile und wird nicht mehr abgeschnitten.

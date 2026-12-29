@@ -6479,22 +6479,39 @@ private fun bambuTrayColor(raw: String?): Color? {
     return Color((0xFF000000 or rgb).toInt())
 }
 
+/** Druckkopf der H2-Drucker aus device.extruder.info.<n> (seit 1.66.3). */
+private data class BambuExtruder(val index: Int, val slot: Int?, val temp: Int?, val target: Int?)
+
 /**
- * Gerade benutzter Platz im Schema von ams.tray_now (AMS n, Platz m → n·4+m; AMS HT → seine ID; 254 = extern).
- * H2-Drucker melden ihn nicht in tray_now, sondern je Druckkopf in device.extruder.info.<n>.snow
- * (obere 8 Bit AMS-ID, untere 8 Bit Platz; 0xFFFF = keiner). Der aktive Kopf steht in den Bits 4–7
- * von device.extruder.state (seit 1.66.2, Kodierung nach ha-bambulab).
+ * H2-Drucker melden je Druckkopf in device.extruder.info.<n>: snow = benutzter Platz (obere 8 Bit AMS-ID,
+ * untere 8 Bit Platz; 0xFFFF = keiner), temp = Temperatur (untere 16 Bit Ist, obere 16 Bit Ziel). Der aktive
+ * Kopf steht in den Bits 4–7 von device.extruder.state. Am H2C am 29.12.2026 bestätigt: state 2, Kopf 0
+ * snow 258 (AMS 1, Platz 2), temp 16711929 (249 °C, Ziel 255 °C); Kopf 1 snow 32768 (AMS HT 128).
+ * Liefert (aktiver Kopf, alle Köpfe) oder null bei Druckern ohne diese Angaben.
  */
-private fun bambuActiveSlot(client: IoBrokerClient, printerId: String): Int? {
-    client.cachedText("$printerId.ams.tray_now")?.toIntOrNull()?.takeIf { it in 0..254 }?.let { return it }
+private fun bambuExtruders(client: IoBrokerClient, printerId: String): Pair<BambuExtruder, List<BambuExtruder>>? {
     val ids = client.cachedIds("$printerId.device.")
-    val snowRegex = Regex(""".*\.extruder\.info\.(\d+)\.snow$""")
-    val slots = ids.mapNotNull { id -> snowRegex.find(id)?.groupValues?.get(1)?.toIntOrNull()?.let { it to id } }.toMap()
-    if (slots.isEmpty()) return null
+    val regex = Regex(""".*\.extruder\.info\.(\d+)\.(snow|temp)$""")
+    val byIndex = HashMap<Int, MutableMap<String, Int>>()
+    ids.forEach { id ->
+        val m = regex.find(id) ?: return@forEach
+        val value = client.cachedNumber(id)?.toLong() ?: return@forEach
+        byIndex.getOrPut(m.groupValues[1].toInt()) { HashMap() }[m.groupValues[2]] = value.toInt()
+    }
+    if (byIndex.isEmpty()) return null
+    val heads = byIndex.toSortedMap().map { (index, v) ->
+        val snow = v["snow"]?.takeIf { it in 0 until 0xFFFF }
+        val temp = v["temp"]
+        BambuExtruder(index, snow, temp?.and(0xFFFF), temp?.let { (it ushr 16) and 0xFFFF })
+    }
     val state = ids.firstOrNull { it.endsWith(".extruder.state") }?.let { client.cachedNumber(it)?.toInt() }
-    val activeHead = state?.let { (it shr 4) and 0xF }?.takeIf { it in slots } ?: slots.keys.minOrNull()
-    val snow = activeHead?.let { slots[it] }?.let { client.cachedNumber(it)?.toInt() } ?: return null
-    if (snow < 0 || snow == 0xFFFF) return null
+    val active = heads.firstOrNull { it.index == state?.let { s -> (s shr 4) and 0xF } } ?: heads.first()
+    return active to heads
+}
+
+/** snow eines Kopfs in das Schema von ams.tray_now (AMS n, Platz m → n·4+m; AMS HT → ID; extern → 254). */
+private fun bambuSlotFromSnow(snow: Int?): Int? {
+    snow ?: return null
     val amsId = snow shr 8
     val tray = snow and 0xFF
     return when {
@@ -6503,6 +6520,11 @@ private fun bambuActiveSlot(client: IoBrokerClient, printerId: String): Int? {
         else -> amsId * 4 + tray
     }
 }
+
+/** Gerade benutzter Platz: bei H2-Druckern vom aktiven Kopf, sonst ams.tray_now (254 = extern). */
+private fun bambuActiveSlot(client: IoBrokerClient, printerId: String): Int? =
+    bambuExtruders(client, printerId)?.let { bambuSlotFromSnow(it.first.slot) }
+        ?: client.cachedText("$printerId.ams.tray_now")?.toIntOrNull()?.takeIf { it in 0..254 }
 
 /** AMS-Einheiten aus <Drucker>.ams.units.<n>.tray.<m>.* (vom Adapter); tray_now 254 = externe Spule. */
 private fun parseBambuAms(client: IoBrokerClient, printerId: String): List<BambuAmsUnit> {
@@ -6552,7 +6574,7 @@ private fun BambuInfoChip(label: String, value: String, icon: ImageVector, text:
         Column {
             Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, maxLines = 1)
             Text(value, color = text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            sub?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            sub?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
         }
     }
 }
@@ -6651,8 +6673,11 @@ private fun BambuDetailScreen(
     @Suppress("UNUSED_EXPRESSION") tick
     fun num(path: String) = client.cachedNumber("$id.$path")
     val online = printer.online != false
-    val nozzle = num("temperature.nozzle_temper") ?: printer.nozzle
-    val nozzleTarget = num("control.nozzle_target_temper") ?: num("temperature.nozzle_target_temper")
+    // H2: Temperatur des aktiven Kopfs; die andere Düse als Zusatzzeile (z. B. beim Düsenwechsel).
+    val extruders = bambuExtruders(client, id)
+    val otherHead = extruders?.second?.firstOrNull { it.index != extruders.first.index }
+    val nozzle = extruders?.first?.temp?.toDouble() ?: num("temperature.nozzle_temper") ?: printer.nozzle
+    val nozzleTarget = extruders?.first?.target?.toDouble() ?: num("control.nozzle_target_temper") ?: num("temperature.nozzle_target_temper")
     val bed = num("temperature.bed_temper") ?: printer.bed
     val bedTarget = num("control.bed_target_temper") ?: num("temperature.bed_target_temper")
     val chamber = (num("temperature.chamber_temper") ?: printer.chamber)?.takeIf { it > 0 }
@@ -6667,7 +6692,8 @@ private fun BambuDetailScreen(
     val activeTray = ams.flatMap { it.trays }.firstOrNull { it.active }
     val active = bambuActive(printer.gcodeState)
     fun temp(value: Double?) = value?.let { "${it.toInt()} °C" } ?: "–"
-    fun target(value: Double?) = value?.takeIf { it > 0 }?.let { "Ziel ${it.toInt()} °C" }
+    fun target(value: Double?) = value?.takeIf { it > 0 }?.let { "Ziel ${it.toInt()}°" }
+    val nozzleSub = listOfNotNull(target(nozzleTarget), otherHead?.temp?.let { "2. Düse $it°" }).joinToString("\n").ifBlank { null }
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -6706,7 +6732,7 @@ private fun BambuDetailScreen(
         CardBlock(panel, text, "Drucker", if (online) "Temperaturen antippen zum Ändern" else "Offline – zuletzt bekannte Werte", Icons.Default.Thermostat) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BambuInfoChip("Düse", temp(nozzle), Icons.Default.Whatshot, text, Modifier.fillMaxWidth(), sub = target(nozzleTarget), onClick = if (online) ({ editTarget = "nozzle_target_temper" to "Düse"; editValue = nozzleTarget?.toInt()?.toString() ?: "" }) else null)
+                    BambuInfoChip("Düse", temp(nozzle), Icons.Default.Whatshot, text, Modifier.fillMaxWidth(), sub = nozzleSub, onClick = if (online) ({ editTarget = "nozzle_target_temper" to "Düse"; editValue = nozzleTarget?.toInt()?.toString() ?: "" }) else null)
                     BambuInfoChip("Kammer", chamber?.let { "${it.toInt()} °C" } ?: "–", Icons.Default.Thermostat, text, Modifier.fillMaxWidth())
                 }
                 BambuPrinterPicture(picture, pictureLoading, Modifier.size(120.dp).clickable { showPictureMenu = true })
