@@ -42,6 +42,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.border
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -6619,8 +6620,28 @@ private fun BambuCameraFullscreen(onClose: () -> Unit, content: @Composable () -
             controller?.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
             onDispose { }
         }
-        Box(Modifier.fillMaxSize().background(Color.Black)) {
-            content()
+        // Seit 1.67.2: Zoom mit zwei Fingern (1–4-fach), Verschieben mit einem Finger, Doppeltippen setzt zurück.
+        // Eine durchsichtige Fläche über dem Bild nimmt die Gesten an, damit die Videoansicht sie nicht verschluckt.
+        var zoom by remember { mutableStateOf(1f) }
+        var offset by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+        var area by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+        fun clamp(o: androidx.compose.ui.geometry.Offset, z: Float): androidx.compose.ui.geometry.Offset {
+            val maxX = area.width * (z - 1f) / 2f; val maxY = area.height * (z - 1f) / 2f
+            return androidx.compose.ui.geometry.Offset(o.x.coerceIn(-maxX, maxX), o.y.coerceIn(-maxY, maxY))
+        }
+        Box(Modifier.fillMaxSize().background(Color.Black).then(Modifier.onSizeChanged { area = it })) {
+            Box(Modifier.fillMaxSize().graphicsLayer { scaleX = zoom; scaleY = zoom; translationX = offset.x; translationY = offset.y }) { content() }
+            Box(Modifier.fillMaxSize()
+                .pointerInput(Unit) {
+                    detectTapGestures(onDoubleTap = { zoom = 1f; offset = androidx.compose.ui.geometry.Offset.Zero })
+                }
+                .pointerInput(Unit) {
+                    detectTransformGestures { _, pan, gestureZoom, _ ->
+                        val z = (zoom * gestureZoom).coerceIn(1f, 4f)
+                        offset = clamp(offset + pan, z)
+                        zoom = z
+                    }
+                })
             BambuFullscreenButton(Icons.Default.FullscreenExit, "Vollbild beenden", Modifier.align(Alignment.BottomEnd), onClose)
         }
     }

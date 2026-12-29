@@ -2,6 +2,9 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.67.2 – 29.12.2026
+- Drucker-Livebild im Vollbild: Mit zwei Fingern zoomen, mit einem Finger verschieben, doppelt tippen setzt zurück.
+
 ## 1.67.1 – 29.12.2026
 - Drucker: Das Livebild lässt sich über das Symbol unten rechts im Vollbild ansehen. Der Bildschirm dreht sich dabei quer, mit Zurück oder dem Symbol geht es wieder raus.
 
