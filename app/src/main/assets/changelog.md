@@ -2,6 +2,9 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.66.0 – 29.12.2026
+- Filament-Infos: Bei Bambu-Filament stehen jetzt die Original-Farbnamen wie in der Bambu-App, zum Beispiel „Mistelzweig-Grün“, dazu die genaue Sorte (Basic, Matte, Silk …). Die Farbliste holt HomePilot direkt von Bambu Lab und frischt sie einmal pro Woche auf.
+
 ## 1.65.0 – 29.12.2026
 - 3D-Drucker: Tippst du auf einer Druckerseite unten noch mal auf „3D-Drucker“, kommst du zurück zur Übersicht aller Drucker.
 - Tippst du ein Filament im AMS an, öffnen sich seine Infos: Farbe, Sorte, Düsen- und Betttemperatur, Restmenge, Gewicht und Trocknung, soweit der Drucker sie meldet.

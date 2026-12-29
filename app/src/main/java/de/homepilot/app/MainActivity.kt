@@ -6435,10 +6435,12 @@ private data class BambuTray(
     val label: String, val color: Color?, val type: String?, val remain: Int?, val active: Boolean,
     /** Filamentdaten für die Infoansicht (seit 1.65.0): Anzeigename → Wert. */
     val details: List<Pair<String, String>> = emptyList(),
-    val brand: String? = null, val colorHex: String? = null
+    val brand: String? = null, val colorHex: String? = null,
+    /** Bambu-Filament-ID (tray_info_idx, z. B. GFA00) für den Original-Farbnamen. */
+    val filamentId: String? = null
 )
 
-/** Ungefährer deutscher Farbname zum Spulen-Farbwert (die Bambu-App nutzt eigene Namen, die der Adapter nicht liefert). */
+/** Deutscher Farbname zum Spulen-Farbwert für Filamente ohne Eintrag in der Bambu-Farbliste (nächstliegende Grundfarbe). */
 private fun bambuColorName(color: Color?): String? {
     color ?: return null
     val names = listOf(
@@ -6500,7 +6502,8 @@ private fun parseBambuAms(client: IoBrokerClient, printerId: String): List<Bambu
             BambuTray(slotNumber.toString(), if (type != null) bambuTrayColor(client.cachedText(t + "tray_color")) else null, type,
                 client.cachedNumber(t + "remain")?.toInt()?.takeIf { it in 0..100 }, trayNow != null && trayNow == global,
                 if (type != null) bambuTrayDetails(client, t) else emptyList(),
-                client.cachedText(t + "tray_sub_brands")?.takeIf { it.isNotBlank() }, client.cachedText(t + "tray_color"))
+                client.cachedText(t + "tray_sub_brands")?.takeIf { it.isNotBlank() }, client.cachedText(t + "tray_color"),
+                client.cachedText(t + "tray_info_idx"))
         }
         val humidity = client.cachedText(unitPrefix + "humidity_raw")?.let { "$it %" } ?: client.cachedText(unitPrefix + "humidity")?.let { "Stufe $it" }
         BambuAmsUnit(if (trays.size == 1) "AMS HT" else "AMS ${unitIndex + 1}", humidity, trays)
@@ -6509,7 +6512,7 @@ private fun parseBambuAms(client: IoBrokerClient, printerId: String): List<Bambu
     val external = if (externalType == null) emptyList() else listOf(BambuAmsUnit("Externe Spule", null, listOf(
         BambuTray("E", bambuTrayColor(client.cachedText("$printerId.ams.vt_tray.tray_color")), externalType, null, trayNow == 254,
             bambuTrayDetails(client, "$printerId.ams.vt_tray."), client.cachedText("$printerId.ams.vt_tray.tray_sub_brands")?.takeIf { it.isNotBlank() },
-            client.cachedText("$printerId.ams.vt_tray.tray_color"))
+            client.cachedText("$printerId.ams.vt_tray.tray_color"), client.cachedText("$printerId.ams.vt_tray.tray_info_idx"))
     )))
     return units.filter { it.trays.isNotEmpty() } + external
 }
@@ -6586,6 +6589,8 @@ private fun BambuDetailScreen(
     var editValue by remember { mutableStateOf("") }
     var cameraOn by remember { mutableStateOf(true) }
     var infoTray by remember { mutableStateOf<BambuTray?>(null) }
+    var filamentColors by remember { mutableStateOf<Map<String, BambuFilamentColor>?>(null) }
+    LaunchedEffect(Unit) { filamentColors = BambuFilamentColors.load(context) }
 
     fun loadPicture() {
         client.readFile(BAMBU_PICTURE_META, bambuPicturePath(id)) { bytes ->
@@ -6778,6 +6783,7 @@ private fun BambuDetailScreen(
         }
     )
     infoTray?.let { tray ->
+        val official = BambuFilamentColors.lookup(filamentColors, tray.filamentId, tray.colorHex)
         HomePilotDialog(
             onDismissRequest = { infoTray = null },
             title = { Text("Filament – Platz ${tray.label}") },
@@ -6788,8 +6794,8 @@ private fun BambuDetailScreen(
                             .border(2.dp, Color.Black.copy(alpha = 0.2f), androidx.compose.foundation.shape.CircleShape))
                         Spacer(Modifier.width(12.dp))
                         Column {
-                            Text(bambuColorName(tray.color) ?: "Unbekannte Farbe", fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                            Text(tray.brand ?: tray.type ?: "", fontSize = 14.sp)
+                            Text(official?.name ?: bambuColorName(tray.color) ?: "Unbekannte Farbe", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                            Text(official?.type?.takeIf { it.isNotBlank() }?.let { "Bambu Lab $it" } ?: tray.brand ?: tray.type ?: "", fontSize = 14.sp)
                             tray.colorHex?.takeIf { it.length >= 6 }?.let { Text("#" + it.take(6).uppercase(), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         }
                     }
@@ -6800,7 +6806,6 @@ private fun BambuDetailScreen(
                             Text(value, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
-                    Text("Farbname ungefähr, aus dem Farbwert abgeleitet.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             },
             confirmButton = { TextButton(onClick = { infoTray = null }) { Text("Schließen") } }
