@@ -2,6 +2,9 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.67.3 – 29.12.2026
+- Drucker: Unter dem Fortschritt steht jetzt wie in der Bambu-App, was der Drucker gerade macht, zum Beispiel „Kalibrierung des Düsenversatzes“ oder „Düse wird aufgeheizt“.
+
 ## 1.67.2 – 29.12.2026
 - Drucker-Livebild im Vollbild: Mit zwei Fingern zoomen, mit einem Finger verschieben, doppelt tippen setzt zurück.
 

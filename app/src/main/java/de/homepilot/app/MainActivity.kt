@@ -6567,6 +6567,100 @@ private fun parseBambuAms(client: IoBrokerClient, printerId: String): List<Bambu
     return units.filter { it.trays.isNotEmpty() } + external
 }
 
+/** Druckphase (stg_cur) auf Deutsch (seit 1.67.3). Der Adapter liefert englischen Text, ältere Fassungen ab Phase 22 nur die Nummer. Phasenliste nach ha-bambulab. */
+private val BAMBU_STAGES: Map<Int, Pair<String, String>> = mapOf(
+    0 to ("Printing" to "Druckt"),
+    1 to ("Auto bed leveling" to "Automatische Bettnivellierung"),
+    2 to ("Heatbed preheating" to "Heizbett wird vorgeheizt"),
+    3 to ("Sweeping XY mech mode" to "XY-Mechanik wird geprüft"),
+    4 to ("Changing filament" to "Filament wird gewechselt"),
+    5 to ("M400 pause" to "Pause (M400)"),
+    6 to ("Paused due to filament runout" to "Pausiert: Filament leer"),
+    7 to ("Heating hotend" to "Düse wird aufgeheizt"),
+    8 to ("Calibrating extrusion" to "Extrusion wird kalibriert"),
+    9 to ("Scanning bed surface" to "Bettoberfläche wird abgetastet"),
+    10 to ("Inspecting first layer" to "Erste Schicht wird geprüft"),
+    11 to ("Identifying build plate type" to "Druckplatte wird erkannt"),
+    12 to ("Calibrating Micro Lidar" to "Micro-Lidar wird kalibriert"),
+    13 to ("Homing toolhead" to "Druckkopf fährt in Grundstellung"),
+    14 to ("Cleaning nozzle tip" to "Düsenspitze wird gereinigt"),
+    15 to ("Checking extruder temperature" to "Extrudertemperatur wird geprüft"),
+    16 to ("Printing was paused by the user" to "Vom Benutzer pausiert"),
+    17 to ("Pause of front cover falling" to "Pausiert: Frontabdeckung gefallen"),
+    18 to ("Calibrating the micro lidar" to "Micro-Lidar wird kalibriert"),
+    19 to ("Calibrating extrusion flow" to "Fluss wird kalibriert"),
+    20 to ("Paused due to nozzle temperature malfunction" to "Pausiert: Störung Düsentemperatur"),
+    21 to ("Paused due to heat bed temperature malfunction" to "Pausiert: Störung Betttemperatur"),
+    22 to ("Unloading filament" to "Filament wird entladen"),
+    23 to ("Paused due to skipped step" to "Pausiert: Schrittverlust"),
+    24 to ("Loading filament" to "Filament wird geladen"),
+    25 to ("Calibrating motor noise" to "Motorgeräusch wird kalibriert"),
+    26 to ("Paused due to AMS lost" to "Pausiert: AMS-Verbindung verloren"),
+    27 to ("Paused due to low heat break fan speed" to "Pausiert: Hotend-Lüfter zu langsam"),
+    28 to ("Paused due to chamber temperature control error" to "Pausiert: Störung Kammertemperatur"),
+    29 to ("Cooling chamber" to "Kammer wird gekühlt"),
+    30 to ("Paused by user G-code" to "Pausiert durch G-Code"),
+    31 to ("Motor noise showoff" to "Motorgeräusch-Vorführung"),
+    32 to ("Paused due to filament covering the nozzle" to "Pausiert: Filament an der Düse"),
+    33 to ("Paused due to cutter error" to "Pausiert: Fehler am Filamentschneider"),
+    34 to ("Paused due to first layer error" to "Pausiert: Fehler in der ersten Schicht"),
+    35 to ("Paused due to nozzle clog" to "Pausiert: Düse verstopft"),
+    36 to ("Checking absolute accuracy before calibration" to "Genauigkeit wird vor der Kalibrierung geprüft"),
+    37 to ("Calibrating absolute accuracy" to "Genauigkeit wird kalibriert"),
+    38 to ("Checking absolute accuracy after calibration" to "Genauigkeit wird nach der Kalibrierung geprüft"),
+    39 to ("Calibrating nozzle offset" to "Kalibrierung des Düsenversatzes"),
+    40 to ("High temperature bed leveling" to "Bettnivellierung bei hoher Temperatur"),
+    41 to ("Checking quick release" to "Schnellverschluss wird geprüft"),
+    42 to ("Checking door and cover" to "Tür und Abdeckung werden geprüft"),
+    43 to ("Calibrating laser" to "Laser wird kalibriert"),
+    44 to ("Checking platform" to "Plattform wird geprüft"),
+    45 to ("Checking bird-eye camera position" to "Position der Übersichtskamera wird geprüft"),
+    46 to ("Calibrating bird-eye camera" to "Übersichtskamera wird kalibriert"),
+    47 to ("Bed leveling phase 1" to "Bettnivellierung Phase 1"),
+    48 to ("Bed leveling phase 2" to "Bettnivellierung Phase 2"),
+    49 to ("Heating chamber" to "Kammer wird aufgeheizt"),
+    50 to ("Cooling heatbed" to "Heizbett kühlt ab"),
+    51 to ("Printing calibration lines" to "Kalibrierlinien werden gedruckt"),
+    52 to ("Checking material" to "Material wird geprüft"),
+    53 to ("Calibrating live view camera" to "Livekamera wird kalibriert"),
+    54 to ("Waiting for heatbed temperature" to "Warten auf Betttemperatur"),
+    55 to ("Checking material position" to "Materialposition wird geprüft"),
+    56 to ("Calibrating cutter module offset" to "Versatz des Schneidmoduls wird kalibriert"),
+    57 to ("Measuring surface" to "Oberfläche wird vermessen"),
+    58 to ("Thermal preconditioning" to "Thermische Vorbereitung"),
+    59 to ("Homing blade holder" to "Messerhalter fährt in Grundstellung"),
+    60 to ("Calibrating camera offset" to "Kameraversatz wird kalibriert"),
+    61 to ("Calibrating blade holder position" to "Position des Messerhalters wird kalibriert"),
+    62 to ("Hotend pick and place test" to "Test des Hotend-Wechsels"),
+    63 to ("Waiting for chamber temperature to equalize" to "Warten auf gleichmäßige Kammertemperatur"),
+    64 to ("Preparing hotend" to "Hotend wird vorbereitet"),
+    65 to ("Calibrating nozzle clumping detection" to "Erkennung von Düsenverklumpung wird kalibriert"),
+    66 to ("Purifying chamber air" to "Kammerluft wird gereinigt"),
+    67 to ("Measuring rotary attachment" to "Drehaufsatz wird vermessen"),
+    68 to ("Moving toolhead above purge chute" to "Druckkopf fährt zum Abfallschacht"),
+    69 to ("Cooling nozzle" to "Düse kühlt ab"),
+    70 to ("Moving toolhead to the center of the heatbed" to "Druckkopf fährt zur Bettmitte"),
+    71 to ("Active arc fitting" to "Aktive Bogenanpassung"),
+    72 to ("Detecting hotend type" to "Hotend-Typ wird erkannt"),
+    73 to ("Detecting build plate alignment" to "Lage der Druckplatte wird erkannt"),
+    74 to ("Detecting foreign objects on the heatbed surface" to "Fremdkörper auf dem Heizbett werden gesucht"),
+    75 to ("Detecting foreign objects under the heatbed" to "Fremdkörper unter dem Heizbett werden gesucht"),
+    76 to ("Pre-extruding before printing" to "Vorextrusion vor dem Druck"),
+    77 to ("Preparing AMS" to "AMS wird vorbereitet"),
+)
+private val BAMBU_STAGES_BY_TEXT: Map<String, String> = BAMBU_STAGES.values.associate { it.first.lowercase() to it.second }
+
+/** Lesbarer Schritt oder null, wenn nichts Besonderes läuft (normales Drucken, Leerlauf, Offline). */
+private fun bambuStageText(raw: String?): String? {
+    val v = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    val german = v.toIntOrNull()?.let { BAMBU_STAGES[it]?.second } ?: BAMBU_STAGES_BY_TEXT[v.lowercase()]
+    return when {
+        german == null -> null
+        german == "Druckt" -> null
+        else -> german
+    }
+}
+
 private val BambuSpeedLevels = listOf(1 to "Leise", 2 to "Standard", 3 to "Sport", 4 to "Turbo")
 
 @Composable
@@ -6788,6 +6882,10 @@ private fun BambuDetailScreen(
                 }
             }
             printer.percent?.let { BambuProgressBar((it / 100.0).toFloat(), printer.gcodeState == "PAUSE", muted.copy(alpha = 0.18f)) }
+            // Seit 1.67.3: aktueller Schritt wie in der Bambu-App (z. B. „Kalibrierung des Düsenversatzes“).
+            bambuStageText(client.cachedText("$id.control.stg_cur") ?: client.cachedText("$id.status.stg_cur"))?.let {
+                Text(it, color = text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            }
             val finish = printer.finishTime?.let { runCatching { java.time.Instant.parse(it) }.getOrNull() }
             SeparatedFlow(listOfNotNull(
                 printer.remaining?.takeIf { it != "00:00" }?.let { "Noch $it h" },
