@@ -2,6 +2,9 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.66.6 – 29.12.2026
+- AMS HT: Es wird nur noch der eine echte Slot angezeigt. Vorher konnten Reste eines AMS, das vorher an dieser Stelle hing, als drei weitere Slots erscheinen.
+
 ## 1.66.5 – 29.12.2026
 - Druckerseite: Das Druckerbild steht jetzt oben, die Kacheln darunter sind breiter. „Düse links“ und die zweite Düse („Düse rechts: 150°“) passen jetzt ausgeschrieben hinein.
 

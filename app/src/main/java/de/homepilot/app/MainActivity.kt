@@ -6540,7 +6540,9 @@ private fun parseBambuAms(client: IoBrokerClient, printerId: String): List<Bambu
     val units = unitIndexes.map { unitIndex ->
         val unitPrefix = "$prefix$unitIndex."
         val unitId = client.cachedText(unitPrefix + "id")?.toIntOrNull() ?: unitIndex
-        val trayIndexes = client.cachedIds(unitPrefix + "tray.").mapNotNull { trayRegex.find(it)?.groupValues?.get(2)?.toIntOrNull() }.distinct().sorted()
+        val reportedTrays = client.cachedIds(unitPrefix + "tray.").mapNotNull { trayRegex.find(it)?.groupValues?.get(2)?.toIntOrNull() }.distinct().sorted()
+        // Seit 1.66.6: Ein AMS HT hat genau einen Slot; Reste eines früher dort gemeldeten AMS werden ignoriert.
+        val trayIndexes = if (unitId >= 128) reportedTrays.filter { it == 0 } else reportedTrays
         val unitName = if (unitId >= 128 || trayIndexes.size == 1) "AMS HT" + (++htCount).let { if (it > 1) " $it" else "" } else "AMS ${++amsCount}"
         val trays = trayIndexes.map { trayIndex ->
             val t = "${unitPrefix}tray.$trayIndex."
