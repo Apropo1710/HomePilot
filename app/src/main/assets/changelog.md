@@ -2,6 +2,11 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.67.0 – 29.12.2026
+- Drucker: Das Livebild startet erst, wenn du auf Play tippst. So läuft die Kamera nicht unnötig mit.
+- Luftreiniger-Zeitpläne: Statt „Mo 04.01. überspringen“ gibt es jetzt „Nur Mo 04.01. überspringen“ und „Ganze Woche überspringen“.
+- Luftreiniger: Der Hinweis „Gelten für alle Handys“ ist weg, und die Karte „Steuerung“ hat jetzt dasselbe Blau wie die anderen.
+
 ## 1.66.6 – 29.12.2026
 - AMS HT: Es wird nur noch der eine echte Slot angezeigt. Vorher konnten Reste eines AMS, das vorher an dieser Stelle hing, als drei weitere Slots erscheinen.
 

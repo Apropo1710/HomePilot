@@ -73,10 +73,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 ### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
 
-- Luftreiniger-Seite, Karte „Zeitpläne“: Untertitel „Gelten für alle Handys“ entfernen (Nutzer 28.12.2026, Screenshot).
-- Luftreiniger-Seite, Karte „Steuerung“: Symbol `Icons.Default.Gamepad` statt `Power` wie bei den Robotern, damit die Karte dasselbe Blau wie die übrigen bekommt (`CardBlock` färbt nach Symbol; Nutzer 28.12.2026).
-- Luftreiniger-Zeitpläne: Knopf „Mo 04.01. überspringen“ ist missverständlich (Nutzer 28.12.2026). Neu: „Nur Mo 04.01. überspringen“ und daneben „Ganze Woche überspringen“ (alle noch kommenden Termine dieser Kalenderwoche, Mo–So, in `skip` eintragen; nur zeigen, wenn es mehr als einer ist). „Rückgängig“ bleibt; das Skript braucht keine Änderung.
-- Drucker-Detailseite, Live-Kamera: Bild nicht mehr automatisch starten, sondern erst nach Tippen auf ein Play-Symbol (Nutzer 29.12.2026, Screenshot).
+- Derzeit leer. Offene Punkte werden in jedes ohnehin anstehende Update mit eingebaut (Nutzerentscheidung 29.12.2026).
 
 ## 4. Funktionsumfang
 
@@ -234,6 +231,7 @@ Arbeitsweise:
 
 ## 8. Verlauf (kompakt)
 
+- **29.12.2026 – 1.67.0:** Sammelliste umgesetzt: Live-Kamera startet erst nach Tippen auf Play (`cameraOn` anfangs aus); Luftreiniger-Zeitpläne „Nur <Tag> überspringen“ und „Ganze Woche überspringen“ (noch kommende Termine bis Sonntag der Woche des nächsten Termins, nur bei mehr als einem); Untertitel „Gelten für alle Handys“ entfernt; Karte „Steuerung“ mit `Gamepad`-Symbol (Blau). Nur CI, nicht am Gerät bestätigt. Updater unverändert.
 - **29.12.2026 – 1.66.6:** Befund Nutzer: H2C zeigte beim AMS HT vier Slots (Reste des vorher an dieser Position gemeldeten AMS, alle als aktiv markiert). HomePilot zeigt bei Einheiten mit ID ≥ 128 (AMS HT) nur noch Slot 0. Ursache im Adapter BambuLab Connect (Neuaufbau nur bei geänderter Einheitenzahl) dort per PR #51 angegangen. Anzeige am Gerät bestätigt (29.12.2026). Updater unverändert.
 - **29.12.2026 – 1.66.5:** Rückmeldung zu 1.66.4: Zuordnung war richtig (aktiv „Düse links“ = Kopf 1 am AMS HT), aber „links“ wurde abgeschnitten und „Rechts …“ (andere Düse) wirkte wie die aktive. Druckerkarte neu angeordnet: Bild oben, darunter zwei Reihen mit je zwei Kacheln; Zusatzzeile „Düse rechts: 150°“. Updater unverändert.
 - **29.12.2026 – 1.66.4:** Rückmeldung Nutzer zu 1.66.3: aktives Filament am H2C richtig erkannt (AMS HT). Slots je Einheit nummeriert und „Slot“ statt „Platz“ (vorher fortlaufend über alle Einheiten, AMS HT erschien als „Platz 5“); AMS und AMS HT getrennt gezählt. Farbpunkt der Filament-Kachel in Filamentfarbe (vorher fest blau). Düsen als links/rechts: Kopf 0 = rechts, Kopf 1 = links (abgeleitet: AMS HT an Kopf 1, Nutzer meldete linke Düse aktiv). Updater unverändert. Nicht am Gerät bestätigt.

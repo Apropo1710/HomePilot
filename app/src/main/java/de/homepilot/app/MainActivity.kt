@@ -6639,7 +6639,7 @@ private fun BambuDetailScreen(
     var confirmStop by remember { mutableStateOf(false) }
     var editTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
     var editValue by remember { mutableStateOf("") }
-    var cameraOn by remember { mutableStateOf(true) }
+    var cameraOn by remember { mutableStateOf(false) }
     var infoTray by remember { mutableStateOf<BambuTray?>(null) }
     var filamentColors by remember { mutableStateOf<Map<String, BambuFilamentColor>?>(null) }
     LaunchedEffect(Unit) { filamentColors = BambuFilamentColors.load(context) }
@@ -6817,7 +6817,13 @@ private fun BambuDetailScreen(
                 cameraAccess == null -> Text(cameraAccessError ?: "Kamerazugang wird vom Adapter geladen …", color = muted, fontSize = 13.sp)
                 cameraAccess.type == "rtsp" && (rtspUrl == null || !rtspUrl.startsWith("rtsp")) ->
                     Text("Der Drucker gibt den Videostream im Netz nicht frei (camera.ipcam.rtsp_url = ${rtspUrl ?: "leer"}).", color = muted, fontSize = 13.sp)
-                !cameraOn -> TextButton(onClick = { cameraOn = true }) { Text("Kamera einschalten") }
+                // Seit 1.67.0: Das Livebild startet erst nach Tippen auf Play.
+                !cameraOn -> Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).background(Color.Black)
+                    .clickable { cameraOn = true }, contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(64.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color.White.copy(alpha = 0.85f)), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.PlayArrow, contentDescription = "Livebild starten", tint = Blue, modifier = Modifier.size(40.dp))
+                    }
+                }
                 else -> {
                     val cameraModifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).background(Color.Black)
                     if (cameraAccess.type == "rtsp") BambuRtspCameraView(cameraAccess, android.net.Uri.parse(rtspUrl).path?.takeIf { it.isNotBlank() } ?: "/streaming/live/1", cameraModifier)
@@ -8505,7 +8511,7 @@ private fun AirScreen(serverUrl: String, connected: Boolean, client: IoBrokerCli
         if (state.pm25 == null && state.allergen == null) Text("Noch keine Messwerte.", color = muted, fontSize = 12.sp)
     }
 
-    CardBlock(panel, text, "Steuerung", if (state.power) "Eingeschaltet" else "Ausgeschaltet", Icons.Default.Power) {
+    CardBlock(panel, text, "Steuerung", if (state.power) "Eingeschaltet" else "Ausgeschaltet", Icons.Default.Gamepad) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Luftreiniger", color = text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.weight(1f))
             Switch(checked = state.power, enabled = enabled, onCheckedChange = { switchTo(AirIds.POWER, it, if (it) "Einschalten" else "Ausschalten") })
@@ -8573,6 +8579,7 @@ private fun AirScreen(serverUrl: String, connected: Boolean, client: IoBrokerCli
 
 /** Zeitpläne des Luftreinigers: Anzeige und Bearbeitung; ausgeführt werden sie vom ioBroker-Skript. */
 @Composable
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 private fun AirScheduleCard(connected: Boolean, client: IoBrokerClient, panel: Color, text: Color) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val red = Color(0xFFD62828)
@@ -8614,7 +8621,7 @@ private fun AirScheduleCard(connected: Boolean, client: IoBrokerClient, panel: C
     fun save(item: AirSchedule) = change { list -> if (list.any { it.id == item.id }) list.map { if (it.id == item.id) item else it } else list + item }
     fun newId() = java.util.UUID.randomUUID().toString()
 
-    CardBlock(panel, text, "Zeitpläne", "Gelten für alle Handys", Icons.Default.Schedule) {
+    CardBlock(panel, text, "Zeitpläne", "", Icons.Default.Schedule) {
         val list = items
         if (list == null) { Text("Wird geladen …", color = muted, fontSize = 12.sp); return@CardBlock }
         if (script?.running == false) Text("Das ioBroker-Skript „luftreiniger-zeitplan“ läuft nicht. Ohne das Skript wird nichts geschaltet.", color = red, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -8637,9 +8644,14 @@ private fun AirScheduleCard(connected: Boolean, client: IoBrokerClient, panel: C
                     Text(if (coming.isEmpty()) "Keine weiteren Termine" else "Nächste: " + coming.joinToString(", ") { AirSchedule.dateLabel(it) }, color = muted, fontSize = 12.sp)
                     val skipped = item.skip.filter { it >= today }.sorted()
                     if (skipped.isNotEmpty()) Text("Übersprungen: " + skipped.joinToString(", ") { AirSchedule.dateLabel(it) }, color = Color(0xFFB7791F), fontSize = 12.sp)
-                    Row {
+                    // Seit 1.67.0: „Nur <Tag> überspringen“ und „Ganze Woche überspringen“ (alle noch kommenden Termine der Kalenderwoche des nächsten Termins).
+                    fun skipDays(days: Collection<java.time.LocalDate>) = change { l -> l.map { s -> if (s.id == item.id) s.copy(skip = s.skip.filter { it >= today.minusDays(1) }.toSet() + days) else s } }
+                    androidx.compose.foundation.layout.FlowRow {
                         coming.firstOrNull()?.takeIf { item.every > 0 }?.let { day ->
-                            TextButton(enabled = !busy, onClick = { change { l -> l.map { s -> if (s.id == item.id) s.copy(skip = s.skip.filter { it >= today.minusDays(1) }.toSet() + day) else s } } }) { Text("${AirSchedule.dateLabel(day)} überspringen", fontSize = 12.sp) }
+                            TextButton(enabled = !busy, onClick = { skipDays(listOf(day)) }) { Text("Nur ${AirSchedule.dateLabel(day)} überspringen", fontSize = 12.sp) }
+                            val weekEnd = day.with(java.time.temporal.TemporalAdjusters.nextOrSame(java.time.DayOfWeek.SUNDAY))
+                            val week = item.next(now, 7).filter { it <= weekEnd }
+                            if (week.size > 1) TextButton(enabled = !busy, onClick = { skipDays(week) }) { Text("Ganze Woche überspringen", fontSize = 12.sp) }
                         }
                         if (skipped.isNotEmpty()) TextButton(enabled = !busy, onClick = { change { l -> l.map { if (it.id == item.id) it.copy(skip = emptySet()) else it } } }) { Text("Rückgängig", fontSize = 12.sp) }
                     }
