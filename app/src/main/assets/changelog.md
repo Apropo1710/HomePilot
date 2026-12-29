@@ -2,6 +2,11 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.65.0 – 29.12.2026
+- 3D-Drucker: Tippst du auf einer Druckerseite unten noch mal auf „3D-Drucker“, kommst du zurück zur Übersicht aller Drucker.
+- Tippst du ein Filament im AMS an, öffnen sich seine Infos: Farbe, Sorte, Düsen- und Betttemperatur, Restmenge, Gewicht und Trocknung, soweit der Drucker sie meldet.
+- Ein abgestecktes AMS verschwindet jetzt auch in der App, ohne dass du HomePilot neu starten musst.
+
 ## 1.64.2 – 28.12.2026
 - Kamera beim H2C und X1C: Der Drucker schickt eine Zeile, über die der Videoplayer stolperte („Malformed SDP line“). HomePilot korrigiert sie jetzt vorher, damit das Bild kommen kann.
 

@@ -291,6 +291,12 @@ private class IoBrokerClient(private val credentialStore: IoBrokerCredentialsSto
             val states = (args.getOrNull(1) as? JSONObject) ?: (args.getOrNull(0) as? JSONObject)
             val result = mutableMapOf<String, JSONObject>()
             states?.keys()?.forEach { id -> (states.opt(id) as? JSONObject)?.let { result[id] = it; stateCache[id] = it } }
+            // Seit 1.65.0: Was unter dem Muster nicht mehr existiert (z. B. ein abgestecktes AMS),
+            // wird auch aus dem Zwischenspeicher entfernt. Nur bei gültiger Antwort und Muster „…*“.
+            if (states != null && pattern.endsWith("*") && !pattern.dropLast(1).contains('*')) {
+                val prefix = pattern.dropLast(1)
+                stateCache.keys.filter { it.startsWith(prefix) && it !in result }.forEach { stateCache.remove(it) }
+            }
             post { callback(result) }
         })
     }
@@ -889,7 +895,10 @@ private fun HomePilotApp() {
     }
     var tabSwipeDirection by remember { mutableIntStateOf(1) }
     var tabHistory by remember { mutableStateOf(listOf<Tab>()) }
+    // Seit 1.65.0: Erneutes Antippen von „3D-Drucker“ schließt eine offene Druckerseite.
+    var bambuHomeSignal by remember { mutableIntStateOf(0) }
     fun navigateTo(tab: Tab) {
+        if (tab == selectedTab && tab == Tab.BAMBU) bambuHomeSignal++
         if (tab != selectedTab) {
             val mainTabs = listOf(Tab.HOME, Tab.FAVORITES, Tab.BAMBU, Tab.TODO, Tab.MORE, Tab.SETTINGS)
             val oldIndex = mainTabs.indexOf(selectedTab)
@@ -1953,7 +1962,7 @@ private fun HomePilotApp() {
                         Tab.MOVA -> MovaDetailScreen(serverUrl, connected, ioClient, panel, text) { selectedTab = Tab.HOME }
                         Tab.ROIDMI -> RoidmiDetailScreen(serverUrl, connected, ioClient, panel, text) { selectedTab = Tab.HOME }
                         Tab.X20PLUS -> X20PlusDetailScreen(serverUrl, connected, ioClient, panel, text) { selectedTab = Tab.HOME }
-                        Tab.BAMBU -> BambuScreen(serverUrl, connected, ioClient, panel, text, showDiagnostics && homePilotAccount?.role == HomePilotAccount.ADMIN)
+                        Tab.BAMBU -> BambuScreen(serverUrl, connected, ioClient, panel, text, showDiagnostics && homePilotAccount?.role == HomePilotAccount.ADMIN, bambuHomeSignal)
                         Tab.TODO -> TodoScreen(panel, text)
                         Tab.FRITZBOX -> FritzBoxScreen(serverUrl, connected, ioClient, panel, text, guestWifiSsid, guestWifiPassword) { selectedTab = Tab.HOME }
                         Tab.LIGHTS -> LightsScreen(lights, rooms, panel, text, connected, selectedRoom, onSelectRoom = { selectedRoom = it },
@@ -6258,7 +6267,7 @@ private fun BambuProgressBar(fraction: Float, paused: Boolean, track: Color) {
 
 @Composable
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-private fun BambuScreen(serverUrl: String, connected: Boolean, client: IoBrokerClient, panel: Color, text: Color, showDiagnostics: Boolean) {
+private fun BambuScreen(serverUrl: String, connected: Boolean, client: IoBrokerClient, panel: Color, text: Color, showDiagnostics: Boolean, homeSignal: Int = 0) {
     val printers = remember { mutableStateMapOf<String, BambuPrinterUi>() }
     val histories = remember { mutableStateMapOf<String, List<BambuHistoryEntry>>() }
     val historyMissing = remember { mutableStateMapOf<String, Boolean>() }
@@ -6267,6 +6276,8 @@ private fun BambuScreen(serverUrl: String, connected: Boolean, client: IoBrokerC
     val previewCache = remember { mutableStateMapOf<String, androidx.compose.ui.graphics.ImageBitmap?>() }
     // Seit 1.64.0: Antippen einer Druckerkarte öffnet die Detailseite.
     var detailId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    var handledHomeSignal by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(homeSignal) }
+    if (homeSignal != handledHomeSignal) { handledHomeSignal = homeSignal; detailId = null }
     var cameraAccess by remember { mutableStateOf<Map<String, BambuCameraAccess>?>(null) }
     var cameraAccessError by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(detailId, connected) {
@@ -6420,7 +6431,46 @@ private fun BambuScreen(serverUrl: String, connected: Boolean, client: IoBrokerC
 private const val BAMBU_PICTURE_META = "0_userdata.0"
 private fun bambuPicturePath(printerId: String) = "homepilot/printers/${printerId.substringAfterLast('.')}.jpg"
 
-private data class BambuTray(val label: String, val color: Color?, val type: String?, val remain: Int?, val active: Boolean)
+private data class BambuTray(
+    val label: String, val color: Color?, val type: String?, val remain: Int?, val active: Boolean,
+    /** Filamentdaten für die Infoansicht (seit 1.65.0): Anzeigename → Wert. */
+    val details: List<Pair<String, String>> = emptyList(),
+    val brand: String? = null, val colorHex: String? = null
+)
+
+/** Ungefährer deutscher Farbname zum Spulen-Farbwert (die Bambu-App nutzt eigene Namen, die der Adapter nicht liefert). */
+private fun bambuColorName(color: Color?): String? {
+    color ?: return null
+    val names = listOf(
+        "Schwarz" to 0x161616, "Weiß" to 0xF2F2F2, "Grau" to 0x8E9089, "Silber" to 0xC0C0C0, "Rot" to 0xC12E1F,
+        "Orange" to 0xFF6A13, "Gelb" to 0xF4D300, "Grün" to 0x00AE42, "Dunkelgrün" to 0x1F5F2E, "Blau" to 0x0A2CA5,
+        "Hellblau" to 0x56B7E6, "Lila" to 0x5E43B7, "Pink" to 0xF55A74, "Braun" to 0x6F4E37, "Beige" to 0xE8DBB7,
+        "Türkis" to 0x00B1B7, "Gold" to 0xE4BD68
+    )
+    val r = color.red * 255; val g = color.green * 255; val b = color.blue * 255
+    return names.minByOrNull { (_, rgb) ->
+        val dr = r - (rgb shr 16 and 0xFF); val dg = g - (rgb shr 8 and 0xFF); val db = b - (rgb and 0xFF)
+        dr * dr * 0.30 + dg * dg * 0.59 + db * db * 0.11
+    }?.first
+}
+
+/** Filamentdaten einer Spule aus den Adapter-Zuständen (tray_sub_brands, Temperaturen, Gewicht …). */
+private fun bambuTrayDetails(client: IoBrokerClient, t: String): List<Pair<String, String>> {
+    fun v(key: String) = client.cachedText(t + key)?.trim()?.takeIf { it.isNotBlank() && it != "0" && it != "null" }
+    val nozzle = listOfNotNull(v("nozzle_temp_min"), v("nozzle_temp_max")).distinct().joinToString("–")
+    return listOfNotNull(
+        nozzle.takeIf { it.isNotBlank() }?.let { "Düsentemperatur" to "$it °C" },
+        v("bed_temp")?.let { "Betttemperatur" to "$it °C" },
+        v("remain")?.takeIf { (it.toIntOrNull() ?: -1) in 0..100 }?.let { "Restmenge" to "$it %" },
+        v("remain_g")?.let { "Aktuelles Gewicht (geschätzt)" to "$it g" },
+        v("tray_weight")?.let { "Volles Spulengewicht" to "$it g" },
+        v("tray_diameter")?.let { "Durchmesser" to "$it mm" },
+        v("drying_temp")?.let { "Trocknungstemperatur" to "$it °C" },
+        v("drying_time")?.let { "Trocknungsdauer" to "$it h" },
+        v("k")?.let { "Druckfaktor K" to it }
+    )
+}
+
 private data class BambuAmsUnit(val name: String, val humidity: String?, val trays: List<BambuTray>)
 
 private fun bambuTrayColor(raw: String?): Color? {
@@ -6448,14 +6498,18 @@ private fun parseBambuAms(client: IoBrokerClient, printerId: String): List<Bambu
             val type = client.cachedText(t + "tray_type")?.takeIf { it.isNotBlank() }
             val global = if (unitId >= 128) unitId else unitId * 4 + trayIndex
             BambuTray(slotNumber.toString(), if (type != null) bambuTrayColor(client.cachedText(t + "tray_color")) else null, type,
-                client.cachedNumber(t + "remain")?.toInt()?.takeIf { it in 0..100 }, trayNow != null && trayNow == global)
+                client.cachedNumber(t + "remain")?.toInt()?.takeIf { it in 0..100 }, trayNow != null && trayNow == global,
+                if (type != null) bambuTrayDetails(client, t) else emptyList(),
+                client.cachedText(t + "tray_sub_brands")?.takeIf { it.isNotBlank() }, client.cachedText(t + "tray_color"))
         }
         val humidity = client.cachedText(unitPrefix + "humidity_raw")?.let { "$it %" } ?: client.cachedText(unitPrefix + "humidity")?.let { "Stufe $it" }
         BambuAmsUnit(if (trays.size == 1) "AMS HT" else "AMS ${unitIndex + 1}", humidity, trays)
     }
     val externalType = client.cachedText("$printerId.ams.vt_tray.tray_type")?.takeIf { it.isNotBlank() }
     val external = if (externalType == null) emptyList() else listOf(BambuAmsUnit("Externe Spule", null, listOf(
-        BambuTray("E", bambuTrayColor(client.cachedText("$printerId.ams.vt_tray.tray_color")), externalType, null, trayNow == 254)
+        BambuTray("E", bambuTrayColor(client.cachedText("$printerId.ams.vt_tray.tray_color")), externalType, null, trayNow == 254,
+            bambuTrayDetails(client, "$printerId.ams.vt_tray."), client.cachedText("$printerId.ams.vt_tray.tray_sub_brands")?.takeIf { it.isNotBlank() },
+            client.cachedText("$printerId.ams.vt_tray.tray_color"))
     )))
     return units.filter { it.trays.isNotEmpty() } + external
 }
@@ -6531,6 +6585,7 @@ private fun BambuDetailScreen(
     var editTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
     var editValue by remember { mutableStateOf("") }
     var cameraOn by remember { mutableStateOf(true) }
+    var infoTray by remember { mutableStateOf<BambuTray?>(null) }
 
     fun loadPicture() {
         client.readFile(BAMBU_PICTURE_META, bambuPicturePath(id)) { bytes ->
@@ -6642,6 +6697,7 @@ private fun BambuDetailScreen(
                             Modifier.width(64.dp).clip(RoundedCornerShape(12.dp))
                                 .background(if (tray.active) Green.copy(alpha = 0.18f) else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.08f))
                                 .then(if (tray.active) Modifier.border(2.dp, Green, RoundedCornerShape(12.dp)) else Modifier)
+                                .clickable(enabled = tray.type != null) { infoTray = tray }
                                 .padding(vertical = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
@@ -6721,6 +6777,35 @@ private fun BambuDetailScreen(
             }
         }
     )
+    infoTray?.let { tray ->
+        HomePilotDialog(
+            onDismissRequest = { infoTray = null },
+            title = { Text("Filament – Platz ${tray.label}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(44.dp).clip(androidx.compose.foundation.shape.CircleShape).background(tray.color ?: Color.Transparent)
+                            .border(2.dp, Color.Black.copy(alpha = 0.2f), androidx.compose.foundation.shape.CircleShape))
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text(bambuColorName(tray.color) ?: "Unbekannte Farbe", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                            Text(tray.brand ?: tray.type ?: "", fontSize = 14.sp)
+                            tray.colorHex?.takeIf { it.length >= 6 }?.let { Text("#" + it.take(6).uppercase(), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        }
+                    }
+                    if (tray.details.isEmpty()) Text("Der Drucker meldet zu dieser Spule keine weiteren Daten.", fontSize = 13.sp)
+                    tray.details.forEach { (label, value) ->
+                        Row(Modifier.fillMaxWidth()) {
+                            Text(label, modifier = Modifier.weight(1f), fontSize = 14.sp)
+                            Text(value, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    Text("Farbname ungefähr, aus dem Farbwert abgeleitet.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            },
+            confirmButton = { TextButton(onClick = { infoTray = null }) { Text("Schließen") } }
+        )
+    }
     if (confirmStop) HomePilotDialog(
         onDismissRequest = { confirmStop = false },
         title = { Text("Druck abbrechen?") },
