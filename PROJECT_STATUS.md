@@ -231,7 +231,7 @@ Arbeitsweise:
 
 ## 8. Verlauf (kompakt)
 
-- **29.12.2026 – 1.67.2:** Vollbild-Livebild zoombar: Zoom 1–4-fach, Verschieben (auf den Bildrand begrenzt), Doppeltippen setzt zurück; Gesten über eine durchsichtige Fläche über der Videoansicht. Nur CI, nicht am Gerät bestätigt. Updater unverändert.
+- **29.12.2026 – 1.67.2:** Vollbild-Livebild zoombar: Zoom 1–4-fach, Verschieben (auf den Bildrand begrenzt), Doppeltippen setzt zurück; Gesten über eine durchsichtige Fläche über der Videoansicht. Am Gerät bestätigt (Nutzer 29.12.2026). Updater unverändert.
 - **29.12.2026 – 1.67.1:** Live-Kamera im Vollbild (`BambuCameraFullscreen`: Dialog bildschirmfüllend, `SENSOR_LANDSCAPE`, Systemleisten ausgeblendet, Symbol unten rechts). `MainActivity` bekommt `configChanges` für Drehung, damit die Seite beim Querdrehen nicht neu startet. Am Gerät bestätigt (Nutzer 29.12.2026). Updater unverändert.
 - **29.12.2026 – 1.67.0:** Sammelliste umgesetzt: Live-Kamera startet erst nach Tippen auf Play (`cameraOn` anfangs aus); Luftreiniger-Zeitpläne „Nur <Tag> überspringen“ und „Ganze Woche überspringen“ (noch kommende Termine bis Sonntag der Woche des nächsten Termins, nur bei mehr als einem); Untertitel „Gelten für alle Handys“ entfernt; Karte „Steuerung“ mit `Gamepad`-Symbol (Blau). Nur CI, nicht am Gerät bestätigt. Updater unverändert.
 - **29.12.2026 – 1.66.6:** Befund Nutzer: H2C zeigte beim AMS HT vier Slots (Reste des vorher an dieser Position gemeldeten AMS, alle als aktiv markiert). HomePilot zeigt bei Einheiten mit ID ≥ 128 (AMS HT) nur noch Slot 0. Ursache im Adapter BambuLab Connect (Neuaufbau nur bei geänderter Einheitenzahl) dort per PR #51 angegangen. Anzeige am Gerät bestätigt (29.12.2026). Updater unverändert.
