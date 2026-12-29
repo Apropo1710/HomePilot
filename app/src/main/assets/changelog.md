@@ -2,6 +2,11 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.66.4 – 29.12.2026
+- AMS: Slots werden wie bei Bambu je AMS gezählt („AMS HT · Slot 1“ statt „Platz 5“).
+- Filament-Kachel: Der Punkt zeigt die Farbe des Filaments, das gerade druckt.
+- H2C: Statt „2. Düse“ steht jetzt „Düse links“ oder „Düse rechts“, darunter die andere Düse.
+
 ## 1.66.3 – 29.12.2026
 - H2C: Die Düse zeigt jetzt die Temperatur der Düse, die gerade druckt, darunter klein die zweite Düse. Das aktive Filament wird richtig erkannt.
 - Zielwerte bei Düse und Bett werden nicht mehr abgeschnitten.

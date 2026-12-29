@@ -6433,7 +6433,9 @@ private data class BambuTray(
     val details: List<Pair<String, String>> = emptyList(),
     val brand: String? = null, val colorHex: String? = null,
     /** Bambu-Filament-ID (tray_info_idx, z. B. GFA00) für den Original-Farbnamen. */
-    val filamentId: String? = null
+    val filamentId: String? = null,
+    /** Name der Einheit („AMS 1“, „AMS HT“, „Externe Spule“) für Kachel und Infoansicht (seit 1.66.4). */
+    val unitName: String = ""
 )
 
 /** Deutscher Farbname zum Spulen-Farbwert für Filamente ohne Eintrag in der Bambu-Farbliste (nächstliegende Grundfarbe). */
@@ -6532,30 +6534,32 @@ private fun parseBambuAms(client: IoBrokerClient, printerId: String): List<Bambu
     val trayRegex = Regex("""^${Regex.escape(prefix)}(\d+)\.tray\.(\d+)\.tray_type$""")
     val trayNow = bambuActiveSlot(client, printerId)
     val unitIndexes = client.cachedIds(prefix).mapNotNull { it.removePrefix(prefix).substringBefore('.').toIntOrNull() }.distinct().sorted()
-    var slotNumber = 0
+    // Seit 1.66.4: Slots je Einheit nummeriert (wie bei Bambu), AMS und AMS HT getrennt gezählt.
+    var amsCount = 0
+    var htCount = 0
     val units = unitIndexes.map { unitIndex ->
         val unitPrefix = "$prefix$unitIndex."
         val unitId = client.cachedText(unitPrefix + "id")?.toIntOrNull() ?: unitIndex
         val trayIndexes = client.cachedIds(unitPrefix + "tray.").mapNotNull { trayRegex.find(it)?.groupValues?.get(2)?.toIntOrNull() }.distinct().sorted()
+        val unitName = if (unitId >= 128 || trayIndexes.size == 1) "AMS HT" + (++htCount).let { if (it > 1) " $it" else "" } else "AMS ${++amsCount}"
         val trays = trayIndexes.map { trayIndex ->
             val t = "${unitPrefix}tray.$trayIndex."
-            slotNumber++
             val type = client.cachedText(t + "tray_type")?.takeIf { it.isNotBlank() }
             val global = if (unitId >= 128) unitId else unitId * 4 + trayIndex
-            BambuTray(slotNumber.toString(), if (type != null) bambuTrayColor(client.cachedText(t + "tray_color")) else null, type,
+            BambuTray((trayIndex + 1).toString(), if (type != null) bambuTrayColor(client.cachedText(t + "tray_color")) else null, type,
                 client.cachedNumber(t + "remain")?.toInt()?.takeIf { it in 0..100 }, trayNow != null && trayNow == global,
                 if (type != null) bambuTrayDetails(client, t) else emptyList(),
                 client.cachedText(t + "tray_sub_brands")?.takeIf { it.isNotBlank() }, client.cachedText(t + "tray_color"),
-                client.cachedText(t + "tray_info_idx"))
+                client.cachedText(t + "tray_info_idx"), unitName)
         }
         val humidity = client.cachedText(unitPrefix + "humidity_raw")?.let { "$it %" } ?: client.cachedText(unitPrefix + "humidity")?.let { "Stufe $it" }
-        BambuAmsUnit(if (trays.size == 1) "AMS HT" else "AMS ${unitIndex + 1}", humidity, trays)
+        BambuAmsUnit(unitName, humidity, trays)
     }
     val externalType = client.cachedText("$printerId.ams.vt_tray.tray_type")?.takeIf { it.isNotBlank() }
     val external = if (externalType == null) emptyList() else listOf(BambuAmsUnit("Externe Spule", null, listOf(
-        BambuTray("E", bambuTrayColor(client.cachedText("$printerId.ams.vt_tray.tray_color")), externalType, null, trayNow == 254,
+        BambuTray("1", bambuTrayColor(client.cachedText("$printerId.ams.vt_tray.tray_color")), externalType, null, trayNow == 254,
             bambuTrayDetails(client, "$printerId.ams.vt_tray."), client.cachedText("$printerId.ams.vt_tray.tray_sub_brands")?.takeIf { it.isNotBlank() },
-            client.cachedText("$printerId.ams.vt_tray.tray_color"), client.cachedText("$printerId.ams.vt_tray.tray_info_idx"))
+            client.cachedText("$printerId.ams.vt_tray.tray_color"), client.cachedText("$printerId.ams.vt_tray.tray_info_idx"), "Externe Spule")
     )))
     return units.filter { it.trays.isNotEmpty() } + external
 }
@@ -6563,13 +6567,15 @@ private fun parseBambuAms(client: IoBrokerClient, printerId: String): List<Bambu
 private val BambuSpeedLevels = listOf(1 to "Leise", 2 to "Standard", 3 to "Sport", 4 to "Turbo")
 
 @Composable
-private fun BambuInfoChip(label: String, value: String, icon: ImageVector, text: Color, modifier: Modifier = Modifier, sub: String? = null, onClick: (() -> Unit)? = null) {
+private fun BambuInfoChip(label: String, value: String, icon: ImageVector, text: Color, modifier: Modifier = Modifier, sub: String? = null, iconTint: Color? = null, onClick: (() -> Unit)? = null) {
     Row(
         modifier.clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.10f))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, null, tint = Blue, modifier = Modifier.size(18.dp))
+        if (iconTint != null) Box(Modifier.size(18.dp).clip(androidx.compose.foundation.shape.CircleShape).background(iconTint)
+            .border(1.dp, Color.Black.copy(alpha = 0.25f), androidx.compose.foundation.shape.CircleShape))
+        else Icon(icon, null, tint = Blue, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(6.dp))
         Column {
             Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, maxLines = 1)
@@ -6693,7 +6699,10 @@ private fun BambuDetailScreen(
     val active = bambuActive(printer.gcodeState)
     fun temp(value: Double?) = value?.let { "${it.toInt()} °C" } ?: "–"
     fun target(value: Double?) = value?.takeIf { it > 0 }?.let { "Ziel ${it.toInt()}°" }
-    val nozzleSub = listOfNotNull(target(nozzleTarget), otherHead?.temp?.let { "2. Düse $it°" }).joinToString("\n").ifBlank { null }
+    // H2: Kopf 0 = rechte, Kopf 1 = linke Düse (am H2C 29.12.2026: AMS HT an Kopf 1, Nutzer: linke Düse aktiv).
+    fun side(index: Int) = if (index == 0) "rechts" else "links"
+    val nozzleLabel = if (otherHead != null && extruders != null) "Düse ${side(extruders.first.index)}" else "Düse"
+    val nozzleSub = listOfNotNull(target(nozzleTarget), otherHead?.temp?.let { "${side(otherHead.index).replaceFirstChar { c -> c.uppercase() }} $it°" }).joinToString("\n").ifBlank { null }
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -6732,13 +6741,14 @@ private fun BambuDetailScreen(
         CardBlock(panel, text, "Drucker", if (online) "Temperaturen antippen zum Ändern" else "Offline – zuletzt bekannte Werte", Icons.Default.Thermostat) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BambuInfoChip("Düse", temp(nozzle), Icons.Default.Whatshot, text, Modifier.fillMaxWidth(), sub = nozzleSub, onClick = if (online) ({ editTarget = "nozzle_target_temper" to "Düse"; editValue = nozzleTarget?.toInt()?.toString() ?: "" }) else null)
+                    BambuInfoChip(nozzleLabel, temp(nozzle), Icons.Default.Whatshot, text, Modifier.fillMaxWidth(), sub = nozzleSub, onClick = if (online) ({ editTarget = "nozzle_target_temper" to "Düse"; editValue = nozzleTarget?.toInt()?.toString() ?: "" }) else null)
                     BambuInfoChip("Kammer", chamber?.let { "${it.toInt()} °C" } ?: "–", Icons.Default.Thermostat, text, Modifier.fillMaxWidth())
                 }
                 BambuPrinterPicture(picture, pictureLoading, Modifier.size(120.dp).clickable { showPictureMenu = true })
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     BambuInfoChip("Filament", activeTray?.type ?: "–", Icons.Default.Circle, text, Modifier.fillMaxWidth(),
-                        sub = activeTray?.let { "Platz ${it.label}" }, onClick = activeTray?.let { tray -> { infoTray = tray } })
+                        sub = activeTray?.let { if (it.unitName == "Externe Spule") it.unitName else "${it.unitName} · Slot ${it.label}" },
+                        iconTint = activeTray?.color, onClick = activeTray?.let { tray -> { infoTray = tray } })
                     BambuInfoChip("Bett", temp(bed), Icons.Default.Layers, text, Modifier.fillMaxWidth(), sub = target(bedTarget), onClick = if (online) ({ editTarget = "bed_target_temper" to "Bett"; editValue = bedTarget?.toInt()?.toString() ?: "" }) else null)
                 }
             }
@@ -6836,7 +6846,7 @@ private fun BambuDetailScreen(
         val official = BambuFilamentColors.lookup(filamentColors, tray.filamentId, tray.colorHex)
         HomePilotDialog(
             onDismissRequest = { infoTray = null },
-            title = { Text("Filament – Platz ${tray.label}") },
+            title = { Text(if (tray.unitName == "Externe Spule") "Filament – Externe Spule" else "Filament – ${tray.unitName} · Slot ${tray.label}") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
