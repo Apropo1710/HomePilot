@@ -2,6 +2,10 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.66.2 – 29.12.2026
+- Druckerseite: Beim H2C wird jetzt angezeigt, welches Filament gerade druckt, mit Platznummer. Antippen öffnet die Filament-Infos.
+- Düse und Bett: Der Zielwert steht in einer eigenen Zeile und wird nicht mehr abgeschnitten.
+
 ## 1.66.1 – 29.12.2026
 - 3D-Drucker: Keine kryptischen Fehlercodes mehr. Fehler erscheinen nur noch mit verständlichem Text und nur, solange der Drucker eingeschaltet ist.
 
