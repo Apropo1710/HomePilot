@@ -6587,6 +6587,45 @@ private fun BambuInfoChip(label: String, value: String, icon: ImageVector, text:
     }
 }
 
+@Composable
+private fun BambuFullscreenButton(icon: ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
+    Box(modifier.padding(8.dp).size(40.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color.Black.copy(alpha = 0.45f))
+        .clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(26.dp))
+    }
+}
+
+/** Livebild bildschirmfüllend: Bildschirm quer, Status- und Navigationsleiste ausgeblendet; Zurück oder Symbol schließt. */
+@Composable
+private fun BambuCameraFullscreen(onClose: () -> Unit, content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val activity = remember(context) {
+        var c: android.content.Context? = context
+        while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext
+        c as? android.app.Activity
+    }
+    DisposableEffect(activity) {
+        val previous = activity?.requestedOrientation
+        activity?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        onDispose { if (previous != null) activity.requestedOrientation = previous }
+    }
+    Dialog(onDismissRequest = onClose, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        val view = androidx.compose.ui.platform.LocalView.current
+        DisposableEffect(view) {
+            val window = (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+            window?.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
+            val controller = window?.let { androidx.core.view.WindowCompat.getInsetsController(it, view) }
+            controller?.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller?.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            onDispose { }
+        }
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            content()
+            BambuFullscreenButton(Icons.Default.FullscreenExit, "Vollbild beenden", Modifier.align(Alignment.BottomEnd), onClose)
+        }
+    }
+}
+
 /** Druckerbild aus dem ioBroker-Dateispeicher; ohne Bild ein Platzhalter. */
 @Composable
 private fun BambuPrinterPicture(bitmap: androidx.compose.ui.graphics.ImageBitmap?, loading: Boolean, modifier: Modifier) {
@@ -6640,6 +6679,7 @@ private fun BambuDetailScreen(
     var editTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
     var editValue by remember { mutableStateOf("") }
     var cameraOn by remember { mutableStateOf(false) }
+    var cameraFull by remember { mutableStateOf(false) }
     var infoTray by remember { mutableStateOf<BambuTray?>(null) }
     var filamentColors by remember { mutableStateOf<Map<String, BambuFilamentColor>?>(null) }
     LaunchedEffect(Unit) { filamentColors = BambuFilamentColors.load(context) }
@@ -6825,10 +6865,19 @@ private fun BambuDetailScreen(
                     }
                 }
                 else -> {
-                    val cameraModifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).background(Color.Black)
-                    if (cameraAccess.type == "rtsp") BambuRtspCameraView(cameraAccess, android.net.Uri.parse(rtspUrl).path?.takeIf { it.isNotBlank() } ?: "/streaming/live/1", cameraModifier)
-                    else BambuJpegCameraView(cameraAccess, cameraModifier)
-                    TextButton(onClick = { cameraOn = false }) { Text("Kamera ausschalten") }
+                    val rtspPath = android.net.Uri.parse(rtspUrl).path?.takeIf { it.isNotBlank() } ?: "/streaming/live/1"
+                    val camera: @Composable (Modifier) -> Unit = { m ->
+                        if (cameraAccess.type == "rtsp") BambuRtspCameraView(cameraAccess, rtspPath, m) else BambuJpegCameraView(cameraAccess, m)
+                    }
+                    // Seit 1.67.1: Vollbild (quer) über das Symbol unten rechts; es läuft immer nur ein Livebild.
+                    if (cameraFull) {
+                        Text("Livebild läuft im Vollbild.", color = muted, fontSize = 13.sp)
+                        BambuCameraFullscreen(onClose = { cameraFull = false }) { camera(Modifier.fillMaxSize().background(Color.Black)) }
+                    } else Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).background(Color.Black)) {
+                        camera(Modifier.fillMaxSize())
+                        BambuFullscreenButton(Icons.Default.Fullscreen, "Vollbild", Modifier.align(Alignment.BottomEnd)) { cameraFull = true }
+                    }
+                    TextButton(onClick = { cameraFull = false; cameraOn = false }) { Text("Kamera ausschalten") }
                 }
             }
         }

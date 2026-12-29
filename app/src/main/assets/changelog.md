@@ -2,6 +2,9 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.67.1 – 29.12.2026
+- Drucker: Das Livebild lässt sich über das Symbol unten rechts im Vollbild ansehen. Der Bildschirm dreht sich dabei quer, mit Zurück oder dem Symbol geht es wieder raus.
+
 ## 1.67.0 – 29.12.2026
 - Drucker: Das Livebild startet erst, wenn du auf Play tippst. So läuft die Kamera nicht unnötig mit.
 - Luftreiniger-Zeitpläne: Statt „Mo 04.01. überspringen“ gibt es jetzt „Nur Mo 04.01. überspringen“ und „Ganze Woche überspringen“.
