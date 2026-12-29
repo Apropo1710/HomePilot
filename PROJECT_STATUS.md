@@ -76,6 +76,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 - Luftreiniger-Seite, Karte „Zeitpläne“: Untertitel „Gelten für alle Handys“ entfernen (Nutzer 28.12.2026, Screenshot).
 - Luftreiniger-Seite, Karte „Steuerung“: Symbol `Icons.Default.Gamepad` statt `Power` wie bei den Robotern, damit die Karte dasselbe Blau wie die übrigen bekommt (`CardBlock` färbt nach Symbol; Nutzer 28.12.2026).
 - Luftreiniger-Zeitpläne: Knopf „Mo 04.01. überspringen“ ist missverständlich (Nutzer 28.12.2026). Neu: „Nur Mo 04.01. überspringen“ und daneben „Ganze Woche überspringen“ (alle noch kommenden Termine dieser Kalenderwoche, Mo–So, in `skip` eintragen; nur zeigen, wenn es mehr als einer ist). „Rückgängig“ bleibt; das Skript braucht keine Änderung.
+- Drucker-Detailseite, Live-Kamera: Bild nicht mehr automatisch starten, sondern erst nach Tippen auf ein Play-Symbol (Nutzer 29.12.2026, Screenshot).
 
 ## 4. Funktionsumfang
 
