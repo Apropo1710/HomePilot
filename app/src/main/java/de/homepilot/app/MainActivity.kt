@@ -6578,7 +6578,7 @@ private fun BambuInfoChip(label: String, value: String, icon: ImageVector, text:
         else Icon(icon, null, tint = Blue, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(6.dp))
         Column {
-            Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, maxLines = 1)
+            Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(value, color = text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             sub?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
         }
@@ -6702,7 +6702,7 @@ private fun BambuDetailScreen(
     // H2: Kopf 0 = rechte, Kopf 1 = linke Düse (am H2C 29.12.2026: AMS HT an Kopf 1, Nutzer: linke Düse aktiv).
     fun side(index: Int) = if (index == 0) "rechts" else "links"
     val nozzleLabel = if (otherHead != null && extruders != null) "Düse ${side(extruders.first.index)}" else "Düse"
-    val nozzleSub = listOfNotNull(target(nozzleTarget), otherHead?.temp?.let { "${side(otherHead.index).replaceFirstChar { c -> c.uppercase() }} $it°" }).joinToString("\n").ifBlank { null }
+    val nozzleSub = listOfNotNull(target(nozzleTarget), otherHead?.temp?.let { "Düse ${side(otherHead.index)}: $it°" }).joinToString("\n").ifBlank { null }
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -6739,18 +6739,17 @@ private fun BambuDetailScreen(
         }
 
         CardBlock(panel, text, "Drucker", if (online) "Temperaturen antippen zum Ändern" else "Offline – zuletzt bekannte Werte", Icons.Default.Thermostat) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BambuInfoChip(nozzleLabel, temp(nozzle), Icons.Default.Whatshot, text, Modifier.fillMaxWidth(), sub = nozzleSub, onClick = if (online) ({ editTarget = "nozzle_target_temper" to "Düse"; editValue = nozzleTarget?.toInt()?.toString() ?: "" }) else null)
-                    BambuInfoChip("Kammer", chamber?.let { "${it.toInt()} °C" } ?: "–", Icons.Default.Thermostat, text, Modifier.fillMaxWidth())
-                }
-                BambuPrinterPicture(picture, pictureLoading, Modifier.size(120.dp).clickable { showPictureMenu = true })
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BambuInfoChip("Filament", activeTray?.type ?: "–", Icons.Default.Circle, text, Modifier.fillMaxWidth(),
-                        sub = activeTray?.let { if (it.unitName == "Externe Spule") it.unitName else "${it.unitName} · Slot ${it.label}" },
-                        iconTint = activeTray?.color, onClick = activeTray?.let { tray -> { infoTray = tray } })
-                    BambuInfoChip("Bett", temp(bed), Icons.Default.Layers, text, Modifier.fillMaxWidth(), sub = target(bedTarget), onClick = if (online) ({ editTarget = "bed_target_temper" to "Bett"; editValue = bedTarget?.toInt()?.toString() ?: "" }) else null)
-                }
+            // Seit 1.66.5: Bild oben, Kacheln darunter in zwei Reihen, damit „Düse links“ usw. ausgeschrieben passt.
+            BambuPrinterPicture(picture, pictureLoading, Modifier.align(Alignment.CenterHorizontally).size(140.dp).clickable { showPictureMenu = true })
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BambuInfoChip(nozzleLabel, temp(nozzle), Icons.Default.Whatshot, text, Modifier.weight(1f).fillMaxHeight(), sub = nozzleSub, onClick = if (online) ({ editTarget = "nozzle_target_temper" to "Düse"; editValue = nozzleTarget?.toInt()?.toString() ?: "" }) else null)
+                BambuInfoChip("Filament", activeTray?.type ?: "–", Icons.Default.Circle, text, Modifier.weight(1f).fillMaxHeight(),
+                    sub = activeTray?.let { if (it.unitName == "Externe Spule") it.unitName else "${it.unitName} · Slot ${it.label}" },
+                    iconTint = activeTray?.color, onClick = activeTray?.let { tray -> { infoTray = tray } })
+            }
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BambuInfoChip("Kammer", chamber?.let { "${it.toInt()} °C" } ?: "–", Icons.Default.Thermostat, text, Modifier.weight(1f).fillMaxHeight())
+                BambuInfoChip("Bett", temp(bed), Icons.Default.Layers, text, Modifier.weight(1f).fillMaxHeight(), sub = target(bedTarget), onClick = if (online) ({ editTarget = "bed_target_temper" to "Bett"; editValue = bedTarget?.toInt()?.toString() ?: "" }) else null)
             }
         }
 

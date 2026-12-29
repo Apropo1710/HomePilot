@@ -2,6 +2,9 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.66.5 – 29.12.2026
+- Druckerseite: Das Druckerbild steht jetzt oben, die Kacheln darunter sind breiter. „Düse links“ und die zweite Düse („Düse rechts: 150°“) passen jetzt ausgeschrieben hinein.
+
 ## 1.66.4 – 29.12.2026
 - AMS: Slots werden wie bei Bambu je AMS gezählt („AMS HT · Slot 1“ statt „Platz 5“).
 - Filament-Kachel: Der Punkt zeigt die Farbe des Filaments, das gerade druckt.
