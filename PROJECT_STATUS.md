@@ -74,7 +74,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 ### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
 
 - Offene Punkte werden in jedes ohnehin anstehende Update mit eingebaut (Nutzerentscheidung 29.12.2026).
-- **ToDo, Unterpunkte (30.12.2026):** Beim Anlegen eines Punktes fehlt ein erkennbarer Abschluss. Nach „+“ oder Enter wird das Feld „Neuer Punkt“ geleert, bleibt aber mit offener Tastatur aktiv und wirkt wie ein weiterer, unfertiger Punkt. Vorschlag (noch nicht vom Nutzer bestätigt): Sobald Text im Feld steht, Haken „Fertig“ statt „+“; er übernimmt den Punkt, schließt Feld und Tastatur, danach steht dort nur „+ Punkt hinzufügen“. Enter übernimmt und lässt das Feld für den nächsten Punkt offen. Schon vorhanden: „Speichern“ übernimmt auch noch nicht bestätigten Text. Stelle: `TodoEditPage` in `Todo.kt`.
+- **ToDo, Unterpunkte (30.12.2026):** Beim Anlegen eines Punktes fehlt ein erkennbarer Abschluss. Nach „+“ oder Enter wird das Feld „Neuer Punkt“ geleert, bleibt aber mit offener Tastatur aktiv und wirkt wie ein weiterer, unfertiger Punkt. Umsetzung (Nutzerentscheidung 30.12.2026): Sobald Text im Feld steht, Haken „Fertig“ statt „+“; er übernimmt den Punkt, schließt Feld und Tastatur, danach steht dort nur „+ Punkt hinzufügen“. Enter macht genau dasselbe wie der Haken. Schon vorhanden: „Speichern“ übernimmt auch noch nicht bestätigten Text. Stelle: `TodoEditPage` in `Todo.kt`.
 
 ## 4. Funktionsumfang
 
