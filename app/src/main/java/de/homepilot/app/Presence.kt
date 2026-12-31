@@ -19,7 +19,7 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Zuhause-Meldung (seit 1.69.0): meldet ioBroker je Konto, ob dieses Handy im Heim-WLAN ist – auch unterwegs
- * über mobile Daten. Weg: Dienst `custom_visu` des Adapters `iot` (dort ohne Whitelist-Eintrag erlaubt); er legt
+ * über mobile Daten. Weg: Dienst `visu` des Adapters `iot` (dort ohne Whitelist-Eintrag erlaubt; `custom_visu` lehnt die Cloud mit 422 ab); er legt
  * `iot.0.app.geofence.<konto>` (true/false) selbst an und übernimmt den mitgeschickten Zeitstempel.
  * Die Dienst-Adresse samt Schlüssel holt [HomePilotPushService] zu Hause vom Adapter; sie bleibt auf dem Handy
  * (nicht im Backup) und gehört nie in Logs.
@@ -135,17 +135,25 @@ internal object HomePilotPresence {
         val state = JSONObject().put("val", event.home).put("ts", event.at)
         val body = JSONObject().put("presence", JSONObject().put(user, state)).toString()
         return try {
-            val request = Request.Builder().url("$endpoint&service=custom_visu")
+            val request = Request.Builder().url("$endpoint&service=visu")
                 .post(body.toRequestBody("application/x-www-form-urlencoded".toMediaType())).build()
             http.newCall(request).execute().use { response ->
                 val answer = response.body?.string().orEmpty()
                 when {
-                    !response.isSuccessful -> "HTTP ${response.code}"
+                    !response.isSuccessful -> "HTTP ${response.code}" + reason(answer, endpoint)
                     answer.contains("error", ignoreCase = true) -> "vom IoT-Adapter abgelehnt"
                     else -> null
                 }
             }
         } catch (_: Exception) { "kein Netz" }
+    }
+
+    /** Begründung der Cloud in Kurzform; Zugangsdaten aus der Adresse werden nie angezeigt. */
+    private fun reason(answer: String, endpoint: String): String {
+        val text = answer.replace(Regex("\\s+"), " ").trim().take(120)
+        val url = android.net.Uri.parse(endpoint)
+        val secret = listOfNotNull(url.getQueryParameter("key"), url.getQueryParameter("user")).any { it.isNotBlank() && text.contains(it, ignoreCase = true) }
+        return if (text.isBlank() || secret) "" else ": $text"
     }
 
     private fun alarmIntent(context: Context) = PendingIntent.getBroadcast(context, ALARM_REQUEST,

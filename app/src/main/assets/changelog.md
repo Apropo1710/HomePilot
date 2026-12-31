@@ -2,6 +2,9 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.69.1 – 31.12.2026
+- Behoben: Die Zuhause-Meldung kam nicht bei ioBroker an (Fehler 422).
+
 ## 1.69.0 – 31.12.2026
 - Neu: HomePilot meldet deinem ioBroker im Hintergrund, ob dieses Handy zu Hause im WLAN ist, unterwegs über mobile Daten. Kurze WLAN-Aussetzer unter 2 Minuten zählen nicht. Abschalten kannst du das je Handy unter Einstellungen → „Hintergrund & Zustellung“.
 - Drucker-Livebild: Das Vollbild ist nicht mehr nach rechts verschoben. Zurück geht es über einen kleinen Pfeil oben links, der nach ein paar Sekunden verschwindet. Tippen aufs Bild holt ihn zurück.
