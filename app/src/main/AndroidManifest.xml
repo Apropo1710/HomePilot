@@ -51,6 +51,8 @@
             </intent-filter>
         </activity>
         <receiver android:name=".TodoReminderReceiver" android:exported="false" />
+        <!-- Zuhause-Meldung an ioBroker: Wartezeit und neue Versuche (seit 1.69.0). -->
+        <receiver android:name=".HomePilotPresenceReceiver" android:exported="false" />
         <!-- Ergebnis der Update-Installation über PackageInstaller (seit 1.58.0). -->
         <receiver android:name=".ApkInstallResultReceiver" android:exported="false" />
         <!-- Homescreen-Widget „HomePilot Sprache“ (seit 1.48.0). -->
@@ -66,7 +68,7 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Hält im Heim-WLAN eine Verbindung zum lokalen ioBroker, um Wasseralarm und fertige Haushaltsgeräte sofort zu melden." />
+                android:value="Hält im Heim-WLAN eine Verbindung zum lokalen ioBroker, um Wasseralarm und fertige Haushaltsgeräte sofort zu melden, und meldet dem eigenen ioBroker, ob das Handy zu Hause ist." />
         </service>
         <receiver android:name=".TodoRescheduleReceiver" android:exported="true">
             <intent-filter>

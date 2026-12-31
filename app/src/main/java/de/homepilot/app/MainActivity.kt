@@ -6691,7 +6691,7 @@ private fun BambuFullscreenButton(icon: ImageVector, label: String, modifier: Mo
     }
 }
 
-/** Livebild bildschirmfüllend: Bildschirm quer, Status- und Navigationsleiste ausgeblendet; Zurück oder Symbol schließt. */
+/** Livebild bildschirmfüllend: Bildschirm quer, Status- und Navigationsleiste ausgeblendet; Zurück-Geste oder Pfeil oben links schließt. */
 @Composable
 private fun BambuCameraFullscreen(onClose: () -> Unit, content: @Composable () -> Unit) {
     val context = LocalContext.current
@@ -6710,6 +6710,11 @@ private fun BambuCameraFullscreen(onClose: () -> Unit, content: @Composable () -
         DisposableEffect(view) {
             val window = (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
             window?.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
+            // Seit 1.69.0: Fenster auch über die Kameraaussparung, sonst ist das Vollbild nach rechts verschoben.
+            if (window != null && android.os.Build.VERSION.SDK_INT >= 28) window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode = if (android.os.Build.VERSION.SDK_INT >= 30) android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                    else android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
             val controller = window?.let { androidx.core.view.WindowCompat.getInsetsController(it, view) }
             controller?.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             controller?.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
@@ -6720,6 +6725,10 @@ private fun BambuCameraFullscreen(onClose: () -> Unit, content: @Composable () -
         var zoom by remember { mutableStateOf(1f) }
         var offset by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
         var area by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+        // Zurück-Pfeil: blendet nach 3 Sekunden aus, Tippen aufs Bild holt ihn zurück.
+        var backVisible by remember { mutableStateOf(true) }
+        var backShown by remember { mutableStateOf(0) }
+        LaunchedEffect(backShown) { delay(3_000); backVisible = false }
         fun clamp(o: androidx.compose.ui.geometry.Offset, z: Float): androidx.compose.ui.geometry.Offset {
             val maxX = area.width * (z - 1f) / 2f; val maxY = area.height * (z - 1f) / 2f
             return androidx.compose.ui.geometry.Offset(o.x.coerceIn(-maxX, maxX), o.y.coerceIn(-maxY, maxY))
@@ -6728,7 +6737,7 @@ private fun BambuCameraFullscreen(onClose: () -> Unit, content: @Composable () -
             Box(Modifier.fillMaxSize().graphicsLayer { scaleX = zoom; scaleY = zoom; translationX = offset.x; translationY = offset.y }) { content() }
             Box(Modifier.fillMaxSize()
                 .pointerInput(Unit) {
-                    detectTapGestures(onDoubleTap = { zoom = 1f; offset = androidx.compose.ui.geometry.Offset.Zero })
+                    detectTapGestures(onTap = { backVisible = true; backShown++ }, onDoubleTap = { zoom = 1f; offset = androidx.compose.ui.geometry.Offset.Zero })
                 }
                 .pointerInput(Unit) {
                     detectTransformGestures { _, pan, gestureZoom, _ ->
@@ -6737,7 +6746,8 @@ private fun BambuCameraFullscreen(onClose: () -> Unit, content: @Composable () -
                         zoom = z
                     }
                 })
-            BambuFullscreenButton(Icons.Default.FullscreenExit, "Vollbild beenden", Modifier.align(Alignment.BottomEnd), onClose)
+            if (backVisible) BambuFullscreenButton(Icons.Default.ArrowBack, "Vollbild beenden",
+                Modifier.align(Alignment.TopStart).windowInsetsPadding(WindowInsets.displayCutout), onClose)
         }
     }
 }

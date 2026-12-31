@@ -105,8 +105,8 @@ internal object PushSettings {
     fun surplusWatts(context: Context) = prefs(context).getInt("surplusMinWatts", DEFAULT_SURPLUS_WATTS)
     fun surplusMinutes(context: Context) = prefs(context).getInt("surplusMinMinutes", DEFAULT_SURPLUS_MINUTES)
 
-    /** Hintergrunddienst nur, wenn etwas ihn braucht (Wassermelder, Haushaltsgeräte, Luftreiniger-Filter oder Hausakku & Sonne). */
-    fun needsService(context: Context) = master(context) &&
+    /** Hintergrunddienst nur, wenn etwas ihn braucht (Zuhause-Meldung, Wassermelder, Haushaltsgeräte, Luftreiniger-Filter oder Hausakku & Sonne). */
+    fun needsService(context: Context) = HomePilotPresence.enabled(context) || master(context) &&
         (typeOn(context, PushType.WATER) || typeOn(context, PushType.APPLIANCE) || typeOn(context, PushType.FILTER) || typeOn(context, PushType.ENERGY))
 }
 
@@ -280,21 +280,27 @@ class HomePilotPushService : Service() {
     private var connectivity: ConnectivityManager? = null
     private val prefs by lazy { getSharedPreferences("homepilot", Context.MODE_PRIVATE) }
 
-    private var wifiTransport = false
-    private var inHomeNet = false
+    /**
+     * WLAN-Netze mit „ist Heimnetz“ (null = Adresse noch unbekannt). Je Netz geführt (seit 1.69.0), weil Android beim
+     * Wechsel des Zugangspunkts das alte Netz erst nach dem neuen abmelden kann.
+     */
+    private val wifiNets = HashMap<Network, Boolean>()
 
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
-        override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
-            main.post {
-                wifiTransport = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) && !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
-                setWifi(wifiTransport && inHomeNet)
-            }
-        }
+        // Dass es echtes WLAN ohne VPN ist, stellt schon der NetworkRequest in onCreate sicher.
         override fun onLinkPropertiesChanged(network: Network, link: LinkProperties) {
-            main.post { inHomeNet = isHomeNet(link); setWifi(wifiTransport && inHomeNet) }
+            main.post { if (running) { wifiNets[network] = isHomeNet(link); setWifi(wifiNets.containsValue(true)) } }
         }
-        override fun onLost(network: Network) { main.post { wifiTransport = false; inHomeNet = false; setWifi(false) } }
+        override fun onLost(network: Network) { main.post { if (running) { wifiNets.remove(network); setWifi(wifiNets.containsValue(true)) } } }
     }
+
+    /** Wieder Netz (z. B. mobile Daten): ausstehende Zuhause-Meldungen nachholen. */
+    private val defaultNetworkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) { HomePilotPresence.flush(this@HomePilotPushService) }
+    }
+
+    /** Nach dem Start den Zustand festhalten: Ohne WLAN meldet sich [networkCallback] gar nicht. */
+    private val presenceCheck = Runnable { HomePilotPresence.record(this, onWifi) }
 
     /**
      * Seit 1.44.2: Nur im Heimnetz verbinden (Akku). Ist die ioBroker-Adresse eine IPv4-Adresse,
@@ -321,7 +327,7 @@ class HomePilotPushService : Service() {
         val notification = Notification.Builder(this, HomePilotNotify.CHANNEL_BACKGROUND)
             .setSmallIcon(HomePilotNotify.SMALL_ICON)
             .setContentTitle("HomePilot achtet auf Meldungen")
-            .setContentText("Push-Nachrichten, solange du im WLAN zu Hause bist.")
+            .setContentText(if (HomePilotPresence.enabled(this)) "Meldet ioBroker auch, ob dieses Handy zu Hause ist." else "Push-Nachrichten, solange du im WLAN zu Hause bist.")
             .setContentIntent(HomePilotNotify.openApp(this, 7311))
             .setOngoing(true)
             .build()
@@ -336,10 +342,14 @@ class HomePilotPushService : Service() {
             .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
             .build()
         runCatching { connectivity?.registerNetworkCallback(wifiRequest, networkCallback) }
+        runCatching { connectivity?.registerDefaultNetworkCallback(defaultNetworkCallback) }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (!PushSettings.needsService(this)) { stopSelf(); return START_NOT_STICKY }
+        main.removeCallbacks(presenceCheck)
+        main.postDelayed(presenceCheck, 20_000)
+        if (ready) socket?.let { requestPresenceEndpoint(it) }
         // Schalter „Hausakku & Sonne“ geändert, während der Dienst schon verbunden ist.
         if (ready) { main.removeCallbacks(energyCheck); main.postDelayed(energyCheck, 3_000) }
         return START_STICKY
@@ -347,6 +357,8 @@ class HomePilotPushService : Service() {
 
     override fun onDestroy() {
         runCatching { connectivity?.unregisterNetworkCallback(networkCallback) }
+        runCatching { connectivity?.unregisterNetworkCallback(defaultNetworkCallback) }
+        main.removeCallbacks(presenceCheck)
         closeSocket()
         running = false
         wifi = false
@@ -358,6 +370,16 @@ class HomePilotPushService : Service() {
         onWifi = value
         wifi = value
         if (value) openSocket() else closeSocket()
+        HomePilotPresence.record(this, value)
+    }
+
+    /** Dienst-Adresse für die Zuhause-Meldung; ohne Dienstnamen gefragt, sonst warnt der Adapter jedes Mal im Log. */
+    private fun requestPresenceEndpoint(client: IoBrokerSocket) {
+        if (!HomePilotPresence.enabled(this)) return
+        client.emit("sendTo", HomePilotPresence.IOT_ADAPTER, "getServiceEndpoint", JSONObject(), IoBrokerAck { args ->
+            val url = (args.firstOrNull { it is JSONObject } as? JSONObject)?.optString("url").orEmpty()
+            if (url.isNotBlank()) HomePilotPresence.setEndpoint(this, url)
+        })
     }
 
     private fun serverUrl(): String? =
@@ -398,6 +420,7 @@ class HomePilotPushService : Service() {
         connected = true
         main.removeCallbacks(energyCheck)
         main.postDelayed(energyCheck, 5_000)
+        requestPresenceEndpoint(client)
         client.emit("subscribe", FLOOD_STATE_ID)
         client.emit("subscribe", "$APPLIANCE_PREFIX*")
         // Filterstunden des Luftreinigers ändern sich höchstens stündlich; der Adapter meldet sie selbst.

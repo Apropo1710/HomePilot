@@ -2,6 +2,10 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.69.0 – 31.12.2026
+- Neu: HomePilot meldet deinem ioBroker im Hintergrund, ob dieses Handy zu Hause im WLAN ist, unterwegs über mobile Daten. Kurze WLAN-Aussetzer unter 2 Minuten zählen nicht. Abschalten kannst du das je Handy unter Einstellungen → „Hintergrund & Zustellung“.
+- Drucker-Livebild: Das Vollbild ist nicht mehr nach rechts verschoben. Zurück geht es über einen kleinen Pfeil oben links, der nach ein paar Sekunden verschwindet. Tippen aufs Bild holt ihn zurück.
+
 ## 1.68.0 – 31.12.2026
 - ToDo: Ein neuer Punkt lässt sich jetzt mit einem Haken abschließen. Enter macht dasselbe, Feld und Tastatur gehen dann zu. Den nächsten Punkt legst du über „Punkt hinzufügen“ an.
 - Drucker: Restmenge und Gewicht stehen nur noch bei Bambu-Rollen mit Chip. Bei anderen Rollen kann das AMS den Rest nicht messen, dort standen falsche Werte.

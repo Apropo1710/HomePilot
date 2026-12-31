@@ -9,4 +9,5 @@
     <exclude domain="sharedpref" path="homepilot_test_peers_b.xml" />
     <exclude domain="sharedpref" path="homepilot_github.xml" />
     <exclude domain="sharedpref" path="homepilot_update_settings.xml" />
+    <exclude domain="sharedpref" path="homepilot_presence.xml" />
 </full-backup-content>

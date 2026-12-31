@@ -1476,10 +1476,12 @@ internal fun BackgroundDeliverySettingsSection(panel: Color, text: Color, expand
     val context = LocalContext.current
     var check by remember { mutableStateOf(readReminderCheck(context)) }
     var testInfo by remember { mutableStateOf<String?>(null) }
+    var presenceTick by remember { mutableStateOf(0) }
     // Nach Rückkehr aus den Systemeinstellungen neu prüfen.
     LaunchedEffect(expanded) {
         while (expanded) {
             check = readReminderCheck(context)
+            presenceTick++
             kotlinx.coroutines.delay(1_500)
         }
     }
@@ -1513,6 +1515,16 @@ internal fun BackgroundDeliverySettingsSection(panel: Color, text: Color, expand
         if (autostartKey.isNotBlank()) ReminderCheckRow(null, "Autostart",
             "Bei ${Build.MANUFACTURER} muss Autostart an sein. Lässt sich nicht prüfen.",
             text, "Öffnen") { openAutostartSettings(context) }
+        // Seit 1.69.0: Zuhause-Meldung an ioBroker (Statistik), je Handy abschaltbar.
+        var presenceOn by remember { mutableStateOf(HomePilotPresence.enabled(context)) }
+        val presenceStatus = remember(check, presenceTick, presenceOn) { HomePilotPresence.status(context) }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Zuhause-Meldung an ioBroker", color = text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Text(presenceStatus, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+            }
+            Switch(checked = presenceOn, onCheckedChange = { HomePilotPresence.setEnabled(context, it); presenceOn = it })
+        }
         HorizontalDivider()
         Text("Test-Nachricht", color = text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
