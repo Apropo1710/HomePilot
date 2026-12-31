@@ -300,7 +300,35 @@ class HomePilotPushService : Service() {
     }
 
     /** Nach dem Start den Zustand festhalten: Ohne WLAN meldet sich [networkCallback] gar nicht. */
-    private val presenceCheck = Runnable { HomePilotPresence.record(this, onWifi) }
+    private val presenceCheck = Runnable {
+        if (!onWifi) HomePilotPresence.record(this, false)
+        else if (homeConfirmed) HomePilotPresence.record(this, true, wifiSince)
+    }
+
+    // Seit 1.69.3: „zu Hause“ erst, wenn ioBroker über dieses WLAN erreichbar war; danach gilt es bis zum WLAN-Verlust.
+    private var homeConfirmed = false
+    private var wifiSince = 0L
+    private var probeAttempt = 0
+    private val homeProbe = Runnable { probeHome() }
+
+    private fun probeHome() {
+        if (!onWifi || homeConfirmed || !HomePilotPresence.enabled(this)) return
+        val network = wifiNets.entries.firstOrNull { it.value }?.key ?: return
+        val server = serverUrl() ?: return
+        val since = wifiSince
+        Thread {
+            val reached = HomePilotPresence.reachesIoBroker(network, server)
+            main.post {
+                if (!running || !onWifi || homeConfirmed || since != wifiSince) return@post
+                if (reached) { homeConfirmed = true; HomePilotPresence.record(this, true, since) }
+                else {
+                    probeAttempt += 1
+                    main.removeCallbacks(homeProbe)
+                    main.postDelayed(homeProbe, when (probeAttempt) { 1 -> 3_000L; 2 -> 10_000L; 3 -> 30_000L; 4 -> 60_000L; else -> 5 * 60_000L })
+                }
+            }
+        }.start()
+    }
 
     /**
      * Seit 1.44.2: Nur im Heimnetz verbinden (Akku). Ist die ioBroker-Adresse eine IPv4-Adresse,
@@ -349,6 +377,7 @@ class HomePilotPushService : Service() {
         if (!PushSettings.needsService(this)) { stopSelf(); return START_NOT_STICKY }
         main.removeCallbacks(presenceCheck)
         main.postDelayed(presenceCheck, 20_000)
+        if (onWifi && !homeConfirmed) { main.removeCallbacks(homeProbe); main.post(homeProbe) }
         if (ready) socket?.let { requestPresenceEndpoint(it) }
         // Schalter „Hausakku & Sonne“ geändert, während der Dienst schon verbunden ist.
         if (ready) { main.removeCallbacks(energyCheck); main.postDelayed(energyCheck, 3_000) }
@@ -359,6 +388,7 @@ class HomePilotPushService : Service() {
         runCatching { connectivity?.unregisterNetworkCallback(networkCallback) }
         runCatching { connectivity?.unregisterNetworkCallback(defaultNetworkCallback) }
         main.removeCallbacks(presenceCheck)
+        main.removeCallbacks(homeProbe)
         closeSocket()
         running = false
         wifi = false
@@ -370,7 +400,10 @@ class HomePilotPushService : Service() {
         onWifi = value
         wifi = value
         if (value) openSocket() else closeSocket()
-        HomePilotPresence.record(this, value)
+        main.removeCallbacks(homeProbe)
+        homeConfirmed = false
+        if (value) { wifiSince = System.currentTimeMillis(); probeAttempt = 0; probeHome() }
+        else HomePilotPresence.record(this, false)
     }
 
     /** Nach dem Verbinden nachlesen, ob die Zuhause-Meldung in ioBroker steht; bis zu [tries]-mal, je mit neuem Versuch. */

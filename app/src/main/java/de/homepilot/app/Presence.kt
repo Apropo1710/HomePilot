@@ -75,11 +75,10 @@ internal object HomePilotPresence {
         }
     }
 
-    /** Zustand vom Hintergrunddienst; die Uhrzeit gilt ab dem Aufruf. */
-    fun record(context: Context, home: Boolean) {
+    /** Zustand vom Hintergrunddienst; [now] = Uhrzeit des Wechsels. */
+    fun record(context: Context, home: Boolean, now: Long = System.currentTimeMillis()) {
         if (!enabled(context)) return
         val app = context.applicationContext
-        val now = System.currentTimeMillis()
         worker.execute {
             val before = load(app)
             val after = before.record(home, now)
@@ -119,6 +118,21 @@ internal object HomePilotPresence {
                 .remove(KEY_SENT).remove(KEY_VERIFIED).commit()
             deliver(app)
         }
+    }
+
+    /**
+     * Ist [network] wirklich das Heimnetz? Der Adressbereich allein reicht nicht (192.168.178.x hat fast jede
+     * FRITZ!Box): ioBroker muss über genau dieses WLAN erreichbar sein, also nicht durch einen VPN-Tunnel.
+     * Verbietet ein aktives VPN den direkten Weg, gilt der Adressbereich, sonst wäre man zu Hause mit VPN „weg“.
+     * Nicht im Hauptthread aufrufen.
+     */
+    fun reachesIoBroker(network: android.net.Network, server: String): Boolean = try {
+        val uri = java.net.URI(server)
+        val port = if (uri.port > 0) uri.port else if (uri.scheme == "wss") 443 else 80
+        network.socketFactory.createSocket().use { it.connect(java.net.InetSocketAddress(network.getByName(uri.host), port), 4_000) }
+        true
+    } catch (e: Exception) {
+        generateSequence<Throwable>(e) { it.cause }.take(5).any { it.message.orEmpty().contains("EPERM") }
     }
 
     /** Ausstehendes senden (Alarm oder wieder Netz). */
