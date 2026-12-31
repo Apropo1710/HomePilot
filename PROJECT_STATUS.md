@@ -75,7 +75,8 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 ### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
 
-- Derzeit leer. Offene Punkte werden in jedes ohnehin anstehende Update mit eingebaut (Nutzerentscheidung 29.12.2026).
+- Offene Punkte werden in jedes ohnehin anstehende Update mit eingebaut (Nutzerentscheidung 29.12.2026).
+- **Live-Kamera, Vollbild (31.12.2026):** (1) Fehler: Vollbild ist im Querformat nach rechts verschoben; links ist ein Streifen der App zu sehen (rund 94 px im Screenshot), das Symbol „Vollbild beenden“ unten rechts liegt fast ganz außerhalb des Bildschirms. Wahrscheinliche Ursache: Das Dialogfenster in `BambuCameraFullscreen` (`MainActivity.kt`) spart die Kameraaussparung aus, ist aber in voller Bildschirmbreite angelegt; `layoutInDisplayCutoutMode` wird nirgends gesetzt. Fenster über die Aussparung legen und Bedienelemente per Inset davon fernhalten. (2) Wunsch (vom Nutzer bestätigt): kleiner, halb durchsichtiger Zurück-Pfeil oben links, beendet das Vollbild; blendet nach ein paar Sekunden aus, Tippen aufs Bild holt ihn zurück; ersetzt das Symbol unten rechts. Zurück-Geste, Zoom und Doppeltippen bleiben.
 
 ## 4. Funktionsumfang
 
