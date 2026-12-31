@@ -6459,11 +6459,12 @@ private fun bambuColorName(color: Color?): String? {
 private fun bambuTrayDetails(client: IoBrokerClient, t: String): List<Pair<String, String>> {
     fun v(key: String) = client.cachedText(t + key)?.trim()?.takeIf { it.isNotBlank() && it != "0" && it != "null" }
     val nozzle = listOfNotNull(v("nozzle_temp_min"), v("nozzle_temp_max")).distinct().joinToString("–")
+    val remain = bambuRemainPercent(client.cachedText(t + "tray_uuid"), client.cachedNumber(t + "remain")?.toInt())
     return listOfNotNull(
         nozzle.takeIf { it.isNotBlank() }?.let { "Düsentemperatur" to "$it °C" },
         v("bed_temp")?.let { "Betttemperatur" to "$it °C" },
-        v("remain")?.takeIf { (it.toIntOrNull() ?: -1) in 0..100 }?.let { "Restmenge" to "$it %" },
-        v("remain_g")?.let { "Aktuelles Gewicht (geschätzt)" to "$it g" },
+        remain?.let { "Restmenge" to "$it %" },
+        v("remain_g")?.takeIf { remain != null }?.let { "Aktuelles Gewicht (geschätzt)" to "$it g" },
         v("tray_weight")?.let { "Volles Spulengewicht" to "$it g" },
         v("tray_diameter")?.let { "Durchmesser" to "$it mm" },
         v("drying_temp")?.let { "Trocknungstemperatur" to "$it °C" },
@@ -6550,7 +6551,7 @@ private fun parseBambuAms(client: IoBrokerClient, printerId: String): List<Bambu
             val type = client.cachedText(t + "tray_type")?.takeIf { it.isNotBlank() }
             val global = if (unitId >= 128) unitId else unitId * 4 + trayIndex
             BambuTray((trayIndex + 1).toString(), if (type != null) bambuTrayColor(client.cachedText(t + "tray_color")) else null, type,
-                client.cachedNumber(t + "remain")?.toInt()?.takeIf { it in 0..100 }, trayNow != null && trayNow == global,
+                bambuRemainPercent(client.cachedText(t + "tray_uuid"), client.cachedNumber(t + "remain")?.toInt()), trayNow != null && trayNow == global,
                 if (type != null) bambuTrayDetails(client, t) else emptyList(),
                 client.cachedText(t + "tray_sub_brands")?.takeIf { it.isNotBlank() }, client.cachedText(t + "tray_color"),
                 client.cachedText(t + "tray_info_idx"), unitName)

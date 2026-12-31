@@ -23,4 +23,17 @@ class BambuTextTest {
         assertEquals("Multicolour Majora's Mask", decodeEntities("Multicolour Majora&apos;s Mask"))
         assertEquals("Baby & Dragon", decodeEntities("Baby & Dragon"))
     }
+
+    @Test
+    fun remainIsOnlyShownForSpoolsWithChip() {
+        val chip = "081FC5AF0B0B4809A930A9D8F6B0E2A7"
+        val none = "00000000000000000000000000000000"
+        assertEquals(78, bambuRemainPercent(chip, 78))
+        assertEquals(0, bambuRemainPercent(chip, 0))
+        assertEquals(null, bambuRemainPercent(chip, -1))
+        assertEquals(null, bambuRemainPercent(none, 100))
+        assertEquals(null, bambuRemainPercent("", 100))
+        assertEquals(null, bambuRemainPercent("null", 100))
+        assertEquals(null, bambuRemainPercent(null, 100))
+    }
 }

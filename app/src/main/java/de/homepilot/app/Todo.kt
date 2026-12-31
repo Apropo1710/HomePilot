@@ -28,13 +28,19 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -1119,6 +1125,16 @@ private fun TodoEditPage(existing: TodoItem?, initialScope: TodoScope, onDismiss
     var description by remember { mutableStateOf(existing?.description.orEmpty()) }
     val subtasks = remember { mutableStateListOf<TodoSubtask>().apply { addAll(existing?.subtasks.orEmpty()) } }
     var newSubtask by remember { mutableStateOf("") }
+    var addingSubtask by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    fun finishSubtask() {
+        newSubtask.trim().takeIf { it.isNotBlank() }?.let { subtasks.add(TodoSubtask(UUID.randomUUID().toString(), it)) }
+        newSubtask = ""
+        keyboard?.hide()
+        focusManager.clearFocus()
+        addingSubtask = false
+    }
     var urgency by remember { mutableStateOf(existing?.urgency ?: TodoUrgency.NORMAL) }
     var dueAt by remember { mutableStateOf(existing?.dueAt) }
     var reminders by remember { mutableStateOf(existing?.reminders.orEmpty()) }
@@ -1171,15 +1187,24 @@ private fun TodoEditPage(existing: TodoItem?, initialScope: TodoScope, onDismiss
                 IconButton(onClick = { subtasks.removeAt(index) }) { Icon(Icons.Default.Close, "Punkt löschen", tint = muted) }
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(value = newSubtask, onValueChange = { newSubtask = it }, label = { Text("Neuer Punkt") }, singleLine = true, modifier = Modifier.weight(1f),
-                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
-                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = {
-                    if (newSubtask.isNotBlank()) { subtasks.add(TodoSubtask(UUID.randomUUID().toString(), newSubtask.trim())); newSubtask = "" }
-                }))
-            IconButton(onClick = { if (newSubtask.isNotBlank()) { subtasks.add(TodoSubtask(UUID.randomUUID().toString(), newSubtask.trim())); newSubtask = "" } }) {
-                Icon(Icons.Default.Add, "Punkt hinzufügen", tint = TodoBlue)
+        // Haken und Enter schließen den Punkt ab (Feld und Tastatur zu); der nächste kommt über „Punkt hinzufügen“ (seit 1.68.0).
+        if (addingSubtask) {
+            val subtaskFocus = remember { FocusRequester() }
+            LaunchedEffect(Unit) { subtaskFocus.requestFocus() }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(value = newSubtask, onValueChange = { newSubtask = it }, label = { Text("Neuer Punkt") }, singleLine = true,
+                    modifier = Modifier.weight(1f).focusRequester(subtaskFocus),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { finishSubtask() }))
+                IconButton(onClick = { finishSubtask() }) {
+                    if (newSubtask.isBlank()) Icon(Icons.Default.Close, "Eingabe schließen", tint = muted)
+                    else Icon(Icons.Default.Check, "Punkt übernehmen", tint = TodoGreen)
+                }
             }
+        } else TextButton(onClick = { addingSubtask = true }) {
+            Icon(Icons.Default.Add, null, modifier = Modifier.size(18.dp), tint = TodoBlue)
+            Spacer(Modifier.width(6.dp))
+            Text("Punkt hinzufügen", color = TodoBlue)
         }
         Text("Fälligkeit (optional)", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
         Row(verticalAlignment = Alignment.CenterVertically) {

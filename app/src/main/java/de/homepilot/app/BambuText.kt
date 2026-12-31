@@ -20,3 +20,10 @@ internal fun bambuFinishDay(finish: Instant, now: Instant = Instant.now(), zone:
 /** Modellnamen sind in manchen 3MF-Dateien doppelt kodiert („Majora&amp;apos;s“); der Adapter löst nur eine Ebene auf. */
 internal fun decodeEntities(value: String): String = value
     .replace("&apos;", "'").replace("&#39;", "'").replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+
+/**
+ * Restmenge in Prozent nur für Bambu-Spulen mit RFID-Chip: Ohne Chip (tray_uuid leer oder nur Nullen) kann das AMS
+ * den Rest nicht messen; manche Drucker melden dann trotzdem 100 %.
+ */
+internal fun bambuRemainPercent(trayUuid: String?, remain: Int?): Int? =
+    remain?.takeIf { it in 0..100 && trayUuid != null && trayUuid.any { c -> c.isLetterOrDigit() && c != '0' } && trayUuid != "null" }

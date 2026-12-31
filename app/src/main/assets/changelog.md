@@ -2,6 +2,10 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.68.0 – 31.12.2026
+- ToDo: Ein neuer Punkt lässt sich jetzt mit einem Haken abschließen. Enter macht dasselbe, Feld und Tastatur gehen dann zu. Den nächsten Punkt legst du über „Punkt hinzufügen“ an.
+- Drucker: Restmenge und Gewicht stehen nur noch bei Bambu-Rollen mit Chip. Bei anderen Rollen kann das AMS den Rest nicht messen, dort standen falsche Werte.
+
 ## 1.67.3 – 29.12.2026
 - Drucker: Unter dem Fortschritt steht jetzt wie in der Bambu-App, was der Drucker gerade macht, zum Beispiel „Kalibrierung des Düsenversatzes“ oder „Düse wird aufgeheizt“.
 
