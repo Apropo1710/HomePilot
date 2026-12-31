@@ -189,6 +189,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 ### Zuhause-Meldung an ioBroker (seit 1.69.0)
 - Zweck: kleine Statistiken des Nutzers (31.12.2026). `Presence.kt` (Senden, Alarm, Prefs `homepilot_presence`), `PresenceLog.kt` (Wechsel-Logik ohne Android, `PresenceLogTest`), Auslöser ist die Heim-WLAN-Erkennung in `HomePilotPushService`, nicht die ioBroker-Verbindung (sonst wäre jeder ioBroker-Neustart „weg“).
 - Weg: `POST` an den Dienst `visu` (ohne `custom_`, sonst HTTP 422 „reserved word“) des Adapters `iot` mit `{"presence":{"<konto>":{"val":true|false,"ts":…}}}`. Der Adapter (7.2.3) erlaubt `visu` ohne Whitelist-Eintrag, legt `iot.0.app.geofence.<konto>` (boolean) selbst an und übernimmt `ts`. Dienst-Adresse mit Schlüssel per `sendTo iot.0 getServiceEndpoint` bei jeder Verbindung zu Hause; bleibt auf dem Handy, nicht im Backup, nie loggen.
+- Inhaltstyp `application/json`: Formulardaten reicht die Cloud als Base64 weiter, der Adapter meldet dann „is not valid JSON“, die Cloud trotzdem Erfolg. Deshalb liest der Dienst 15 s nach dem Verbinden zu Hause den Datenpunkt nach (`verify`, höchstens 3-mal) und sendet bei Abweichung erneut, im Wechsel per POST/JSON und GET (`data=`).
 - „Weg“ erst nach 2 Minuten ohne Heim-WLAN (Alarm, weil Handler im Schlaf stehen bleiben), mit echter Uhrzeit; „zu Hause“ sofort. Ohne Netz Warteschlange mit neuen Versuchen (1, 2, 4 … 60 Min. und sobald wieder Netz da ist).
 - Je Handy abschaltbar unter „Hintergrund & Zustellung“ (Standard an, mit letztem Stand). Hält den Hintergrunddienst auch dann am Laufen, wenn alle Push-Arten aus sind. Der Name ist das angemeldete Konto: Zwei Handys mit demselben Konto teilen sich einen Datenpunkt.
 - Grenze: Handy aus, Akku leer oder WLAN von Hand aus ergibt falsche bzw. alte Werte.
@@ -243,6 +244,7 @@ Arbeitsweise:
 
 ## 8. Verlauf (kompakt)
 
+- **31.12.2026 – 1.69.2:** Zuhause-Meldung: 1.69.1 kam am Adapter an, aber Base64-kodiert (Log iot.0, 23:36 Uhr). Jetzt JSON-Inhaltstyp und Nachlesen in ioBroker. Updater unverändert.
 - **31.12.2026 – 1.69.1:** Zuhause-Meldung: 1.69.0 bekam am Gerät HTTP 422, weil die ioBroker-Cloud `custom_visu` als reservierten Namen ablehnt; jetzt `service=visu`. Ablehnungsgrund der Cloud steht in den Einstellungen (ohne Zugangsdaten). Updater unverändert.
 - **31.12.2026 – 1.69.0:** Zuhause-Meldung an ioBroker (Abschnitt 4) und Kamera-Vollbild: `layoutInDisplayCutoutMode` ALWAYS/SHORT_EDGES, Pfeil oben links mit Ausblenden statt Symbol unten rechts. WLAN-Zustand im Dienst je Netz geführt (`wifiNets`), damit ein Wechsel des Zugangspunkts nicht als Verlust zählt. Updater unverändert. Nicht am Gerät bestätigt.
 - **31.12.2026 – 1.68.0:** Sammelliste umgesetzt: ToDo-Unterpunkte mit klarem Abschluss (`TodoEditPage`, Haken/Enter); Restmenge und Gewicht nur bei Bambu-Spulen mit RFID-Chip (`bambuRemainPercent`). Befund H2C, AMS 1 Slot 3: `remain` -1, `tray_weight` 0, `tray_uuid` nur Nullen, aber `remain_g` 1000 von einer früheren Spule; A1 Mini meldet bei Fremdspulen `remain` 100. Im Adapter BambuLab Connect wird `remain_g` jetzt geleert. Updater unverändert. Nicht am Gerät bestätigt.

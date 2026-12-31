@@ -35,6 +35,12 @@ internal object HomePilotPresence {
     private const val KEY_EVENTS = "events"
     private const val KEY_ATTEMPTS = "attempts"
     private const val KEY_ERROR = "error"
+    /** Übertragungsweg der letzten Meldung und ob ihr Wert in ioBroker nachgelesen wurde. */
+    private const val KEY_SENT_VIA = "sentVia"
+    private const val KEY_VIA = "via"
+    private const val KEY_VERIFIED = "verified"
+    private const val VIA_JSON = "json"
+    private const val VIA_GET = "get"
     private const val ALARM_REQUEST = 7320
 
     private val worker = Executors.newSingleThreadExecutor()
@@ -64,7 +70,7 @@ internal object HomePilotPresence {
             !enabled(context) -> "Aus"
             p.getString(KEY_ENDPOINT, null) == null -> "Startet, sobald ioBroker zu Hause erreichbar ist"
             waiting && p.getString(KEY_ERROR, null) != null -> "Nicht angekommen (${p.getString(KEY_ERROR, null)}), neuer Versuch folgt"
-            last != null -> "Gemeldet: $last"
+            last != null -> (if (p.getBoolean(KEY_VERIFIED, false)) "Angekommen: " else "Gesendet: ") + last
             else -> "Noch nichts gemeldet"
         }
     }
@@ -86,6 +92,33 @@ internal object HomePilotPresence {
         if (!url.startsWith("https://service.iobroker.in/")) return
         val app = context.applicationContext
         worker.execute { prefs(app).edit().putString(KEY_ENDPOINT, url).commit(); deliver(app) }
+    }
+
+    /** Datenpunkt dieses Handys (so benannt vom IoT-Adapter) oder null ohne angemeldetes Konto. */
+    fun stateId(context: Context): String? {
+        TodoStore.init(context)
+        val user = TodoStore.activeUser().takeIf { it.isNotBlank() }?.let(::homePilotProfileIdSegment) ?: return null
+        return "$IOT_ADAPTER.app.geofence." + user.replace(Regex("[äöü]"), "_")
+    }
+
+    /**
+     * Zu Hause nachgelesener Wert ([actual], null = Datenpunkt fehlt). Weicht er ab, wird noch einmal gesendet,
+     * und zwar auf dem anderen Weg, falls der jetzige schon benutzt wurde. Die Antwort der Cloud reicht nicht:
+     * Sie meldet auch dann Erfolg, wenn der Adapter die Daten nicht lesen konnte.
+     */
+    fun verify(context: Context, actual: Boolean?) {
+        val app = context.applicationContext
+        worker.execute {
+            val p = prefs(app)
+            val log = load(app)
+            val sent = log.sent
+            if (!enabled(app) || sent == null || log.events.isNotEmpty()) return@execute
+            if (actual == sent) { p.edit().putBoolean(KEY_VERIFIED, true).commit(); return@execute }
+            val via = if (p.getString(KEY_SENT_VIA, null) == VIA_JSON) VIA_GET else VIA_JSON
+            p.edit().putString(KEY_VIA, via).putString(KEY_EVENTS, PresenceLog(null, listOf(PresenceEvent(sent, p.getLong(KEY_SENT_AT, System.currentTimeMillis())))).encodeEvents())
+                .remove(KEY_SENT).remove(KEY_VERIFIED).commit()
+            deliver(app)
+        }
     }
 
     /** Ausstehendes senden (Alarm oder wieder Netz). */
@@ -120,23 +153,26 @@ internal object HomePilotPresence {
             val attempt = p.getInt(KEY_ATTEMPTS, 0) + 1
             // Vor dem Senden: Schläft das Handy dabei ein, holt der Alarm die Meldung nach.
             setAlarm(context, System.currentTimeMillis() + PresenceLog.retryDelayMs(attempt))
-            val error = send(endpoint, user, event)
+            val via = p.getString(KEY_VIA, null) ?: VIA_JSON
+            val error = send(endpoint, user, event, via)
             if (error != null) { p.edit().putInt(KEY_ATTEMPTS, attempt).putString(KEY_ERROR, error).commit(); return }
             log = log.delivered(event)
             p.edit().putBoolean(KEY_SENT, event.home).putLong(KEY_SENT_AT, event.at).putString(KEY_EVENTS, log.encodeEvents())
-                .remove(KEY_ATTEMPTS).remove(KEY_ERROR).commit()
+                .putString(KEY_SENT_VIA, via).putBoolean(KEY_VERIFIED, false).remove(KEY_ATTEMPTS).remove(KEY_ERROR).commit()
         }
         val next = log.events.firstOrNull()
         if (next == null) cancelAlarm(context) else setAlarm(context, next.at + PresenceLog.GRACE_MS)
     }
 
     /** null = angekommen, sonst kurzer Grund (ohne Adresse, sie enthält den Schlüssel). */
-    private fun send(endpoint: String, user: String, event: PresenceEvent): String? {
+    private fun send(endpoint: String, user: String, event: PresenceEvent, via: String): String? {
         val state = JSONObject().put("val", event.home).put("ts", event.at)
         val body = JSONObject().put("presence", JSONObject().put(user, state)).toString()
         return try {
-            val request = Request.Builder().url("$endpoint&service=visu")
-                .post(body.toRequestBody("application/x-www-form-urlencoded".toMediaType())).build()
+            // JSON-Inhaltstyp ist nötig: Formulardaten reicht die Cloud als Base64 weiter, das liest der Adapter nicht.
+            val url = "$endpoint&service=visu"
+            val request = if (via == VIA_GET) Request.Builder().url(url + "&data=" + java.net.URLEncoder.encode(body, "UTF-8")).build()
+                else Request.Builder().url(url).post(body.toByteArray().toRequestBody("application/json".toMediaType())).build()
             http.newCall(request).execute().use { response ->
                 val answer = response.body?.string().orEmpty()
                 when {

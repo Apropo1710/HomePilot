@@ -2,6 +2,9 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.69.2 – 31.12.2026
+- Behoben: ioBroker konnte die Zuhause-Meldung nicht lesen. HomePilot prüft zu Hause jetzt nach, ob sie wirklich angekommen ist, und zeigt dann „Angekommen“.
+
 ## 1.69.1 – 31.12.2026
 - Behoben: Die Zuhause-Meldung kam nicht bei ioBroker an (Fehler 422).
 

@@ -373,6 +373,20 @@ class HomePilotPushService : Service() {
         HomePilotPresence.record(this, value)
     }
 
+    /** Nach dem Verbinden nachlesen, ob die Zuhause-Meldung in ioBroker steht; bis zu [tries]-mal, je mit neuem Versuch. */
+    private fun verifyPresence(client: IoBrokerSocket, tries: Int) {
+        if (socket !== client || !ready || tries <= 0 || !HomePilotPresence.enabled(this)) return
+        val id = HomePilotPresence.stateId(this) ?: return
+        client.emit("getState", id, IoBrokerAck { args ->
+            // Nur eine echte Antwort zählt, kein Zeitlimit oder Verbindungsabbruch.
+            if (args.isEmpty() || args[0] != null) return@IoBrokerAck
+            val actual = (args.getOrNull(1) as? JSONObject)?.opt("val") as? Boolean
+            HomePilotPresence.verify(this, actual)
+            if (actual != true) main.postDelayed({ verifyPresence(client, tries - 1) }, 20_000)
+            else Unit
+        })
+    }
+
     /** Dienst-Adresse für die Zuhause-Meldung; ohne Dienstnamen gefragt, sonst warnt der Adapter jedes Mal im Log. */
     private fun requestPresenceEndpoint(client: IoBrokerSocket) {
         if (!HomePilotPresence.enabled(this)) return
@@ -421,6 +435,7 @@ class HomePilotPushService : Service() {
         main.removeCallbacks(energyCheck)
         main.postDelayed(energyCheck, 5_000)
         requestPresenceEndpoint(client)
+        main.postDelayed({ verifyPresence(client, 3) }, 15_000)
         client.emit("subscribe", FLOOD_STATE_ID)
         client.emit("subscribe", "$APPLIANCE_PREFIX*")
         // Filterstunden des Luftreinigers ändern sich höchstens stündlich; der Adapter meldet sie selbst.
