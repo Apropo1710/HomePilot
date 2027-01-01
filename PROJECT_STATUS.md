@@ -79,6 +79,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 - Offene Punkte werden in jedes ohnehin anstehende Update mit eingebaut (Nutzerentscheidung 29.12.2026).
 - ioBroker-Ordner sauber anlegen (Nutzerwunsch 01.01.2027, Befund Admin 8.5.4 „Gesundheit“): Beim Anlegen von Datenpunkten fehlende übergeordnete Ordner als Objekt vom Typ `folder` mit anlegen, vorhandene Objekte nie überschreiben. Betrifft `0_userdata.0.HomePilot.profiles`, `.todos` und `.todos.users`. Anlegen läuft über `setObject` in `MainActivity.kt`.
+- Adapter mit einplanen (Nutzerwunsch 01.01.2027): Dasselbe in den eigenen Adaptern beheben – fehlende übergeordnete Ordner/Kanäle/Geräte als Objekt mit anlegen, auch bei bestehenden Installationen. Repo `Apropo1710/ioBroker.bambulab-connect`: 40 fehlende, Repo `Apropo1710/ioBroker.roidmi`: 5 fehlende (Stand 01.01.2027; Liste im Admin unter „Gesundheit“ → „Adapter-Diagnose“). Kein eigenes Update, beim nächsten ohnehin anstehenden Adapter-Update mitmachen.
 
 ## 4. Funktionsumfang
 
