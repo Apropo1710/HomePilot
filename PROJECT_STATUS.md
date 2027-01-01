@@ -75,7 +75,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 27. 1.69.0 am Gerät prüfen: Zuhause-Meldung auf beiden Handys (`iot.0.app.geofence.<konto>` wechselt beim Weggehen nach 2 Minuten und beim Heimkommen, Zeitstempel = echter Wechsel; Annahme durch die ioBroker-Cloud ist nur aus dem Quelltext des IoT-Adapters 7.2.3 abgeleitet, nicht erprobt); Kamera-Vollbild ohne Versatz, Zurück-Pfeil blendet aus und kommt per Tippen zurück.
 
-28. ioBroker-Anmeldung (1.70.0): auf dem Handy des Nutzers mit eingeschalteter Authentifizierung am 01.01.2027 bestätigt (App und Hintergrunddienst); zweites Handy offen. 1.70.1: in `ws.0.info.connected` darf je Handy höchstens ein `homepilot.android.push` stehen.
+28. ioBroker-Anmeldung (1.70.0): auf beiden Handys mit eingeschalteter Authentifizierung am 01.01.2027 bestätigt (zwei Hintergrunddienste verbunden). Beobachten, 1.70.1: in `ws.0.info.connected` darf je Handy höchstens ein `homepilot.android.push` stehen.
 
 ### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
 
