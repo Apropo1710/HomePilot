@@ -4,7 +4,7 @@
   Cloud-Backup mitgenommen wird. Einstellungen, Konten, Räume, Geräte und Profile gehen mit.
   Ausgenommen ist alles, was nur auf diesem einen Gerät gültig ist:
   - ioBroker-Zugangsdaten (mit einem Keystore-Schlüssel verschlüsselt, der das Gerät nie verlässt –
-    übertragen wären sie auf dem neuen Handy nicht lesbar) samt Schlüsselsatz der Verschlüsselung,
+    übertragen wären sie auf dem neuen Handy nicht lesbar),
   - Kopplungen mit anderen Smartphones (das neue Handy hat eine eigene Gerätekennung und wird neu gekoppelt),
   - Reste der früheren GitHub-Anmeldung und der Zustand des Updaters (neues Handy startet wie eine Neuinstallation),
   - Zustand und Dienst-Schlüssel der Zuhause-Meldung (das neue Handy holt ihn selbst vom IoT-Adapter).
@@ -13,7 +13,6 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="homepilot_iobroker_credentials.xml" />
-        <exclude domain="sharedpref" path="__androidx_security_crypto_encrypted_prefs__.xml" />
         <exclude domain="sharedpref" path="homepilot_trusted_peers_v1.xml" />
         <exclude domain="sharedpref" path="homepilot_device_name.xml" />
         <exclude domain="sharedpref" path="homepilot_test_peers_a.xml" />
@@ -24,7 +23,6 @@
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="homepilot_iobroker_credentials.xml" />
-        <exclude domain="sharedpref" path="__androidx_security_crypto_encrypted_prefs__.xml" />
         <exclude domain="sharedpref" path="homepilot_trusted_peers_v1.xml" />
         <exclude domain="sharedpref" path="homepilot_device_name.xml" />
         <exclude domain="sharedpref" path="homepilot_test_peers_a.xml" />

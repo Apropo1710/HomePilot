@@ -351,6 +351,7 @@ class HomePilotPushService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        IoBrokerLogin.init(this)
         HomePilotNotify.ensureChannels(this)
         val notification = Notification.Builder(this, HomePilotNotify.CHANNEL_BACKGROUND)
             .setSmallIcon(HomePilotNotify.SMALL_ICON)

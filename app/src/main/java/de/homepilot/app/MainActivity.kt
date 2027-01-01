@@ -182,7 +182,7 @@ private fun rememberRobotCommandWatch(status: Int?): RobotCommandWatch {
 @Composable
 private fun RobotCommandFeedback(watch: RobotCommandWatch) = RobotActionFeedback(watch.message, watch.success, watch.pending)
 
-private class IoBrokerClient(private val credentialStore: IoBrokerCredentialsStore) {
+private class IoBrokerClient {
     private val mainHandler = Handler(Looper.getMainLooper())
     @Volatile private var socket: IoBrokerSocket? = null
     @Volatile private var connected = false
@@ -784,6 +784,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        IoBrokerLogin.init(this)
+        IoBrokerLogin.appStarted()
         HomePilotNotify.ensureChannels(this)
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7301)
@@ -1022,8 +1024,7 @@ private fun HomePilotApp() {
     }
     var washOn by remember { mutableStateOf(false) }
     var waterOn by remember { mutableStateOf(false) }
-    val credentialStore = remember { IoBrokerCredentialsStore(context).also { it.clear() } }
-    val ioClient = remember { IoBrokerClient(credentialStore) }
+    val ioClient = remember { IoBrokerClient() }
     var homePilotAuthenticated by remember { mutableStateOf(false) }
     var homePilotRegistry by remember { mutableStateOf<HomePilotAccountRegistry?>(null) }
     var homePilotAccount by remember { mutableStateOf<HomePilotAccount?>(null) }
@@ -1543,7 +1544,7 @@ private fun HomePilotApp() {
             connected = ok
             ioBrokerAttempted = true
             connectionStatus = if (ok) "WebSocket-Verbindung zu ioBroker hergestellt" else "Verbindung fehlgeschlagen: $msg"
-            showConnectionAlert = !ok && homePilotAuthenticated && !msg.contains("unterbrochen", ignoreCase = true) && !msg.contains("Wiederverbindung läuft", ignoreCase = true)
+            showConnectionAlert = !ok && homePilotAuthenticated && IoBrokerLogin.problem == null && !msg.contains("unterbrochen", ignoreCase = true) && !msg.contains("Wiederverbindung läuft", ignoreCase = true)
             if (!ok && manualAccountImport) {
                 manualAccountImport = false
                 homePilotLoginStatus = "Keine Verbindung zu $serverUrl: $msg"
@@ -1847,6 +1848,7 @@ private fun HomePilotApp() {
     ) {
     MaterialTheme(colorScheme = scheme) {
     HomePilotDialogHost {
+        IoBrokerLoginDialog()
         if (showExitDialog) HomePilotDialog(
             onDismissRequest = { showExitDialog = false },
             title = { Text("HomePilot beenden?") },
@@ -2094,7 +2096,7 @@ private fun HomePilotApp() {
                             serverUrl = serverUrl, onServerUrl = { serverUrl = it },
                             weatherCity = weatherCity, onWeatherCity = { weatherCity = it; prefs.edit().putString("weatherCity", it).apply() },
                             status = connectionStatus, connected = connected,
-                            onConnect = { connectToIoBroker(manualDeviceSearch = false) },
+                            onConnect = { IoBrokerLogin.retryNow(); connectToIoBroker(manualDeviceSearch = false) },
                             onSearchDevices = { if (connected) connectToIoBroker(manualDeviceSearch = true) else { connectionStatus = "Bitte zuerst die ioBroker-Verbindung herstellen."; showConnectionAlert = true } },
                             onOpenLights = { navigateTo(Tab.LIGHTS) }, onOpenDevices = { navigateTo(Tab.DEVICES) }, onOpenEnergy = { navigateTo(Tab.ENERGY) }, onOpenRooms = { navigateTo(Tab.ROOMS) }, rooms = rooms, onChooseRoom = { room -> selectedRoom = room; navigateTo(Tab.ROOMS) }, onOpenHealth = { navigateTo(Tab.DEVICE_HEALTH) }, onShowHidden = { showHiddenDevices = true }, guestWifiSsid = guestWifiSsid, guestWifiPassword = guestWifiPassword, onGuestWifi = { ssid, pwd -> persistGuestWifi(ssid, pwd) }, heatingUsers = heatingUsers, onHeatingUsers = { persistHeatingUsers(it) }, voiceDefaultRoom = voiceDefaultRoom, onVoiceDefaultRoom = { persistVoiceDefaultRoom(it) }, surplusWatts = surplusMinWatts, surplusMinutes = surplusMinMinutes, onSurplus = { w, m -> persistSurplus(w, m) }, homePilotAccount = homePilotAccount, homePilotAccounts = homePilotRegistry?.accounts ?: emptyList(), onHomePilotSwitch = { userProfileLoaded = false; userProfileRevision = 0L; prefs.edit().remove("homePilotRememberedUsername").apply(); homePilotAuthenticated = false; homePilotAccount = null; homePilotPassword = ""; homePilotUsername = ""; connectionStatus = "Bitte mit deinem HomePilot-Konto anmelden." }, onAddHomePilotAccount = { uname, display, pwd, role -> val reg = homePilotRegistry; val actor = homePilotAccount; if (reg != null && actor != null) try { val next = reg.addAccount(actor, uname, display, pwd.toCharArray(), role); saveHomePilotRegistry(reg.revision, next) { ok, err -> connectionStatus = if (ok) "HomePilot-Benutzer angelegt." else "Fehler: $err" } } catch (e: Exception) { connectionStatus = e.message ?: "Benutzer konnte nicht angelegt werden." } }, onResetHomePilotPassword = { uname, pwd -> val reg = homePilotRegistry; val actor = homePilotAccount; if (reg != null && actor != null) try { val next = reg.resetPassword(actor, uname, pwd.toCharArray()); saveHomePilotRegistry(reg.revision, next) { ok, err -> connectionStatus = if (ok) "Passwort zurückgesetzt." else "Fehler: $err" } } catch (e: Exception) { connectionStatus = e.message ?: "Passwort konnte nicht geändert werden." } }, onDeleteHomePilotAccount = { uname -> val reg = homePilotRegistry; val actor = homePilotAccount; if (reg != null && actor != null) try { val next = reg.deleteAccount(actor, uname); saveHomePilotRegistry(reg.revision, next) { ok, err -> connectionStatus = if (ok) "Benutzer gelöscht." else "Fehler: $err" } } catch (e: Exception) { connectionStatus = e.message ?: "Benutzer konnte nicht gelöscht werden." } })
                     }
@@ -2113,7 +2115,7 @@ private fun HomePilotApp() {
                         title = { Text("Keine Verbindung zu ioBroker") },
                         text = { Text("HomePilot konnte keine Verbindung herstellen. Bitte prüfe, ob ioBroker läuft, die Serveradresse in den Einstellungen stimmt und dein Smartphone eine Verbindung zum Heimnetz hat. Wenn du von unterwegs zugreifst, aktiviere WireGuard bitte selbst und tippe danach auf „Erneut versuchen“.\n\nDetails: $connectionStatus") },
                         confirmButton = {
-                            TextButton(onClick = { showConnectionAlert = false; connectToIoBroker() }) { Text("Erneut versuchen") }
+                            TextButton(onClick = { showConnectionAlert = false; IoBrokerLogin.retryNow(); connectToIoBroker() }) { Text("Erneut versuchen") }
                         },
                         dismissButton = {
                             TextButton(onClick = { showConnectionAlert = false; navigateTo(Tab.SETTINGS) }) { Text("Einstellungen prüfen") }
@@ -5743,6 +5745,8 @@ private fun SettingsScreen(dark: Boolean, onDark: (Boolean) -> Unit, panel: Colo
         val statusColor=when { statusHasError -> Color(0xFFD32F2F); connected && !status.contains("prüfe",ignoreCase=true) -> Green; else -> Muted }
         Text(if(connected && !statusHasError) "ioBroker verbunden" else status,color=statusColor,fontSize=12.sp)
         if(!connected) Button(onClick=onConnect,modifier=Modifier.fillMaxWidth()) { Text("Verbindung herstellen") }
+        Text(if(IoBrokerLogin.username.isBlank()) "ioBroker-Anmeldung: nicht hinterlegt" else "ioBroker-Anmeldung: ${IoBrokerLogin.username}",color=Muted,fontSize=11.sp)
+        OutlinedButton(onClick={ IoBrokerLogin.open() },modifier=Modifier.fillMaxWidth()) { Text(if(IoBrokerLogin.username.isBlank()) "Benutzer und Passwort hinterlegen" else "Benutzer und Passwort ändern") }
         Divider()
         Text("Anderes Smartphone einrichten",color=text,fontWeight=FontWeight.Bold,fontSize=14.sp)
         Text("Zeigt einen QR-Code mit allen Konten und der ioBroker-Adresse. Das neue Smartphone scannt ihn auf dem Anmeldebildschirm. Gültig 10 Minuten.",color=Muted,fontSize=11.sp)

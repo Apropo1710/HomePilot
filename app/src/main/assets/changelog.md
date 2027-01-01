@@ -2,6 +2,12 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.70.0 – 01.01.2027
+- Neu: Anmeldung am ioBroker mit Benutzer und Passwort. Damit kannst du den WebSocket-Adapter (ws.0) mit einem Passwort schützen. Die Zugangsdaten liegen verschlüsselt auf diesem Handy.
+- Eintragen: Einstellungen → „ioBroker-Verbindung“ → „Benutzer und Passwort hinterlegen“.
+- Verlangt ioBroker eine Anmeldung oder stimmt das Passwort nicht, fragt HomePilot nach. Ein falsches Passwort wird nicht ständig wiederholt, damit ioBroker den Benutzer nicht sperrt.
+- Solange in ioBroker kein Passwort eingeschaltet ist, läuft alles wie bisher.
+
 ## 1.69.4 – 01.01.2027
 - Ordnung in ioBroker: HomePilot legt seine Ordner jetzt vollständig an. Der ioBroker-Admin meldet unter „Gesundheit“ dann keine fehlenden Ordner mehr. An deinen Daten und der Bedienung ändert sich nichts.
 

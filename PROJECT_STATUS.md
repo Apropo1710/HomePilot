@@ -75,6 +75,8 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 27. 1.69.0 am Gerät prüfen: Zuhause-Meldung auf beiden Handys (`iot.0.app.geofence.<konto>` wechselt beim Weggehen nach 2 Minuten und beim Heimkommen, Zeitstempel = echter Wechsel; Annahme durch die ioBroker-Cloud ist nur aus dem Quelltext des IoT-Adapters 7.2.3 abgeleitet, nicht erprobt); Kamera-Vollbild ohne Versatz, Zurück-Pfeil blendet aus und kommt per Tippen zurück.
 
+28. 1.70.0 am Gerät prüfen: ioBroker-Anmeldung auf beiden Handys mit eingeschalteter Authentifizierung in `ws.0`, auch der Hintergrunddienst.
+
 ### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
 
 - Offene Punkte werden in jedes ohnehin anstehende Update mit eingebaut (Nutzerentscheidung 29.12.2026).
@@ -236,6 +238,7 @@ Arbeitsweise:
 - Hue (`hue.0`, seit 1.31.3): Als Lampe gilt nur der `on`-Datenpunkt einer Lampe (`switch.light`) oder Gruppe (mit `anyOn`/`bri`); `anyOn`, `allOn`, Szenen und Sensor-Schalter werden nicht mehr als Lampen angeboten. Früher übernommene Nebendatenpunkte werden beim Verbinden auf `on` daneben umgestellt (Name, Raum, Art, Favorit wandern mit). Der Adapter führt `ct` in Kelvin, `hue` in 0–360°, `sat` und `bri` in 0–254; die App rechnet entsprechend um. Im Dialog „Gerät bearbeiten“ steht der verwendete Datenpunkt. Seit 1.31.4 gibt es bei Hue-Lampen auf Startseite, Raum- und Lichtseite ein Auswahlmenü „Lichtfarbe auswählen“ (Warmweiß 2700 K, Weiß 4000 K, Kaltweiß 6500 K, Rot, Orange, Gelb, Grün, Türkis, Blau, Violett, Pink); eine ausgeschaltete Lampe wird dabei eingeschaltet. Seit 1.31.7 gibt es keine Regler mehr für Farbtemperatur, Farbton und Sättigung; Farben nur über das Menü, Helligkeit weiter per Regler (Nutzerwunsch). Seit 1.31.8 zeigt der Knopf die aktuelle Lichtfarbe („Lichtfarbe: Warmweiß“): im Weißton-Modus (`colormode` = ct) die nächstliegende Weißstufe nach Kelvin, sonst die nächstliegende Farbe nach Farbton, kaum gesättigt gilt als Weiß; eine gerade gewählte Farbe steht sofort da. Seit 1.31.5 heißen neu gefundene Hue-Lampen ohne „.on“, Licht- und Geräteseite zeigen Geräte ohne Raum (Raummenü „Ohne Raum“, Geräteseite seit 1.31.6), und jede Kachel der Raumansicht auf der Startseite hat einen Bearbeiten-Stift.
 
 - `ws://` ohne Zertifikat im vertrauenswürdigen Heimnetz ist ausdrücklich gewollt; WSS/TLS wird nicht erzwungen.
+- ioBroker-Anmeldung (seit 1.70.0, Nutzerentscheidung 01.01.2027): `IoBrokerLogin.kt` hängt hinterlegte Zugangsdaten beim Verbindungsaufbau an (`user`/`pass`, von `ws.0` so vorgesehen); Ablage verschlüsselt per Android-Keystore, vom Backup ausgenommen, kein Abgleich zwischen Handys. Ohne Zugangsdaten Verbindung wie bisher. Lehnt ioBroker ab, erscheint ein Eingabefenster (alle Konten); nächster Versuch erst nach 10, danach alle 65 Minuten (ohne Zugangsdaten 5) oder nach Eingabe/Knopfdruck, weil `ws.0` den Benutzer nach 5 Fehlversuchen für alle Geräte sperrt.
 - SENEC: Werte dürfen aus ioBroker (`senec.0`) gelesen werden; HomePilot fragt den Speicher nie selbst ab (Nutzer 11.12.2026, frühere Sperre „nicht als Datenquelle“ aufgehoben).
 - Klimaanlage ist installiert und wird über KlimaPilot (u. a. mit ioBroker-Skripten) gesteuert; der Adapter `mhi-wfrac` ruht (Nutzer 01.12.2026). Klimafunktionen nicht in HomePilot einbauen oder voraussetzen.
 - Hue-Bewegungsmelder im Flur vorerst nicht einplanen.
@@ -245,6 +248,7 @@ Arbeitsweise:
 
 ## 8. Verlauf (kompakt)
 
+- **01.01.2027 – 1.70.0:** Anmeldung an `ws.0` mit Benutzer und Passwort (Abschnitt 7). `IoBrokerCredentialsStore` und die Bibliothek `security-crypto` entfernt. Lokal mit dem Verbindungscode der App gegen die Serverbibliothek von `ws.0` 5.1.4 geprüft (ohne/mit Schutz, falsches/richtiges Passwort); Gerätetest offen. Updater unverändert.
 - **01.01.2027 – 1.69.4:** Sammelliste umgesetzt: `IoBrokerFolders` legt vor `ensureJsonState` fehlende übergeordnete Ordner unter `0_userdata.0` als `folder` an (je Server und Ordner einmal abgefragt, vorhandene Objekte bleiben unverändert, Fehler blockieren nichts). Anlass: Admin 8.5.4 „Gesundheit“. Updater unverändert. Logik lokal getestet, nicht am Gerät bestätigt.
 - **31.12.2026 – 1.69.3:** Zuhause-Meldung prüft die Erreichbarkeit von ioBroker im WLAN (Nutzer 31.12.2026). 1.69.2 am Gerät bestätigt: „zu Hause“ und „unterwegs“ über mobile Daten kommen mit richtiger Uhrzeit an (`iot.0.app.geofence.apropo`). Updater unverändert.
 - **31.12.2026 – 1.69.2:** Zuhause-Meldung: 1.69.1 kam am Adapter an, aber Base64-kodiert (Log iot.0, 23:36 Uhr). Jetzt JSON-Inhaltstyp und Nachlesen in ioBroker. Updater unverändert.
