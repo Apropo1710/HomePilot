@@ -75,7 +75,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 
 27. 1.69.0 am Gerät prüfen: Zuhause-Meldung auf beiden Handys (`iot.0.app.geofence.<konto>` wechselt beim Weggehen nach 2 Minuten und beim Heimkommen, Zeitstempel = echter Wechsel; Annahme durch die ioBroker-Cloud ist nur aus dem Quelltext des IoT-Adapters 7.2.3 abgeleitet, nicht erprobt); Kamera-Vollbild ohne Versatz, Zurück-Pfeil blendet aus und kommt per Tippen zurück.
 
-28. 1.70.0 am Gerät prüfen: ioBroker-Anmeldung auf beiden Handys mit eingeschalteter Authentifizierung in `ws.0`, auch der Hintergrunddienst.
+28. ioBroker-Anmeldung (1.70.0): auf dem Handy des Nutzers mit eingeschalteter Authentifizierung am 01.01.2027 bestätigt (App und Hintergrunddienst); zweites Handy offen. 1.70.1: in `ws.0.info.connected` darf je Handy höchstens ein `homepilot.android.push` stehen.
 
 ### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
 
@@ -248,6 +248,7 @@ Arbeitsweise:
 
 ## 8. Verlauf (kompakt)
 
+- **01.01.2027 – 1.70.1:** Doppelte ioBroker-Verbindung nach Abriss behoben: `IoBrokerSocket` nummeriert Verbindungsversuche; verspätete Meldungen alter Verbindungen werden ignoriert, alte Verbindungen beendet. Vorher öffnete eine verspätete Trennmeldung eine zweite, dauerhaft offene Verbindung (lokal nachgestellt). Anlass: `ws.0` zeigte am 01.01.2027 drei `homepilot.android.push` bei zwei Handys; ob das die Ursache war, ist nicht bewiesen. Lokal gegen die Serverbibliothek von `ws.0` geprüft; Gerätetest offen. Updater unverändert.
 - **01.01.2027 – 1.70.0:** Anmeldung an `ws.0` mit Benutzer und Passwort (Abschnitt 7). `IoBrokerCredentialsStore` und die Bibliothek `security-crypto` entfernt. Lokal mit dem Verbindungscode der App gegen die Serverbibliothek von `ws.0` 5.1.4 geprüft (ohne/mit Schutz, falsches/richtiges Passwort); Gerätetest offen. Updater unverändert.
 - **01.01.2027 – 1.69.4:** Sammelliste umgesetzt: `IoBrokerFolders` legt vor `ensureJsonState` fehlende übergeordnete Ordner unter `0_userdata.0` als `folder` an (je Server und Ordner einmal abgefragt, vorhandene Objekte bleiben unverändert, Fehler blockieren nichts). Anlass: Admin 8.5.4 „Gesundheit“. Updater unverändert. Logik lokal getestet, nicht am Gerät bestätigt.
 - **31.12.2026 – 1.69.3:** Zuhause-Meldung prüft die Erreichbarkeit von ioBroker im WLAN (Nutzer 31.12.2026). 1.69.2 am Gerät bestätigt: „zu Hause“ und „unterwegs“ über mobile Daten kommen mit richtiger Uhrzeit an (`iot.0.app.geofence.apropo`). Updater unverändert.
