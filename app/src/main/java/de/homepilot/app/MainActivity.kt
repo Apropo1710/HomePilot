@@ -379,6 +379,12 @@ private class IoBrokerClient(private val credentialStore: IoBrokerCredentialsSto
         })
     }
 
+    /** Fehlende Ordner über [id] anlegen; [then] läuft danach in jedem Fall. */
+    private fun ensureFolders(id: String, then: () -> Unit) {
+        val client = try { requireSocket() } catch (_: Exception) { then(); return }
+        IoBrokerFolders.ensure(activeAddress.orEmpty(), id, { event, values -> client.emit(event, *values) }) { post(then) }
+    }
+
     /**
      * Reads a JSON state, creating it only when its ioBroker object is confirmed
      * absent. Existing objects with missing/unreadable state are treated as errors:
@@ -389,7 +395,7 @@ private class IoBrokerClient(private val credentialStore: IoBrokerCredentialsSto
         displayName: String,
         initialValue: JSONObject,
         callback: (JSONObject?, Boolean, String?) -> Unit
-    ) {
+    ) = ensureFolders(id) {
         getObject(id) { existingObject, objectError ->
             if (objectError != null) {
                 callback(null, false, "Objekt $id konnte nicht gelesen werden: $objectError")

@@ -2,6 +2,9 @@
 
 Neueste Version oben. Für jede Version braucht es hier einen Eintrag „## <Version> – <Datum>“, sonst bricht der App-Build ab.
 
+## 1.69.4 – 01.01.2027
+- Ordnung in ioBroker: HomePilot legt seine Ordner jetzt vollständig an. Der ioBroker-Admin meldet unter „Gesundheit“ dann keine fehlenden Ordner mehr. An deinen Daten und der Bedienung ändert sich nichts.
+
 ## 1.69.3 – 31.12.2026
 - Zuhause-Meldung: In einem fremden WLAN mit FRITZ!Box giltst du nicht mehr fälschlich als zu Hause. HomePilot prüft jetzt, ob dein ioBroker in diesem WLAN wirklich erreichbar ist.
 

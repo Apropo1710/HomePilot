@@ -78,7 +78,7 @@ Diese Datei ist die **einzige maßgebliche Statusquelle** (Produktion, Branches,
 ### Sammelliste fürs nächste Update (wird gebündelt umgesetzt)
 
 - Offene Punkte werden in jedes ohnehin anstehende Update mit eingebaut (Nutzerentscheidung 29.12.2026).
-- ioBroker-Ordner sauber anlegen (Nutzerwunsch 01.01.2027, Befund Admin 8.5.4 „Gesundheit“): Beim Anlegen von Datenpunkten fehlende übergeordnete Ordner als Objekt vom Typ `folder` mit anlegen, vorhandene Objekte nie überschreiben. Betrifft `0_userdata.0.HomePilot.profiles`, `.todos` und `.todos.users`. Anlegen läuft über `setObject` in `MainActivity.kt`.
+- Zurzeit keine offenen Wünsche.
 
 ## 4. Funktionsumfang
 
@@ -245,6 +245,7 @@ Arbeitsweise:
 
 ## 8. Verlauf (kompakt)
 
+- **01.01.2027 – 1.69.4:** Sammelliste umgesetzt: `IoBrokerFolders` legt vor `ensureJsonState` fehlende übergeordnete Ordner unter `0_userdata.0` als `folder` an (je Server und Ordner einmal abgefragt, vorhandene Objekte bleiben unverändert, Fehler blockieren nichts). Anlass: Admin 8.5.4 „Gesundheit“. Updater unverändert. Logik lokal getestet, nicht am Gerät bestätigt.
 - **31.12.2026 – 1.69.3:** Zuhause-Meldung prüft die Erreichbarkeit von ioBroker im WLAN (Nutzer 31.12.2026). 1.69.2 am Gerät bestätigt: „zu Hause“ und „unterwegs“ über mobile Daten kommen mit richtiger Uhrzeit an (`iot.0.app.geofence.apropo`). Updater unverändert.
 - **31.12.2026 – 1.69.2:** Zuhause-Meldung: 1.69.1 kam am Adapter an, aber Base64-kodiert (Log iot.0, 23:36 Uhr). Jetzt JSON-Inhaltstyp und Nachlesen in ioBroker. Updater unverändert.
 - **31.12.2026 – 1.69.1:** Zuhause-Meldung: 1.69.0 bekam am Gerät HTTP 422, weil die ioBroker-Cloud `custom_visu` als reservierten Namen ablehnt; jetzt `service=visu`. Ablehnungsgrund der Cloud steht in den Einstellungen (ohne Zugangsdaten). Updater unverändert.
